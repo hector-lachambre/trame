@@ -67,7 +67,7 @@ legend dashed "Asynchronous"
 | `links orthogonal`, `links curved` | Right angles (default) or curves |
 | `theme light`, `theme dark`, `theme "path.toml"` | The colours |
 | `grid {` ... `}` | An imposed composition, see below |
-| `section "…"` | A divider, in a sequence |
+| `section "…"`, `a ->> b`, `alt "…" {` ... `}` | A divider, an asynchronous message and a fragment, in a [sequence](#sequence-diagrams) |
 | `entity <name> {` ... `}`, `a 1 -- * b` | A table and a relation, in a [data model](#data-models) |
 
 Names are in lower case, with hyphens between words.
@@ -81,7 +81,7 @@ The kind decides which roles exist and how the drawing is composed.
 | `architecture` | `service`, `store`, `queue`, `person`, `external` | Groups as bands, wide elements above what they lead to |
 | `flowchart` | `step`, `decision`, `event`, `store`, `person`, `external` | A main path that goes down or folds, and never climbs |
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
-| `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source |
+| `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
 | `entities` | `entity` | Tables near the ones they are related to, with no direction |
 
 ### Data models
@@ -121,6 +121,40 @@ notation.
 The label reads from the referenced entity to the one that holds the key ("customer places order"), or from left to right when
 the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
 UML.
+
+### Sequence diagrams
+
+The messages appear in the order of the source, and the participants in the order they are declared.
+
+![Password reset](examples/password-reset.svg)
+
+```
+sequence "Password reset"
+
+service app title "Web application"
+service accounts title "Account service"
+queue mail
+
+app -> accounts "find the account"
+opt "the account exists" {
+  accounts ->> mail "queue the message"
+}
+accounts ..> app "accepted"
+
+section "Opening the link"
+app -> accounts "verify the token"
+alt "the token is valid" {
+  accounts ..> app "valid"
+  else "it is more than 15 minutes old"
+  accounts ..> app "expired"
+}
+```
+
+`->` is a call, `..>` its reply, and `->>` an asynchronous message, whose sender does not wait. A reply that answers no call is
+reported as a warning.
+
+`alt`, `opt` and `loop` are the combined fragments of UML, with their condition. They can be nested. `else` starts the next
+case of an `alt`, and its condition is optional. `section` separates two parts of the exchange.
 
 ### AWS diagrams
 

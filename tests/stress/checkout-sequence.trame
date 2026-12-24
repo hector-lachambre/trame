@@ -1,4 +1,5 @@
 sequence "Checkout with strong authentication"
+
 person buyer
 service shop icon browser
 service gateway title "API gateway" icon gateway
@@ -7,6 +8,7 @@ service stock
 service payments
 external bank title "Issuing bank"
 queue bus title "Event bus"
+
 buyer -> shop "confirm the basket"
 shop -> gateway "POST /orders"
 gateway -> gateway "verify the token"
@@ -14,17 +16,24 @@ gateway -> orders "create the order"
 orders -> stock "reserve the items"
 stock ..> orders "reservation, valid for 15 minutes"
 orders -> payments "authorise the amount"
-section "Strong authentication"
 payments -> bank "authorisation request"
 bank ..> payments "challenge required"
-payments ..> shop "challenge address"
-shop -> buyer "show the challenge"
+payments ..> orders "challenge address"
+orders ..> gateway "202 with the challenge"
+gateway ..> shop "challenge address"
+shop ..> buyer "show the challenge"
+
+section "Strong authentication"
 buyer -> bank "one-time code"
-bank ..> payments "authorised"
+bank ..> buyer "accepted"
+bank ->> payments "authorised"
+payments ->> orders "payment authorised"
+
 section "Confirmation"
-payments ..> orders "payment captured"
+orders -> payments "capture"
+payments ..> orders "captured"
 orders -> stock "confirm the reservation"
-orders -> bus "order.confirmed"
-orders ..> gateway "201 with the order number"
-gateway ..> shop "order number"
-shop ..> buyer "confirmation page"
+stock ..> orders "confirmed"
+orders ->> bus "order.confirmed"
+bus ->> shop "order.confirmed"
+shop ->> buyer "confirmation page"

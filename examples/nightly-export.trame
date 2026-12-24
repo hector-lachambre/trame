@@ -1,0 +1,29 @@
+sequence "Nightly export"
+highlight exporter
+
+service scheduler
+service exporter title "Export job"
+store warehouse
+external partner title "Partner API"
+queue alerts
+
+scheduler ->> exporter "start, every night at 2:00"
+exporter -> warehouse "open a cursor on the new orders"
+warehouse ..> exporter "cursor"
+loop "for each page of 1000 orders" {
+  exporter -> warehouse "read the next page"
+  warehouse ..> exporter "orders"
+  exporter -> partner "POST /orders"
+  partner ..> exporter "status"
+  loop "status = 429 and retries < 5" {
+    exporter -> exporter "wait 30 seconds"
+    exporter -> partner "POST /orders"
+    partner ..> exporter "status"
+  }
+  alt "status = 202" {
+    exporter -> exporter "save the position"
+    else
+    exporter ->> alerts "page refused"
+  }
+}
+exporter ->> alerts "summary of the night"

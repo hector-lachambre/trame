@@ -84,7 +84,12 @@ fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
             .warning()
             .help("add `legend dashed \"Asynchronous\"`, or use `->`")
     };
-    dashed.map(warning).into_iter().collect()
+    let astray = |edge: &model::Edge| {
+        Diagnostic::at(edge.span, "this reply answers no call")
+            .warning()
+            .help("write `->>` for a message that waits for no answer, or `->` for a call")
+    };
+    dashed.map(warning).into_iter().chain(sequence::astray_replies(diagram).into_iter().map(astray)).collect()
 }
 
 /// The composition the compiler chose, written as a `grid` block ready to paste in the source.
@@ -193,6 +198,11 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
     }
     for edge in diagram.edges() {
         edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
+    }
+    for step in &diagram.steps {
+        if let model::Step::Section(text) | model::Step::Open(_, text) | model::Step::Else(text) = step {
+            fonts.check(text)?;
+        }
     }
     for text in [&diagram.legend.highlight, &diagram.legend.dashed].into_iter().flatten() {
         fonts.check(text)?;

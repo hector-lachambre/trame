@@ -153,6 +153,17 @@ impl<'a> Canvas<'a> {
             num(LINK_WIDTH)
         );
         for (tip, direction) in &link.heads {
+            if link.open {
+                let _ = writeln!(
+                    self.body,
+                    r#"<path d="M-13 -7L0 0L-13 7" transform="translate({} {}) rotate({})" fill="none" stroke="{color}" stroke-width="{}"/>"#,
+                    num(tip.x),
+                    num(tip.y),
+                    num(direction.to_degrees()),
+                    num(LINK_WIDTH)
+                );
+                continue;
+            }
             let _ = writeln!(
                 self.body,
                 r#"<path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate({} {}) rotate({})" fill="{color}"/>"#,
@@ -252,19 +263,27 @@ pub struct Link {
     dashed: bool,
     /// Tip and angle of each arrowhead.
     heads: Vec<(Point, f64)>,
+    /// Heads made of two strokes, for a message that waits for no answer.
+    open: bool,
 }
 
 impl Link {
     /// Straight lines joined by quarter circles of at most `radius`.
     pub fn angular(corners: &[Point], radius: f64, dashed: bool, both_ways: bool) -> Link {
         let (data, length) = bent(&shaft(corners, both_ways), radius, END_RUN);
-        Link { data, length, dashed, heads: heads(corners, both_ways) }
+        Link { data, length, dashed, heads: heads(corners, both_ways), open: false }
+    }
+
+    /// The same line with an open arrowhead.
+    pub fn sent(corners: &[Point], radius: f64) -> Link {
+        let (data, length) = bent(corners, radius, END_RUN);
+        Link { data, length, dashed: false, heads: heads(corners, false), open: true }
     }
 
     /// The same line without any arrowhead, kept straight over `end` at both ends.
     pub fn plain(corners: &[Point], radius: f64, end: f64) -> Link {
         let (data, length) = bent(corners, radius, end);
-        Link { data, length, dashed: false, heads: Vec::new() }
+        Link { data, length, dashed: false, heads: Vec::new(), open: false }
     }
 
     /// A smooth curve through close points.
@@ -294,7 +313,7 @@ impl Link {
             let second = Point::new(b.x - tb.x * handle, b.y - tb.y * handle);
             let _ = write!(data, "C{} {} {}", pair(first), pair(second), pair(b));
         }
-        Link { data, length: length(&points), dashed, heads }
+        Link { data, length: length(&points), dashed, heads, open: false }
     }
 }
 

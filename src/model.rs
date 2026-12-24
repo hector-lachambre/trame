@@ -188,6 +188,8 @@ pub struct Edge {
     pub label: Option<String>,
     pub dashed: bool,
     pub both_ways: bool,
+    /// A message whose sender does not wait for an answer.
+    pub asynchronous: bool,
     pub relation: Option<Relation>,
     pub span: Span,
 }
@@ -197,6 +199,28 @@ pub struct Edge {
 pub enum Step {
     Message(Edge),
     Section(String),
+    /// The start of a fragment, and the condition its messages depend on.
+    Open(Operator, String),
+    /// The start of the other case of an `alt`.
+    Else(String),
+    Close,
+}
+
+/// What a combined fragment of a sequence does with its messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operator {
+    Alt,
+    Opt,
+    Loop,
+}
+
+impl Operator {
+    pub const ALL: [(&'static str, Operator); 3] =
+        [("alt", Operator::Alt), ("opt", Operator::Opt), ("loop", Operator::Loop)];
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(_, operator)| *operator == self).map_or("", |(name, _)| name)
+    }
 }
 
 /// Cells covered by a node, both bounds included.
@@ -257,7 +281,7 @@ impl Diagram {
     pub fn edges(&self) -> impl Iterator<Item = &Edge> {
         self.steps.iter().filter_map(|step| match step {
             Step::Message(edge) => Some(edge),
-            Step::Section(_) => None,
+            Step::Section(_) | Step::Open(..) | Step::Else(_) | Step::Close => None,
         })
     }
 

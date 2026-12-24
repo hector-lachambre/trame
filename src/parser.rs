@@ -18,6 +18,8 @@ enum Token {
         dashed: bool,
         both_ways: bool,
     },
+    /// `->>`, a message that waits for no answer.
+    Send,
     /// `--`, between two entities.
     Relation,
     Count(Count),
@@ -28,7 +30,8 @@ enum Token {
 
 type Spanned = (Token, Span);
 
-const STATEMENTS: [&str; 8] = ["subtitle", "theme", "links", "highlight", "legend", "grid", "group", "section"];
+const STATEMENTS: [&str; 12] =
+    ["subtitle", "theme", "links", "highlight", "legend", "grid", "group", "section", "alt", "else", "opt", "loop"];
 const FIELDS: [&str; 3] = ["title", "description", "icon"];
 
 /// How each link is written: symbol, dashed, both ways.
@@ -98,7 +101,12 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                 Token::Text(text)
             }
             '-' | '<' | '.' => {
-                if let Some((symbol, dashed, both_ways)) = ARROWS.into_iter().find(|(s, ..)| starts_with(rest, s)) {
+                if starts_with(rest, "->>") {
+                    i += 2;
+                    Token::Send
+                } else if let Some((symbol, dashed, both_ways)) =
+                    ARROWS.into_iter().find(|(s, ..)| starts_with(rest, s))
+                {
                     i += symbol.len() - 1;
                     Token::Arrow { dashed, both_ways }
                 } else if let Some((symbol, right)) = REFUSED_ARROWS.into_iter().find(|(s, _)| starts_with(rest, s)) {
@@ -171,7 +179,8 @@ struct PendingEdge {
 
 enum PendingStep {
     Message(Box<PendingEdge>),
-    Section(String),
+    /// What needs no name to be looked up.
+    Ready(Step),
 }
 
 type GridRow = Vec<(String, Span)>;
@@ -195,6 +204,8 @@ struct Parser {
     pending: Vec<PendingStep>,
     grid: Option<(Vec<GridRow>, Span)>,
     open_groups: Vec<GroupId>,
+    /// Fragments of a sequence, with whether their current case has a message.
+    open_fragments: Vec<(Operator, Span, bool)>,
 }
 
 impl Parser {
@@ -239,6 +250,7 @@ impl Parser {
             pending: Vec::new(),
             grid: None,
             open_groups: Vec::new(),
+            open_fragments: Vec::new(),
         })
     }
 
@@ -253,6 +265,10 @@ impl Parser {
             return Err(Diagnostic::at(group.span, format!("the group `{}` is never closed", group.name))
                 .help("add a `}` on its own line after its last element"));
         }
+        if let Some((operator, span, _)) = self.open_fragments.last() {
+            return Err(Diagnostic::at(*span, format!("this `{}` is never closed", operator.name()))
+                .help("add a `}` on its own line after its last message"));
+        }
         self.resolve_steps()?;
         self.resolve_highlight()?;
         self.resolve_grid()?;
@@ -264,6 +280,9 @@ impl Parser {
         if line.take(&Token::Close) {
             let span = line.previous();
             line.end()?;
+            if !self.open_fragments.is_empty() {
+                return self.close_fragment();
+            }
             return match self.open_groups.pop() {
                 Some(_) => Ok(()),
                 None => Err(Diagnostic::at(span, "there is no open group to close here")),
@@ -272,7 +291,7 @@ impl Parser {
         let Some((word, span)) = line.word() else {
             return Err(Diagnostic::at(line.here(), "a line starts with a keyword or with the name of an element"));
         };
-        if matches!(line.peek(), Some(Token::Arrow { .. } | Token::Comma)) {
+        if matches!(line.peek(), Some(Token::Arrow { .. } | Token::Send | Token::Comma)) {
             return self.link((word, span), line);
         }
         if matches!(line.peek(), Some(Token::Count(_) | Token::Relation)) {
@@ -336,9 +355,14 @@ impl Parser {
                     return Err(Diagnostic::at(span, "sections only exist in a sequence diagram")
                         .help("use `group` to gather elements"));
                 }
+                if let Some((operator, ..)) = self.open_fragments.last() {
+                    return Err(Diagnostic::at(span, format!("a section cannot start inside `{}`", operator.name()))
+                        .help("close the fragment with `}` first"));
+                }
                 let title = line.expect_text("the title of the section")?;
-                self.pending.push(PendingStep::Section(title));
+                self.pending.push(PendingStep::Ready(Step::Section(title)));
             }
+            "alt" | "opt" | "loop" | "else" => return self.fragment(&word, line, span),
             "grid" => return self.read_grid(line, span),
             "group" => return self.group(None, line, span),
             _ => {
@@ -514,6 +538,7 @@ impl Parser {
             label: label.filter(|label| !label.is_empty()),
             dashed: false,
             both_ways: false,
+            asynchronous: false,
             relation: Some(relation),
             span: from.1,
         };
@@ -622,9 +647,23 @@ impl Parser {
                 .help("write how many on each side: `customer 1 -- * order`"));
         }
         let sources = line.names_after(first)?;
-        let Some((dashed, both_ways)) = line.arrow() else {
-            return Err(Diagnostic::at(line.here(), "expected a link").help("for example `a, b -> c`"));
+        let is_sequence = self.diagram.kind == DiagramKind::Sequence;
+        let here = line.here();
+        let asynchronous = line.take(&Token::Send);
+        if asynchronous && !is_sequence {
+            return Err(Diagnostic::at(here, "`->>` only exists in a sequence").help("write `->`"));
+        }
+        let arrow = if asynchronous { Some((false, false)) } else { line.arrow() };
+        let Some((dashed, both_ways)) = arrow else {
+            return Err(Diagnostic::at(here, "expected a link").help("for example `a, b -> c`"));
         };
+        if both_ways && is_sequence {
+            return Err(Diagnostic::at(here, "a message goes one way")
+                .help("write the call with `->`, then its reply with `..>`"));
+        }
+        if let Some((_, _, is_filled)) = self.open_fragments.last_mut() {
+            *is_filled = true;
+        }
         let first = line.expect_word("the element the link points to")?;
         let targets = line.names_after(first)?;
         let label = line.text().filter(|label| !label.is_empty());
@@ -637,6 +676,7 @@ impl Parser {
                     label: label.clone(),
                     dashed,
                     both_ways,
+                    asynchronous,
                     relation: None,
                     span: from.1,
                 };
@@ -644,6 +684,54 @@ impl Parser {
                 self.pending.push(PendingStep::Message(Box::new(pending)));
             }
         }
+        Ok(())
+    }
+
+    /// `alt "paid" {`, `opt "…" {`, `loop "…" {`, and the `else "…"` that separates the cases of an `alt`.
+    fn fragment(&mut self, keyword: &str, mut line: Line, span: Span) -> Result<()> {
+        if self.diagram.kind != DiagramKind::Sequence {
+            return Err(Diagnostic::at(span, format!("`{keyword}` only exists in a sequence diagram"))
+                .help("use a `decision` in a `flowchart`"));
+        }
+        let here = line.here();
+        let guard = line.text();
+        if guard.as_ref().is_some_and(|guard| guard.starts_with('[')) {
+            return Err(Diagnostic::at(here, "the brackets of a condition are drawn by the compiler")
+                .help("write the condition alone: `alt \"paid\" {`"));
+        }
+        let Some(&(_, operator)) = Operator::ALL.iter().find(|(name, _)| *name == keyword) else {
+            line.end()?;
+            return match self.open_fragments.last_mut() {
+                Some((Operator::Alt, _, is_filled)) if *is_filled => {
+                    *is_filled = false;
+                    self.pending.push(PendingStep::Ready(Step::Else(guard.unwrap_or_else(|| "else".to_owned()))));
+                    Ok(())
+                }
+                Some((Operator::Alt, ..)) => Err(Diagnostic::at(span, "the case before this `else` has no message")),
+                _ => Err(Diagnostic::at(span, "`else` separates the cases of an `alt`")
+                    .help("write it on its own line, between `alt \"…\" {` and `}`")),
+            };
+        };
+        let Some(guard) = guard else {
+            return Err(Diagnostic::at(here, format!("expected the condition of the `{keyword}`"))
+                .help(format!("for example `{keyword} \"the code is valid\" {{`")));
+        };
+        line.expect_open()?;
+        line.end()?;
+        self.open_fragments.push((operator, span, false));
+        self.pending.push(PendingStep::Ready(Step::Open(operator, guard)));
+        Ok(())
+    }
+
+    fn close_fragment(&mut self) -> Result<()> {
+        let (operator, span, is_filled) = self.open_fragments.pop().expect("called with an open fragment");
+        if !is_filled {
+            return Err(Diagnostic::at(span, format!("the last case of this `{}` has no message", operator.name())));
+        }
+        if let Some((_, _, is_filled)) = self.open_fragments.last_mut() {
+            *is_filled = true;
+        }
+        self.pending.push(PendingStep::Ready(Step::Close));
         Ok(())
     }
 
@@ -692,7 +780,7 @@ impl Parser {
     fn resolve_steps(&mut self) -> Result<()> {
         for step in std::mem::take(&mut self.pending) {
             let step = match step {
-                PendingStep::Section(title) => Step::Section(title),
+                PendingStep::Ready(step) => step,
                 PendingStep::Message(pending) => {
                     let from = self.lookup(&pending.from)?;
                     let to = self.lookup(&pending.to)?;
@@ -832,9 +920,6 @@ impl Parser {
         let diagram = &self.diagram;
         if edge.from == edge.to {
             return match diagram.kind {
-                DiagramKind::Sequence if edge.both_ways => {
-                    Err(Diagnostic::at(edge.span, "a message to itself goes one way").help("write `->`"))
-                }
                 DiagramKind::Sequence => Ok(()),
                 _ => Err(Diagnostic::at(edge.span, "this link joins an element to itself")
                     .help("say it in the description of the element, or use a sequence diagram")),
@@ -866,13 +951,13 @@ fn set<T>(slot: &mut Option<T>, value: T, what: &str, span: Span) -> Result<()> 
     Ok(())
 }
 
-/// `order-events` becomes `Order events`.
 /// Words that a title made from a name writes in capitals.
 const ACRONYMS: [&str; 24] = [
     "ai", "api", "cdn", "ci", "crm", "csv", "db", "dns", "erp", "etl", "gps", "http", "id", "iot", "ip", "json", "jwt",
     "pdf", "sdk", "sku", "sql", "sso", "ui", "url",
 ];
 
+/// `order-events` becomes `Order events`.
 fn title_from(name: &str) -> String {
     let write = |(position, word): (usize, &str)| {
         if ACRONYMS.contains(&word) {

@@ -119,6 +119,10 @@ Place text without a box. Centre a horizontal label between ports, baseline 14 a
 - For a self-call, leave to the right, turn twice with radius 16 and return 40 below the start. Use total width `max(96, ceil8(label width + 48))`, where ceil8 rounds up to the next multiple of 8. Centre the label over the outgoing straight segment. Advance 64 from the return. Mirror for the last lane.
 - Place a section rule 40 below the preceding message. Left-align the title at x = 48, baseline rule y + 7. Begin the 2 wide rule 20 after the measured title, rounded to the nearest pixel, and end at width − 48. Use `accent` and `sectionRule` for the first section without a focal participant. Otherwise use `ink` and `frame`. End lifelines at the last full dash through the preceding message plus 1. Restart 32 below the rule. The next message sits 80 below the rule.
 - The eight message y coordinates are 288, 352, 416, 480, 544, 664, 728 and 832. The Session rule sits at 584 and the self-call returns at 768. These values assume one title line and no subtitle.
+- An asynchronous message has an open head of 13 × 14 with the stroke of its line. Calls and replies keep the filled one.
+- Past 1440 of width, lanes take the room they need and labels are at 20, on two lines past 190. Below, they are at 18 and break past 320.
+- A fragment is a frame of radius 12 with the fill of a group of its depth and a 1.5 stroke in `outline`. It reaches 28 past the lifelines of its messages and 14 past a nested fragment. Its operator sits in a cut tab of 30, 18 SemiBold in `ink`, and each condition between brackets, 18 Medium in `secondary`. Cases are separated by a dashed line.
+- Sections all look the same: in `accent`, or in `ink` when a participant is highlighted.
 
 ## Data models
 
