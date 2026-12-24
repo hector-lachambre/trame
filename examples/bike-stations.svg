@@ -89,7 +89,7 @@
 <g transform="translate(124 269) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><circle cx="12" cy="7" r="4.25"/>
   <path d="M3.75 21c.25-4.4 3.36-6.75 8.25-6.75s8 2.35 8.25 6.75Z"/></g>
 <text x="140" y="328" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">City</text>
-<text x="140" y="525" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Bike operator</text>
+<text x="140" y="517" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Bike operator</text>
 <text x="140" y="741" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Field crew</text>
 <text x="635.07" y="533" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">draft map</text>
 <text x="1033.85" y="622.74" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">no</text>

@@ -38,8 +38,8 @@
 <rect x="960" y="568" width="192" height="64" rx="32" fill="#FFFFFF" stroke="#91A5BA" stroke-width="1.75"/>
 <rect x="966" y="574" width="180" height="52" rx="26" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="1056" y="608" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Claim paid</text>
-<text x="144" y="215" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Employee</text>
-<text x="144" y="415" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Manager</text>
+<text x="144" y="207" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Employee</text>
+<text x="144" y="407" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Manager</text>
 <text x="144" y="607" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Finance team</text>
 <text x="758.14" y="512.74" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">yes</text>
 <text x="753.85" y="272.83" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">no</text>

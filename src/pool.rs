@@ -49,6 +49,21 @@ pub fn header(lane: Rect, size: Size, flow: Flow) -> Rect {
     }
 }
 
+/// The title of a lane faces its elements, whatever the links need on one side of them.
+pub fn place_title(header: Rect, content: Rect, title: Size, flow: Flow) -> Rect {
+    let (middle, content) = (header.center(), content.center());
+    // As close to the elements as the header has room for.
+    let facing = |middle: f64, content: f64, room: f64| {
+        let shift = (room / 2.0).max(0.0);
+        content.clamp(middle - shift, middle + shift)
+    };
+    let center = match flow {
+        Flow::Rightward => Point::new(middle.x, facing(middle.y, content.y, header.height - title.height)),
+        Flow::Downward => Point::new(facing(middle.x, content.x, header.width - title.width), middle.y),
+    };
+    Rect::centered(center, title.width, title.height)
+}
+
 /// Paints the lanes: a single frame, their titles on a darker band, and a line between two of them.
 pub fn draw_lanes(canvas: &mut Canvas, lanes: &[Rect], size: Size, flow: Flow) {
     let theme = canvas.theme;
@@ -91,8 +106,18 @@ pub fn draw_lanes(canvas: &mut Canvas, lanes: &[Rect], size: Size, flow: Flow) {
     canvas.rect(pool, RADIUS, "none", stroke);
 }
 
+/// Writes the titles of the lanes. When these stand side by side, their icons are on one line.
+pub fn draw_titles(canvas: &mut Canvas, lanes: &[Group], areas: &[Rect], flow: Flow) {
+    let highest = areas.iter().map(|area| area.y).fold(f64::INFINITY, f64::min);
+    for (lane, area) in lanes.iter().zip(areas) {
+        let has_symbol = lane.icon.is_some() || lane.change.is_some();
+        let y = if has_symbol && flow == Flow::Downward { highest } else { area.y };
+        draw_title(canvas, lane, Rect { y, ..*area });
+    }
+}
+
 /// Writes the title of a lane in `area`, under its icon.
-pub fn draw_title(canvas: &mut Canvas, lane: &Group, area: Rect) {
+fn draw_title(canvas: &mut Canvas, lane: &Group, area: Rect) {
     let theme = canvas.theme;
     let center = area.center().x;
     let mut top = area.y;

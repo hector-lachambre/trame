@@ -66,7 +66,6 @@
 <path d="M196 664L206 664" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="325.84" y="731" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M330.84 741L340.84 741" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M350.84 742.26L436.16 742.26" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="352.84" y="747.48" font-size="18" font-weight="500" fill="#15253B">approved</text>
 <rect x="354.03" y="539" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M359.03 549L369.03 549M364.03 544L364.03 554" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>

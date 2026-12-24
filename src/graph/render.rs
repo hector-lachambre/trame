@@ -9,7 +9,7 @@ use crate::model::{Change, Diagram, Edge, Endpoint, Node, Role};
 use crate::numbers;
 use crate::phases::Brackets;
 use crate::pool;
-use crate::shapes::{Content, DIAMOND_BOX, DIAMOND_CORNERS, ICON, LID, Paint, is_frameless};
+use crate::shapes::{self, Content, DIAMOND_BOX, DIAMOND_CORNERS, ICON, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::table;
 use crate::text::{self, Fonts, GROUP_TITLE, LABEL, NAME, label_lines, narrow_label};
@@ -131,11 +131,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
             numbers::draw_on_corner(&mut canvas, number, *rect, behind);
         }
     }
-    for (group, area) in diagram.groups.iter().zip(&drawing.titles) {
-        if has_lanes {
-            pool::draw_title(&mut canvas, group, *area);
-            continue;
-        }
+    if let Some(flow) = flow {
+        pool::draw_titles(&mut canvas, &diagram.groups, &drawing.titles, flow);
+    }
+    for (group, area) in diagram.groups.iter().zip(&drawing.titles).filter(|_| !has_lanes) {
         let Some(preset) = group.frame else {
             let at = Point::new(area.x, area.bottom() - 7.0);
             match group.change {
@@ -278,7 +277,7 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect, paint: &Paint) {
     let fill = paint.fill;
     let stroke = Some((paint.line, paint.width));
     let seam = Some((paint.seam, paint.width));
-    let Rect { x, y, width, height } = rect;
+    let Rect { x, y, .. } = rect;
     let (right, bottom) = (rect.right(), rect.bottom());
     match node.role {
         Role::Store => {
@@ -294,7 +293,7 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect, paint: &Paint) {
             canvas.path(&format!("M{x} {lid}C{x} {} {right} {} {right} {lid}", y + 42.0, y + 42.0), "none", seam);
         }
         Role::Queue => {
-            canvas.rect(rect, 32.0, fill, stroke);
+            canvas.rect(rect, shapes::corner_radius(node.role, rect), fill, stroke);
             let left = format!("M{} {y}C{} {y} {} {bottom} {} {bottom}", x + 34.0, x + 4.0, x + 4.0, x + 34.0);
             let mirrored =
                 format!("M{} {y}C{} {y} {} {bottom} {} {bottom}", right - 34.0, right - 4.0, right - 4.0, right - 34.0);
@@ -302,11 +301,8 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect, paint: &Paint) {
             canvas.path(&mirrored, "none", seam);
         }
         Role::Decision => canvas.path(&diamond(rect), fill, stroke),
-        Role::Event | Role::Period => canvas.rect(rect, height / 2.0, fill, stroke),
         Role::Icon | Role::Start | Role::End => {}
-        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::State => {
-            canvas.rect(rect, 20.0_f64.min(width / 2.0), fill, stroke)
-        }
+        _ => canvas.rect(rect, shapes::corner_radius(node.role, rect), fill, stroke),
     }
 }
 

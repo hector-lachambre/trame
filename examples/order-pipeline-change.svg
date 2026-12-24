@@ -90,13 +90,11 @@
 <text x="440" y="569" font-size="21" font-weight="600" fill="#15253B">Virtual private cloud (VPC)</text>
 <rect x="135" y="869.04" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M140 879.04L150 879.04" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M160 880.3L279.92 880.3" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="162" y="885.52" font-size="18" font-weight="500" fill="#15253B">POST /orders</text>
 <rect x="618" y="931" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M623 941L633 941" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="767" y="826.38" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M772 836.38L782 836.38" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M792 837.64L839.08 837.64" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="794" y="842.86" font-size="18" font-weight="500" fill="#15253B">write</text>
 <rect x="889.63" y="931" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M894.63 941L904.63 941" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>

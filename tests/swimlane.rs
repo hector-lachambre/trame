@@ -435,3 +435,29 @@ seeds! {
     random_processes_2 16..24,
     random_processes_3 24..32,
 }
+
+/// The `transform` of each icon, in the order of the drawing.
+fn icon_heights(svg: &str) -> Vec<String> {
+    let place = |line: &str| line.split_once("translate(").map(|(_, rest)| rest.split(')').next().unwrap().to_owned());
+    svg.lines().filter_map(place).map(|at| at.split([' ', ',']).next_back().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn the_titles_face_what_their_lanes_hold() {
+    let drawing = drawn(CLAIM, &Options::default());
+    let height = |text: &str| {
+        let line = drawing.svg.lines().find(|line| line.ends_with(&format!(">{text}</text>"))).unwrap();
+        line.split(" y=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap()
+    };
+    assert!((height("Employee") - height("Submit")).abs() < 2.0, "{}", drawing.svg);
+    assert!((height("Manager") - height("Within budget?")).abs() < 2.0, "{}", drawing.svg);
+}
+
+#[test]
+fn the_icons_of_the_lanes_are_on_one_line() {
+    let source = std::fs::read_to_string("examples/recruitment.trame").unwrap();
+    let heights = icon_heights(&drawn(&source, &Options::default()).svg);
+    // The titles of the lanes are written after the elements.
+    let titles = &heights[heights.len() - 3..];
+    assert!(titles.iter().all(|height| *height == titles[0]), "{heights:?}");
+}

@@ -146,9 +146,9 @@
 <text x="208" y="238" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Applicant</text>
 <text x="560" y="205" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Planning</text>
 <text x="560" y="233" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">office</text>
-<text x="944" y="205" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Consulted</text>
-<text x="944" y="233" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">services</text>
-<text x="1352" y="219" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Mayor's office</text>
+<text x="896" y="205" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Consulted</text>
+<text x="896" y="233" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">services</text>
+<text x="1328" y="219" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Mayor's office</text>
 <text x="344.4" y="586" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">no</text>
 <text x="590.14" y="716.5" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">yes</text>
 <text x="1358.14" y="1652.5" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">yes</text>

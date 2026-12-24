@@ -79,16 +79,16 @@
 <rect x="792" y="1360" width="256" height="64" rx="32" fill="#FFFFFF" stroke="#91A5BA" stroke-width="1.75"/>
 <rect x="798" y="1366" width="244" height="52" rx="26" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="920" y="1400" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Contract signed</text>
-<g transform="translate(244 191) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><circle cx="12" cy="7" r="4.25"/>
+<g transform="translate(224 177) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><circle cx="12" cy="7" r="4.25"/>
   <path d="M3.75 21c.25-4.4 3.36-6.75 8.25-6.75s8 2.35 8.25 6.75Z"/></g>
-<text x="260" y="250" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Hiring team</text>
+<text x="240" y="236" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Hiring team</text>
 <g transform="translate(600 177) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><rect x="2" y="4.5" width="20" height="15" rx="3"/>
   <path d="m3 6 7.1 5.85a3 3 0 0 0 3.8 0L21 6"/></g>
 <text x="616" y="236" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Human</text>
 <text x="616" y="264" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">resources</text>
-<g transform="translate(904 191) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><rect x="2" y="3.5" width="20" height="17" rx="3"/>
+<g transform="translate(904 177) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><rect x="2" y="3.5" width="20" height="17" rx="3"/>
   <path d="M2 9h20M5.5 6.25h.1M8.5 6.25h.1"/></g>
-<text x="920" y="250" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Candidate</text>
+<text x="920" y="236" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Candidate</text>
 <text x="783.6" y="650" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">CV</text>
 <text x="543.01" y="834" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">shortlist</text>
 <text x="440.19" y="1026" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">yes</text>

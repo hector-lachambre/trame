@@ -491,16 +491,18 @@ impl<'a> Dimensioner<'a> {
     /// The links of a side are spread along it, as far as the element is wide enough.
     fn port_gap(&self, end: Endpoint, horizontal: bool) -> f64 {
         let Endpoint::Node(node) = end else { return PORT_GAP };
-        if self.needs.own_size[node] || self.diagram.nodes[node].role == Role::Decision {
-            return PORT_GAP;
-        }
         let Size { width, height } = self.needs.nodes[node];
         let along = if horizontal { height } else { width };
+        let share = along / (self.ports[&end][usize::from(horizontal)] + 1) as f64;
+        if self.needs.own_size[node] || self.diagram.nodes[node].role == Role::Decision {
+            // Two symbols side by side need more room than two arrowheads.
+            return share.clamp(PORT_GAP, PORT_GAP.max(1.5 * self.needs.symbol));
+        }
         if !horizontal && self.hubs.contains(&node) {
             // The label of the middle link stands between its two neighbours.
             return WIDEST_PORT_GAP.max(self.needs.widest_label() + BESIDE);
         }
-        (along / (self.ports[&end][usize::from(horizontal)] + 1) as f64).clamp(PORT_GAP, WIDEST_PORT_GAP)
+        share.clamp(PORT_GAP, WIDEST_PORT_GAP)
     }
 
     /// The element that two parallel segments touch, if any.

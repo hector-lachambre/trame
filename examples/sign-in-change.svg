@@ -53,27 +53,22 @@
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(571 434) rotate(0)" fill="#B4281E"/>
 <rect x="370.4" y="377.8" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M375.4 387.8L385.4 387.8" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M395.4 389.2L507.85 389.2" fill="none" stroke="#B4281E" stroke-width="1.2"/>
 <text x="397.4" y="395" font-size="20" font-weight="500" fill="#15253B">sign in with</text>
-<path d="M395.4 414.2L509.6 414.2" fill="none" stroke="#B4281E" stroke-width="1.2"/>
 <text x="397.4" y="420" font-size="20" font-weight="500" fill="#15253B">a password</text>
 <path d="M571 498L752 498" fill="none" stroke="#B4281E" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(763 498) rotate(0)" fill="#B4281E"/>
 <rect x="595.17" y="466.8" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M600.17 476.8L610.17 476.8" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M620.17 478.2L740.83 478.2" fill="none" stroke="#B4281E" stroke-width="1.2"/>
 <text x="622.17" y="484" font-size="20" font-weight="500" fill="#15253B">send a code</text>
 <path d="M763 562L100 562" fill="none" stroke="#B4281E" stroke-width="2.75"/>
 <path d="M-13 -7L0 0L-13 7" transform="translate(100 562) rotate(180)" fill="none" stroke="#B4281E" stroke-width="2.75"/>
 <rect x="353.06" y="530.8" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M358.06 540.8L368.06 540.8" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M378.06 542.2L511.94 542.2" fill="none" stroke="#B4281E" stroke-width="1.2"/>
 <text x="380.06" y="548" font-size="20" font-weight="500" fill="#15253B">code 482 913</text>
 <path d="M100 626L296 626" fill="none" stroke="#B4281E" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(307 626) rotate(0)" fill="#B4281E"/>
 <rect x="124.08" y="594.8" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M129.08 604.8L139.08 604.8" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M149.08 606.2L284.92 606.2" fill="none" stroke="#B4281E" stroke-width="1.2"/>
 <text x="151.08" y="612" font-size="20" font-weight="500" fill="#15253B">type the code</text>
 <path d="M307 722L560 722" fill="none" stroke="#12703F" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(571 722) rotate(0)" fill="#12703F"/>

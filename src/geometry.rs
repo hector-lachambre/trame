@@ -102,6 +102,12 @@ impl Rect {
         point.x > self.x && point.x < self.right() && point.y > self.y && point.y < self.bottom()
     }
 
+    /// The smallest rectangle around both.
+    pub fn union(self, other: Rect) -> Rect {
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        Rect::new(x, y, self.right().max(other.right()) - x, self.bottom().max(other.bottom()) - y)
+    }
+
     pub fn overlaps(self, other: Rect) -> bool {
         self.x < other.right() && other.x < self.right() && self.y < other.bottom() && other.y < self.bottom()
     }

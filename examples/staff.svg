@@ -11,15 +11,15 @@
 <path d="M569 576L569 560M562 576L562 560" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <rect x="444" y="562" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M444 568L429 559M444 568L429 577" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M784 451L784 301" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<rect x="778" y="423" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M776 441L792 441" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<rect x="778" y="317" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M792 311L776 311" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M752 301L752 451" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M760 311L744 311M760 318L744 318" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<rect x="746" y="424" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M752 436L743 451M752 436L761 451" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M792 451L792 301" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<rect x="786" y="423" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M784 441L800 441" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<rect x="786" y="317" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M800 311L784 311" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M744 301L744 451" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M752 311L736 311M752 318L736 318" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<rect x="738" y="424" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M744 436L735 451M744 436L753 451" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M928 452L928 420A8 8 0 0 1 936 412L988 412A8 8 0 0 1 996 420L996 472A8 8 0 0 1 988 480L956 480" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <rect x="922" y="424" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M920 442L936 442" fill="none" stroke="#3E536B" stroke-width="2.75"/>
@@ -81,8 +81,8 @@
 <text x="285" y="234.5" font-size="19" font-weight="400" fill="#394E64">integer</text>
 <text x="139" y="266.5" font-size="19" font-weight="400" fill="#15253B">name</text>
 <text x="285" y="266.5" font-size="19" font-weight="400" fill="#394E64">text</text>
-<text x="648.2" y="380.5" font-size="18" font-weight="500" fill="#15253B">employs</text>
-<path d="M732 380L727 370L737 370Z" fill="#3E536B"/>
-<text x="815" y="380.5" font-size="18" font-weight="500" fill="#15253B">leads</text>
-<path d="M804 370L809 380L799 380Z" fill="#3E536B"/>
+<text x="640.2" y="380.5" font-size="18" font-weight="500" fill="#15253B">employs</text>
+<path d="M724 380L719 370L729 370Z" fill="#3E536B"/>
+<text x="823" y="380.5" font-size="18" font-weight="500" fill="#15253B">leads</text>
+<path d="M812 370L817 380L807 380Z" fill="#3E536B"/>
 </svg>

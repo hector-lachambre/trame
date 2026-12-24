@@ -664,8 +664,14 @@ fn symbols(link: &[Point]) -> [Rect; 2] {
 fn place_titles(needs: &Needs, layout: &Layout, links: &[Vec<Point>]) -> Vec<Rect> {
     let place = |(g, group): (usize, &Rect)| {
         if let Some(flow) = layout.flow {
-            let Size { width, height } = needs.group_titles[g];
-            return Rect::centered(pool::header(*group, needs.lane_header, flow).center(), width, height);
+            let elements = layout.nodes.iter().filter(|node| group.contains(node.center()));
+            let content = elements.copied().reduce(Rect::union).unwrap_or(*group);
+            return pool::place_title(
+                pool::header(*group, needs.lane_header, flow),
+                content,
+                needs.group_titles[g],
+                flow,
+            );
         }
         let (start, title) = (needs.frames.title(needs.group_heights[g]), needs.group_titles[g]);
         let left = Rect::new(group.x + start.x, group.y + start.y, title.width, title.height);

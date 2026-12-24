@@ -105,15 +105,12 @@
 <text x="661.61" y="467.48" font-size="18" font-weight="500" fill="#394E64">writes</text>
 <rect x="871" y="562" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M876 572L886 572" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M896 573.26L948.41 573.26" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="898" y="578.48" font-size="18" font-weight="500" fill="#15253B">reads</text>
 <rect x="871" y="746" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M876 756L886 756" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M896 757.26L968.92 757.26" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="898" y="762.48" font-size="18" font-weight="500" fill="#15253B">CSV file</text>
 <rect x="703" y="747.46" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M708 757.46L718 757.46" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M728 758.72L800.92 758.72" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="730" y="763.94" font-size="18" font-weight="500" fill="#15253B">CSV file</text>
 <rect x="535" y="638.13" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M540 648.13L550 648.13M545 643.13L545 653.13" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>

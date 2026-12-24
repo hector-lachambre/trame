@@ -149,3 +149,15 @@ fn a_call_to_itself_stays_on_the_page() {
     let middle = f32::midpoint(neighbour.left(), neighbour.right());
     assert!(message.fold(f32::MAX, f32::min) > middle, "the message covers the lifeline of its neighbour");
 }
+
+#[test]
+fn the_loops_of_a_participant_have_one_width() {
+    let messages = "a -> b \"ask\"\nb -> b \"wait\"\nb -> b \"count the archives\"\nb ..> a \"answer\"";
+    let (_, texts) = common::texts(&compiled(messages).svg);
+    let middle = |content: &str| {
+        let area = texts.iter().find(|text| text.content == content).expect("the message is drawn").area;
+        f32::midpoint(area.left(), area.right())
+    };
+    // Each text is in the middle of its loop, and both loops start on the same lifeline.
+    assert!((middle("wait") - middle("count the archives")).abs() < 2.0);
+}
