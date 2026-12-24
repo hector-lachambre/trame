@@ -1,9 +1,22 @@
 //! The groups of an AWS diagram, as the official icon deck draws them.
 
+use super::Kind;
 use crate::grammar::*;
-use crate::model::{Role, Stroke};
+use crate::graph::{Frames, Profile, Traits};
+use crate::model::{Frame, Role, Stroke};
 
-pub const GRAMMAR: Grammar = Grammar {
+pub static KIND: Kind = Kind {
+    name: "aws",
+    grammar: GRAMMAR,
+    traits: Traits {
+        weights: Profile { alike_groups: true, twins: 150.0, ..Profile::STANDARD },
+        frames: Frames::TIGHT,
+        ..Traits::STANDARD
+    },
+    ..Kind::GRAPH
+};
+
+const GRAMMAR: Grammar = Grammar {
     // The colours of AWS already tell the services apart, so nothing is highlighted.
     options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED],
     keywords: &[
@@ -37,17 +50,6 @@ const GROUPS: [Keyword; FRAMES.len()] = {
     }
     groups
 };
-
-/// A preset group: its keyword, the title it takes when the author gives none, and its look.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Frame {
-    pub keyword: &'static str,
-    pub title: &'static str,
-    /// The AWS Cloud takes the colour of the text.
-    pub color: Option<&'static str>,
-    pub stroke: Stroke,
-    pub icon: Option<&'static str>,
-}
 
 const TEAL: Option<&str> = Some("#00A4A6");
 const GREEN: Option<&str> = Some("#7AA116");

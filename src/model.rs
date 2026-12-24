@@ -1,65 +1,12 @@
 //! The resolved diagram: what the author wrote, with every reference checked.
 
-use crate::aws::Frame;
 use crate::diagnostic::Span;
-use crate::git_graph::History;
-use crate::grammar::Grammar;
-use crate::timeline::calendar::Dates;
-use crate::{architecture, aws, entity, flowchart, git_graph, sequence, states, swimlane, timeline};
+use crate::kinds::Kind;
+use crate::kinds::git_graph::History;
+use crate::kinds::timeline::calendar::Dates;
 
 pub type NodeId = usize;
 pub type GroupId = usize;
-
-/// What a diagram is about. Each kind has its vocabulary, its look and its idea of a good composition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DiagramKind {
-    Architecture,
-    Flowchart,
-    Aws,
-    Sequence,
-    Entities,
-    Timeline,
-    GitGraph,
-    States,
-    Swimlane,
-}
-
-impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 9] = [
-        ("architecture", DiagramKind::Architecture),
-        ("flowchart", DiagramKind::Flowchart),
-        ("aws", DiagramKind::Aws),
-        ("sequence", DiagramKind::Sequence),
-        ("entities", DiagramKind::Entities),
-        ("timeline", DiagramKind::Timeline),
-        ("git-graph", DiagramKind::GitGraph),
-        ("states", DiagramKind::States),
-        ("swimlane", DiagramKind::Swimlane),
-    ];
-
-    pub fn parse(word: &str) -> Option<Self> {
-        Self::ALL.iter().find(|(name, _)| *name == word).map(|(_, kind)| *kind)
-    }
-
-    pub fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(_, kind)| *kind == self).map_or("", |(name, _)| name)
-    }
-
-    /// Its language.
-    pub fn grammar(self) -> &'static Grammar {
-        match self {
-            Self::Architecture => &architecture::GRAMMAR,
-            Self::Flowchart => &flowchart::GRAMMAR,
-            Self::Aws => &aws::GRAMMAR,
-            Self::Sequence => &sequence::GRAMMAR,
-            Self::Entities => &entity::GRAMMAR,
-            Self::Timeline => &timeline::GRAMMAR,
-            Self::GitGraph => &git_graph::GRAMMAR,
-            Self::States => &states::GRAMMAR,
-            Self::Swimlane => &swimlane::GRAMMAR,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LinkStyle {
@@ -75,6 +22,17 @@ pub enum Stroke {
     Solid,
     Dashed,
     Dotted,
+}
+
+/// A preset group: its keyword, the title it takes when the author gives none, and its look.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub keyword: &'static str,
+    pub title: &'static str,
+    /// The colour of the text when there is none.
+    pub color: Option<&'static str>,
+    pub stroke: Stroke,
+    pub icon: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -334,7 +292,7 @@ pub struct Legend {
 
 #[derive(Debug, Clone)]
 pub struct Diagram {
-    pub kind: DiagramKind,
+    pub kind: &'static Kind,
     /// Whether it shows what changes between two versions.
     pub delta: bool,
     pub title: String,

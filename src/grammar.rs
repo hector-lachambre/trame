@@ -1,8 +1,7 @@
 //! What each kind of diagram says about its language: its statements, their options and what its links mean.
 
-use crate::aws::Frame;
 use crate::diagnostic::{Result, Span};
-use crate::model::{Diagram, Edge, Group, Role};
+use crate::model::{Diagram, Edge, Frame, Group, Role};
 use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Value};
 
@@ -19,6 +18,7 @@ pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight");
 pub const DELTA: Choice = Choice::flag("delta");
 
 /// The language of a kind.
+#[derive(Debug)]
 pub struct Grammar {
     /// The options of the diagram itself, on its first line.
     pub options: &'static [Choice],
@@ -42,17 +42,17 @@ pub struct Grammar {
 pub type Read = fn(&mut Builder, Statement) -> Result<()>;
 
 /// A statement, and the word that opens it.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Keyword {
     pub word: &'static str,
     pub options: &'static [Choice],
     pub meaning: Meaning,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub enum Meaning {
     Element(Role, Icon),
-    /// What gathers elements, with its preset in an AWS diagram.
+    /// What gathers elements, with its preset look.
     Group(Option<&'static Frame>),
     Grid,
     /// Anything else, that the kind reads itself.
@@ -60,7 +60,7 @@ pub enum Meaning {
 }
 
 /// The icon of an element that names none.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub enum Icon {
     None,
     Default(&'static str),

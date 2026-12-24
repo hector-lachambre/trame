@@ -1,0 +1,34 @@
+//! Flowcharts: steps and decisions, from one event to another.
+
+use super::Kind;
+use crate::grammar::*;
+use crate::graph::{Profile, Traits};
+
+pub static KIND: Kind = Kind {
+    name: "flowchart",
+    grammar: GRAMMAR,
+    traits: Traits {
+        weights: Profile {
+            ratio: (0.8, 1.8),
+            fold: 5.0,
+            bend: 6.0,
+            askew: 0.0,
+            crossing: 14.0,
+            obstacle: 13.0,
+            spine: 12.0,
+            climb: 60.0,
+            vacancy: 0.0,
+            group_vacancy: 0.0,
+            span: 1,
+            ..Profile::STANDARD
+        },
+        ..Traits::STANDARD
+    },
+    ..Kind::GRAPH
+};
+
+const GRAMMAR: Grammar = Grammar {
+    options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    keywords: &[&[STEP, DECISION, EVENT, STORE, PERSON, EXTERNAL, GROUP, GRID]],
+    ..Grammar::GRAPH
+};

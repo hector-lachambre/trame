@@ -1,7 +1,10 @@
-//! What a good composition is, for each kind of diagram.
+//! What the engine has to know about a kind of diagram: what it can do for it, and what a good composition is.
 
+use super::labels::LABEL_CLEARANCE;
+use super::layout::Frames;
 use super::place::hubs;
-use crate::model::{Diagram, DiagramKind, Node};
+use crate::geometry::Size;
+use crate::model::{Diagram, Node};
 
 /// The way a diagram is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +13,48 @@ pub enum Flow {
     Downward,
 }
 
+/// What a kind asks from the engine.
+#[derive(Debug, Clone, Copy)]
+pub struct Traits {
+    pub weights: Profile,
+    /// Whether its groups are lanes: side by side, in the order of the source, with their titles in a header.
+    pub lanes: bool,
+    pub frames: Frames,
+    /// Whether its links say what comes first.
+    pub is_directed: bool,
+    /// Whether it follows one path at a time, so that nothing is a hub and nothing runs in parallel.
+    pub is_single_path: bool,
+    /// Links that can touch the left or the right side of an element without crowding it.
+    pub links_beside: usize,
+    /// Widest line of an element, when it does not depend on how many there are.
+    pub text_limit: Option<f64>,
+    /// Width from which a label takes several lines.
+    pub label_limit: Option<f64>,
+    /// Space to leave between two labels when there is room, side by side and one above the other.
+    pub between_labels: Size,
+    /// Whether two links between the same elements have their labels on both sides of the pair, even in a narrow group.
+    pub outer_labels: bool,
+    /// Length of the symbol at both ends of a link, 0 for a plain arrow.
+    pub symbol: f64,
+}
+
+impl Traits {
+    pub const STANDARD: Self = Self {
+        weights: Profile::STANDARD,
+        lanes: false,
+        frames: Frames::ROOMY,
+        is_directed: true,
+        is_single_path: false,
+        links_beside: 3,
+        text_limit: None,
+        label_limit: None,
+        between_labels: LABEL_CLEARANCE,
+        outer_labels: false,
+        symbol: 0.0,
+    };
+}
+
+/// The costs that a composition is judged on.
 #[derive(Debug, Clone, Copy)]
 pub struct Profile {
     /// Width over height: any value in between is fine.
@@ -54,13 +99,36 @@ pub struct Profile {
 const LARGE: usize = 20;
 
 impl Profile {
+    /// Those of an architecture.
+    pub const STANDARD: Self = Self {
+        ratio: (1.1, 1.9),
+        reversal: 22.0,
+        fold: 22.0,
+        bend: 9.0,
+        askew: 12.0,
+        crossing: 45.0,
+        obstacle: 35.0,
+        interposed: 0.0,
+        spine: 0.0,
+        corner: 1.0,
+        detour: 0.0,
+        climb: 0.0,
+        twins: 18.0,
+        width: 75.0,
+        vacancy: 800.0,
+        group_vacancy: 800.0,
+        span: 4,
+        top_entry: 3.0,
+        alike_groups: false,
+    };
+
     /// Cost of each column that an element covers past its first one. The highlighted one deserves its size.
     pub fn widening(&self, node: &Node) -> f64 {
         if node.highlighted { self.width / 4.0 } else { self.width }
     }
 
     pub fn of(diagram: &Diagram) -> Self {
-        let profile = Self::of_kind(diagram.kind);
+        let profile = diagram.kind.traits.weights;
         // What revolves around a hub has no direction, so it can be as high as it is wide. A large diagram fills
         // a page, where a narrow one keeps larger texts.
         let is_free = diagram.nodes.len() > LARGE || !hubs(diagram).is_empty();
@@ -72,79 +140,6 @@ impl Profile {
             width: profile.width * crowding,
             group_vacancy: profile.group_vacancy * crowding,
             ..profile
-        }
-    }
-
-    fn of_kind(kind: DiagramKind) -> Self {
-        let architecture = Self {
-            ratio: (1.1, 1.9),
-            reversal: 22.0,
-            fold: 22.0,
-            bend: 9.0,
-            askew: 12.0,
-            crossing: 45.0,
-            obstacle: 35.0,
-            interposed: 0.0,
-            spine: 0.0,
-            corner: 1.0,
-            detour: 0.0,
-            climb: 0.0,
-            twins: 18.0,
-            width: 75.0,
-            vacancy: 800.0,
-            group_vacancy: 800.0,
-            span: 4,
-            top_entry: 3.0,
-            alike_groups: false,
-        };
-        match kind {
-            DiagramKind::Flowchart => Self {
-                ratio: (0.8, 1.8),
-                fold: 5.0,
-                bend: 6.0,
-                askew: 0.0,
-                crossing: 14.0,
-                obstacle: 13.0,
-                spine: 12.0,
-                climb: 60.0,
-                vacancy: 0.0,
-                group_vacancy: 0.0,
-                span: 1,
-                ..architecture
-            },
-            // The life of an object is a path, and going back is a normal part of it.
-            DiagramKind::States => Self {
-                ratio: (0.8, 1.8),
-                fold: 5.0,
-                bend: 8.0,
-                askew: 4.0,
-                crossing: 30.0,
-                obstacle: 20.0,
-                spine: 12.0,
-                corner: 3.0,
-                detour: 8.0,
-                climb: 60.0,
-                vacancy: 0.0,
-                group_vacancy: 0.0,
-                span: 1,
-                ..architecture
-            },
-            // Relations have no direction: an entity stands near the ones it is related to.
-            DiagramKind::Entities => Self {
-                ratio: (0.9, 1.8),
-                reversal: 8.0,
-                fold: 8.0,
-                interposed: 70.0,
-                twins: 0.0,
-                span: 1,
-                ..architecture
-            },
-            // The lanes give a swimlane its proportions.
-            DiagramKind::Swimlane => Self { ratio: (0.6, 3.4), span: 1, ..architecture },
-            DiagramKind::Aws => Self { alike_groups: true, twins: 150.0, ..architecture },
-            DiagramKind::Architecture | DiagramKind::Sequence | DiagramKind::Timeline | DiagramKind::GitGraph => {
-                architecture
-            }
         }
     }
 }

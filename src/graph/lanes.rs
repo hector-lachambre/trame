@@ -11,7 +11,7 @@ use super::families::node_links;
 use super::place::{Candidate, Random, backward_links, layers, parallels, returning};
 use super::profile::Flow;
 use crate::geometry::Point;
-use crate::model::{Cells, Diagram, DiagramKind, GroupId, NodeId};
+use crate::model::{Cells, Diagram, GroupId, NodeId};
 use crate::svg::MARGIN;
 
 const RESTARTS: usize = 16;
@@ -56,7 +56,7 @@ pub fn flow(diagram: &Diagram, cells: &[Cells]) -> Option<Flow> {
 
 /// The same, or nothing for the other kinds of diagram.
 pub fn flow_of(diagram: &Diagram, cells: &[Cells]) -> Option<Flow> {
-    if diagram.kind == DiagramKind::Swimlane { flow(diagram, cells) } else { None }
+    if diagram.kind.traits.lanes { flow(diagram, cells) } else { None }
 }
 
 /// What only counts between lanes: a link that wanders in a lane it has nothing to do with, and a drawing too

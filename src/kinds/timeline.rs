@@ -6,6 +6,7 @@ pub mod calendar;
 mod language;
 mod scale;
 
+use super::Kind;
 use crate::geometry::{Point, Rect, Size};
 use crate::model::{Diagram, Node, Role, Section};
 use crate::shapes::ceil8;
@@ -13,8 +14,10 @@ use crate::svg::{Anchor, Canvas, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, GROUP_TITLE, Style, Weight};
 use crate::theme::Theme;
 use calendar::{Common, Dates};
-pub use language::GRAMMAR;
+use language::GRAMMAR;
 use scale::{CLOSE, CUT, Mark, Scale, Tick};
+
+pub static KIND: Kind = Kind { name: "timeline", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
 
 const NAME: Style = Style { size: 19.0, weight: Weight::SemiBold, line_height: 24.0 };
 const DATE: Style = Style { size: 17.0, weight: Weight::Medium, line_height: 23.0 };
@@ -247,7 +250,7 @@ impl Plot {
     }
 }
 
-pub fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
     let entries = || diagram.sections.iter().flat_map(|section| &section.entries);
     let dates: Vec<Dates> = entries().map(|entry| entry.1).collect();
     let common = Common::of(&dates);

@@ -1,10 +1,10 @@
 //! The shape of each role: how much room its text needs, where links touch it, what outlines it.
 
-use crate::entity;
 use crate::geometry::{Point, Rect, Side, Size};
-use crate::model::{Diagram, DiagramKind, Endpoint, Node, Role};
-use crate::states;
+use crate::loops;
+use crate::model::{Diagram, Endpoint, Node, Role};
 use crate::svg::OUTLINE_WIDTH;
+use crate::table;
 use crate::text::{self, Fonts, NAME, Style};
 use crate::theme::Theme;
 
@@ -84,15 +84,15 @@ pub fn is_frameless(node: &Node) -> bool {
     matches!(node.role, Role::Person | Role::External) && !node.highlighted
 }
 
-/// Widest line of an ordinary element. The steps of a process share the width of the page, so theirs is short.
+/// Widest line of an ordinary element.
 pub fn text_limit(diagram: &Diagram) -> f64 {
-    if diagram.kind == DiagramKind::Swimlane { 184.0 } else { TEXT_LIMIT - 64.0 * diagram.crowding() }
+    diagram.kind.traits.text_limit.unwrap_or(TEXT_LIMIT - 64.0 * diagram.crowding())
 }
 
 /// `tightness` goes from 0 for a small diagram to 1 for a large one, with narrower boxes.
 pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> Content {
     if node.role.is_disc() {
-        return states::measure_disc(node.role);
+        return loops::measure_disc(node.role);
     }
     let narrowest = ceil8(200.0 - 32.0 * tightness);
     let limit = match node.role {
@@ -121,7 +121,7 @@ pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> C
         Role::Person | Role::External if is_frameless(node) => boxed(Size { width: 0.0, height: 128.0 }, 8.0),
         // The text goes under the lid.
         Role::Store => boxed(Size { width: narrowest, height: height + 2.0 * LID }, 20.0),
-        Role::Entity if entity::is_table(node) => entity::measure(node, fonts),
+        Role::Entity if table::is_table(node) => table::measure(node, fonts),
         // With or without a description, states weigh the same.
         Role::State => boxed(Size { width: narrowest, height: height.max(88.0) }, 20.0),
         Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::Period => {
@@ -176,8 +176,8 @@ pub fn attach(node: &Node, rect: Rect, side: Side, across: f64) -> Point {
             Side::Top => (rect.height - ICON) / 2.0 - ICON_GAP,
             Side::Left | Side::Right => (rect.width - ICON) / 2.0 - ICON_GAP,
         },
-        Role::Entity => entity::halo(node),
-        Role::Start | Role::End => states::disc_inset(rect, side, point),
+        Role::Entity => table::halo(node),
+        Role::Start | Role::End => loops::disc_inset(rect, side, point),
         Role::Store if !side.is_horizontal() => lid_inset((point.x - rect.x) / rect.width),
         _ => 0.0,
     };

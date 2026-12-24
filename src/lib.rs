@@ -4,30 +4,25 @@
 //! owns everything that is measured: sizes, spacing, routes, labels. The same source always gives the
 //! same bytes. A composition can be kept in a lock, so that it outlives a change of wording.
 
-mod architecture;
-mod aws;
 mod delta;
 pub mod diagnostic;
-mod entity;
-mod flowchart;
 mod geometry;
-mod git_graph;
 mod grammar;
 mod graph;
 mod icons;
+mod kinds;
 mod lock;
+mod loops;
 mod model;
 mod parser;
 mod png;
-mod sequence;
+mod pool;
 mod shapes;
 mod source;
-mod states;
 mod svg;
-mod swimlane;
+mod table;
 mod text;
 mod theme;
-mod timeline;
 
 use std::path::Path;
 
@@ -35,8 +30,8 @@ pub use diagnostic::{Diagnostic, Result};
 pub use png::to_png;
 
 use geometry::Size;
-use graph::{Drawing, FRAME_ICON, Frames, Needs};
-use model::{Diagram, DiagramKind};
+use graph::{Drawing, FRAME_ICON, Needs};
+use model::Diagram;
 use shapes::Content;
 use text::{Fonts, GROUP_TITLE, LABEL};
 use theme::Theme;
@@ -65,16 +60,14 @@ pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled>
     check_glyphs(&diagram, &fonts)?;
     let name = options.theme.as_deref().or(diagram.theme.as_deref()).unwrap_or("light");
     let theme = Theme::load(name, base)?;
-    let (svg, lock) = match diagram.kind {
-        DiagramKind::Sequence => (sequence::render(&diagram, &theme, &fonts), None),
-        DiagramKind::Timeline => (timeline::render(&diagram, &theme, &fonts), None),
-        DiagramKind::GitGraph => (git_graph::render(&diagram, &theme, &fonts), None),
-        _ => {
+    let (svg, lock) = match diagram.kind.render {
+        Some(render) => (render(&diagram, &theme, &fonts), None),
+        None => {
             let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
             (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
         }
     };
-    Ok(Compiled { svg, warnings: warnings(&diagram), lock })
+    Ok(Compiled { svg, warnings: [(diagram.kind.warnings)(&diagram), delta::warnings(&diagram)].concat(), lock })
 }
 
 /// Icon names: the built-in ones, or those of the AWS set that hold `search`.
@@ -86,31 +79,11 @@ pub fn icon_names(aws: bool, search: &str) -> Vec<String> {
     }
 }
 
-/// What compiles, but may confuse the reader of the diagram.
-fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
-    // In a sequence, a dashed message is a reply: this is the usual notation.
-    let unexplained = diagram.kind != DiagramKind::Sequence && diagram.legend.dashed.is_none();
-    let dashed = diagram.edges().find(|edge| edge.dashed && unexplained);
-    let warning = |edge: &model::Edge| {
-        Diagnostic::at(edge.span, "nothing tells the reader what a dashed link means")
-            .warning()
-            .help("add `[legend-dashed: \"Asynchronous\"]` to the first line, or use `->`")
-    };
-    let astray = |edge: &model::Edge| {
-        Diagnostic::at(edge.span, "this reply answers no call")
-            .warning()
-            .help("write `->>` for a message that waits for no answer, or `->` for a call")
-    };
-    let is_sequence = diagram.kind == DiagramKind::Sequence;
-    let replies = is_sequence.then(|| sequence::astray_replies(diagram)).into_iter().flatten().map(astray);
-    dashed.map(warning).into_iter().chain(replies).chain(delta::warnings(diagram)).collect()
-}
-
 /// The composition the compiler chose, written as a `grid` block ready to paste in the source.
 pub fn grid(source: &str, options: &Options) -> Result<String> {
     let diagram = parser::parse(source)?;
-    if !diagram.kind.grammar().has_grid() {
-        return Err(Diagnostic::new(format!("`{}` has no grid", diagram.kind.name()))
+    if !diagram.kind.grammar.has_grid() {
+        return Err(Diagnostic::new(format!("`{}` has no grid", diagram.kind.name))
             .help("the order of the source decides where everything goes"));
     }
     let composition = compose(source, &diagram, &Fonts::new(), options)?;
@@ -140,18 +113,17 @@ fn compose(source: &str, diagram: &Diagram, fonts: &Fonts, options: &Options) ->
 
 fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> {
     // From 10 to 22 elements, boxes and gaps shrink so that the texts stay readable on a page.
-    let is_aws = diagram.kind == DiagramKind::Aws;
+    let traits = &diagram.kind.traits;
     let is_delta = diagram.delta;
-    let is_swimlane = diagram.kind == DiagramKind::Swimlane;
     let tightness = diagram.crowding();
     let text_limit = shapes::text_limit(diagram);
     let mut contents: Vec<Content> =
         diagram.nodes.iter().map(|node| shapes::measure(node, tightness, text_limit, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
-    entity::settle(diagram, &mut contents, fonts);
+    table::settle(diagram, &mut contents, fonts);
     delta::settle(diagram, &mut contents);
     let lane_titles: Vec<Size> =
-        diagram.groups.iter().filter(|_| is_swimlane).map(|lane| swimlane::measure_title(lane, fonts)).collect();
+        diagram.groups.iter().filter(|_| traits.lanes).map(|lane| pool::measure_title(lane, fonts)).collect();
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
@@ -161,51 +133,48 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
                 if is_delta {
                     return delta::label_size(edge, text::label(tightness), fonts);
                 }
-                let mark = if edge.relation.is_some() { entity::READING_MARK } else { 0.0 };
-                let lines = states::label_lines(diagram.kind, edge.label.as_ref()?, fonts);
+                let mark = if edge.relation.is_some() { table::READING_MARK } else { 0.0 };
+                let lines = text::label_lines(edge.label.as_ref()?, traits.label_limit, fonts);
                 Some(Size { width: fonts.widest(&lines, LABEL) + mark, height: text::label_height(lines.len()) })
             })
             .collect(),
         narrow_labels: diagram
             .edges()
             .map(|edge| {
-                let lines = states::narrow_label(diagram.kind, edge.label.as_ref()?, fonts)?;
+                let lines = text::narrow_label(edge.label.as_ref()?, traits.label_limit, fonts)?;
                 Some(Size { width: fonts.widest(&lines, LABEL), height: text::label_height(lines.len()) })
             })
             .collect(),
-        loops: states::loops(diagram, fonts),
+        loops: loops::loops(diagram, fonts),
         conditions: diagram.edges().map(|edge| shapes::is_decision(diagram, edge.from)).collect(),
-        lane_header: if is_swimlane { swimlane::measure_header(&lane_titles) } else { Size::default() },
-        group_titles: if is_swimlane {
+        lane_header: if traits.lanes { pool::measure_header(&lane_titles) } else { Size::default() },
+        group_titles: if traits.lanes {
             lane_titles
         } else {
             diagram
                 .groups
                 .iter()
-                .map(|group| Size {
-                    width: fonts.width(&group.title, GROUP_TITLE)
-                        + if is_aws { FRAME_ICON + 12.0 } else { delta::title_offset(group.change) },
-                    height: if is_aws { FRAME_ICON } else { GROUP_TITLE.line_height },
+                .map(|group| match group.frame {
+                    // The title starts after an icon in the corner.
+                    Some(_) => {
+                        Size { width: fonts.width(&group.title, GROUP_TITLE) + FRAME_ICON + 12.0, height: FRAME_ICON }
+                    }
+                    None => Size {
+                        width: fonts.width(&group.title, GROUP_TITLE) + delta::title_offset(group.change),
+                        height: GROUP_TITLE.line_height,
+                    },
                 })
                 .collect()
         },
         group_heights: (0..diagram.groups.len()).map(|group| diagram.group_height(group)).collect(),
         families: graph::Families::new(diagram),
         foreign_groups: graph::foreign_groups(diagram),
-        alike_groups: if is_aws { graph::alike_groups(diagram) } else { Vec::new() },
-        frames: match diagram.kind {
-            DiagramKind::Aws => Frames::TIGHT,
-            DiagramKind::Swimlane => Frames::LANES,
-            _ => Frames::ROOMY,
-        },
+        alike_groups: if traits.weights.alike_groups { graph::alike_groups(diagram) } else { Vec::new() },
+        frames: traits.frames,
         spacing: 1.0 - 0.35 * tightness,
-        between_labels: if diagram.kind == DiagramKind::States {
-            states::BETWEEN_LABELS
-        } else {
-            graph::LABEL_CLEARANCE
-        },
-        outer_labels: diagram.kind == DiagramKind::States,
-        symbol: if diagram.kind == DiagramKind::Entities { entity::SYMBOL } else { 0.0 },
+        between_labels: traits.between_labels,
+        outer_labels: traits.outer_labels,
+        symbol: traits.symbol,
         shortest_link: if is_delta { delta::SHORTEST_LINK } else { 0.0 },
         corner: if is_delta { delta::CORNER } else { 28.0 },
     };

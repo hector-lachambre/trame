@@ -4,10 +4,10 @@
 //! cannot work or a bug, never something for the reader to discover.
 
 use super::{Drawing, Path, outline};
-use crate::entity;
 use crate::geometry::Rect;
 use crate::model::{Diagram, Edge, Endpoint, Role};
 use crate::shapes::ICON;
+use crate::table;
 
 /// Lists the defects of a drawing, in plain words.
 pub fn audit(diagram: &Diagram, drawing: &Drawing) -> Vec<String> {
@@ -37,7 +37,7 @@ pub fn audit(diagram: &Diagram, drawing: &Drawing) -> Vec<String> {
                 (false, _) => rect.inflate(4.0),
                 // Links reach further inside the box of a diamond, or of an element without an outline.
                 (true, Role::Icon) => Rect::centered(rect.center(), ICON, ICON),
-                (true, Role::Entity) => core(rect.inflate(-entity::halo(&diagram.nodes[node])), 0.7),
+                (true, Role::Entity) => core(rect.inflate(-table::halo(&diagram.nodes[node])), 0.7),
                 (true, Role::Decision | Role::Person | Role::External) => core(*rect, 0.5),
                 (true, _) => core(*rect, 0.7),
             };

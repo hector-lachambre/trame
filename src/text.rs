@@ -137,6 +137,42 @@ impl Fonts {
     }
 }
 
+/// Share of its width that a label can keep once it is broken in two.
+const NARROWED: f64 = 0.7;
+
+/// Breaks a label longer than `limit`, rather before its guard or its action than in the middle of a sentence.
+pub fn label_lines(label: &str, limit: Option<f64>, fonts: &Fonts) -> Vec<String> {
+    match limit {
+        Some(limit) if fonts.width(label, LABEL) > limit => broken(label, limit, fonts),
+        _ => vec![label.to_owned()],
+    }
+}
+
+/// The same label on one more line, for a narrow place beside an upright link.
+pub fn narrow_label(label: &str, limit: Option<f64>, fonts: &Fonts) -> Option<Vec<String>> {
+    let width = fonts.width(label, LABEL);
+    let lines = broken(label, NARROWED * width, fonts);
+    (limit.is_some_and(|limit| width <= limit) && lines.len() == 2).then_some(lines)
+}
+
+/// Lines of at most `limit`, unless a single word is longer.
+fn broken(label: &str, limit: f64, fonts: &Fonts) -> Vec<String> {
+    let mut breaks: Vec<usize> = [" [", " / "].iter().flat_map(|mark| label.match_indices(mark)).map(|m| m.0).collect();
+    breaks.extend([0, label.len()]);
+    breaks.sort_unstable();
+    let mut lines: Vec<String> = Vec::new();
+    for part in breaks.windows(2).flat_map(|ends| fonts.wrap(&label[ends[0]..ends[1]], LABEL, limit)) {
+        match lines.last_mut() {
+            Some(line) if fonts.width(&format!("{line} {part}"), LABEL) <= limit => {
+                line.push(' ');
+                line.push_str(&part);
+            }
+            _ => lines.push(part),
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

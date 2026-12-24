@@ -14,23 +14,23 @@ mod tracks;
 
 pub use families::Families;
 use families::Kinship;
-pub use labels::{LABEL_CLEARANCE, outline};
+pub use labels::outline;
 pub use lanes::flow as lane_flow;
 pub use layout::{Frames, Needs};
 pub use place::alike_groups;
-pub use profile::Flow;
+pub use profile::{Flow, Profile, Traits};
 pub use render::{FRAME_ICON, render};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use crate::diagnostic::{Diagnostic, Result};
-use crate::entity::{SYMBOL, SYMBOL_INK};
 use crate::geometry::{Point, Rect, Side, Size, corner_radii, rounded};
-use crate::model::{Cells, Diagram, DiagramKind, Edge, Endpoint, GroupId, LinkStyle, NodeId};
-use crate::states::{self, Loop, Surroundings};
+use crate::loops::{self, Loop, Surroundings};
+use crate::model::{Cells, Diagram, Edge, Endpoint, GroupId, LinkStyle, NodeId};
+use crate::pool;
 use crate::svg::END_RUN;
-use crate::swimlane;
+use crate::table::{SYMBOL, SYMBOL_INK};
 use layout::{Dimensioner, Layout, Slack};
 use route::Route;
 use tracks::{Track, TrackGrid};
@@ -160,7 +160,7 @@ impl Drawing {
 
 /// A link with right angles.
 fn angular(diagram: &Diagram, corners: Vec<Point>) -> Path {
-    if diagram.kind == DiagramKind::Entities { Path::Relation(corners) } else { Path::Angular(corners) }
+    if diagram.kind.traits.symbol > 0.0 { Path::Relation(corners) } else { Path::Angular(corners) }
 }
 
 /// Finds compositions, from nothing or around one that looks good.
@@ -207,7 +207,7 @@ pub fn draw(diagram: &Diagram, needs: &Needs) -> Result<Drawing> {
     };
     let mut drafts = match &diagram.grid {
         Some(cells) => drafts(diagram, needs, vec![place::Candidate::imposed(cells.clone())], f64::INFINITY),
-        None if diagram.kind == DiagramKind::Swimlane => {
+        None if diagram.kind.traits.lanes => {
             // Each direction gets its best drawing before they are compared.
             let flows = [Flow::Rightward, Flow::Downward];
             let mut drafts: Vec<Draft> =
@@ -439,8 +439,7 @@ fn crowded_sides(diagram: &Diagram, cells: &[Cells], routes: &[Route]) -> usize 
         *sides.entry((edge.to, route.entry())).or_default() += 1;
     }
     let room = |(end, side): &(Endpoint, Side)| match end {
-        // States are low boxes: a third link beside one would make its whole row taller.
-        Endpoint::Node(_) if side.is_horizontal() && diagram.kind == DiagramKind::States => 2,
+        Endpoint::Node(_) if side.is_horizontal() => diagram.kind.traits.links_beside,
         Endpoint::Node(node) if !side.is_horizontal() => 3 * (cells[*node].right - cells[*node].left + 1),
         _ => 3,
     };
@@ -584,7 +583,7 @@ fn grow(
                     let area = grid.nodes[node];
                     let (range, room) =
                         if side.is_horizontal() { (area.x, &mut slack.x) } else { (area.y, &mut slack.y) };
-                    states::make_room(room, (range.first, range.last), side);
+                    loops::make_room(room, (range.first, range.last), side);
                 }
                 continue;
             }
@@ -616,7 +615,7 @@ fn place_loops(
         links,
         bounds: Rect::new(0.0, 0.0, layout.size.width, layout.size.height),
     };
-    states::place_loops(&needs.loops, &around, strict)
+    loops::place_loops(&needs.loops, &around, strict)
 }
 
 fn place_labels(
@@ -628,7 +627,7 @@ fn place_labels(
 ) -> std::result::Result<Vec<Option<Rect>>, Vec<usize>> {
     // The header of a lane is kept for its title, even where the title leaves room.
     let titles = match layout.flow {
-        Some(flow) => layout.groups.iter().map(|lane| swimlane::header(*lane, needs.lane_header, flow)).collect(),
+        Some(flow) => layout.groups.iter().map(|lane| pool::header(*lane, needs.lane_header, flow)).collect(),
         None => place_titles(needs, layout, links),
     };
     let mut symbols: Vec<Rect> =
@@ -664,7 +663,7 @@ fn place_titles(needs: &Needs, layout: &Layout, links: &[Vec<Point>]) -> Vec<Rec
     let place = |(g, group): (usize, &Rect)| {
         if let Some(flow) = layout.flow {
             let Size { width, height } = needs.group_titles[g];
-            return Rect::centered(swimlane::header(*group, needs.lane_header, flow).center(), width, height);
+            return Rect::centered(pool::header(*group, needs.lane_header, flow).center(), width, height);
         }
         let (start, title) = (needs.frames.title(needs.group_heights[g]), needs.group_titles[g]);
         let left = Rect::new(group.x + start.x, group.y + start.y, title.width, title.height);
@@ -732,7 +731,7 @@ fn make_room(
         if let Some(twin) = layout.segments.iter().find(is_twin).filter(|_| in_column) {
             let x = |link: usize| layout.links[link].iter().map(|point| point.x).fold(0.0, f64::max);
             let side = if x(link) < x(twin.link) { Side::Left } else { Side::Right };
-            return states::make_room(&mut slack.x, (segment.track, segment.track), side);
+            return loops::make_room(&mut slack.x, (segment.track, segment.track), side);
         }
         slack.apart[link] =
             (slack.apart[link] + 8.0).min(if along { label.height + 24.0 } else { label.width + labels::BESIDE });

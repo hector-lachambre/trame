@@ -4,12 +4,11 @@
 
 use std::collections::HashMap;
 
-use crate::aws::Frame;
 use crate::delta;
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
-use crate::git_graph::History;
 use crate::grammar::{self, Grammar, Icon, Keyword, Meaning, OwnLink};
 use crate::icons;
+use crate::kinds::{self, Kind};
 use crate::model::*;
 use crate::source::{self, Choice, Options, Statement, Token, Word};
 
@@ -66,7 +65,7 @@ pub fn parse(source: &str) -> Result<Diagram> {
 impl Builder {
     fn new(header: Option<Statement>) -> Result<Self> {
         let kinds = || {
-            let kinds: Vec<_> = DiagramKind::ALL.iter().map(|(name, _)| format!("`{name}`")).collect();
+            let kinds: Vec<_> = kinds::ALL.iter().map(|kind| format!("`{}`", kind.name)).collect();
             kinds.join(", ")
         };
         let nowhere = Span { line: 1, column: 1, length: 1 };
@@ -76,7 +75,7 @@ impl Builder {
             return Err(Diagnostic::at(span, "a diagram starts with its kind and its title")
                 .help(format!("for example `architecture \"Order processing\"`. The kinds are {}", kinds())));
         };
-        let kind = DiagramKind::parse(&word).ok_or_else(|| {
+        let kind = Kind::named(&word).ok_or_else(|| {
             Diagnostic::at(span, format!("`{word}` is not a kind of diagram"))
                 .help(format!("the first line is a kind and a title. The kinds are {}", kinds()))
         })?;
@@ -87,7 +86,7 @@ impl Builder {
         }
         let (title, _) = header.expect_text("the title of the diagram")?;
         header.end()?;
-        let (grammar, options) = (kind.grammar(), &header.options);
+        let (grammar, options) = (&kind.grammar, &header.options);
         options.check(&format!("`{word}`"), grammar.options)?;
         let mut legends = Vec::new();
         let mut legend = |choice: Choice| {
@@ -108,7 +107,7 @@ impl Builder {
             sections: Vec::new(),
             legend,
             grid: None,
-            history: History::default(),
+            history: Default::default(),
         };
         Ok(Self {
             header: span,
@@ -159,13 +158,13 @@ impl Builder {
         let change = Change::ALL.iter().find_map(|(name, _)| Some((name, options.span(name)?)));
         if let Some((name, span)) = change.filter(|_| self.grammar.options.contains(&grammar::DELTA)) {
             return Err(Diagnostic::at(span, format!("`{name}` only exists between two versions of a diagram"))
-                .help(format!("add `delta` to its first line: `{} \"…\" [delta]`", self.diagram.kind.name())));
+                .help(format!("add `delta` to its first line: `{} \"…\" [delta]`", self.diagram.kind.name)));
         }
         options.check(owner, choices)
     }
 
     fn unknown_link(&self, statement: &Statement) -> Diagnostic {
-        let kind = self.diagram.kind.name();
+        let kind = self.diagram.kind.name;
         let error = Diagnostic::at(statement.span, format!("there are no links in `{kind}`"));
         self.hint("->").map_or(error.clone(), |hint| error.help(hint))
     }
@@ -176,7 +175,7 @@ impl Builder {
 
     /// Explains a word that opens no statement of this kind.
     fn unknown_word(&self, word: &str, span: Span) -> Diagnostic {
-        let kind = self.diagram.kind.name();
+        let kind = self.diagram.kind.name;
         let error = Diagnostic::at(span, format!("`{word}` is not a statement of `{kind}`"));
         if let Some(hint) = self.hint(word) {
             return error.help(hint);
@@ -186,13 +185,12 @@ impl Builder {
             return Diagnostic::at(span, format!("`{word}` is only written in a link"))
                 .help(format!("for example `{example}`"));
         }
-        let mut others: Vec<_> =
-            DiagramKind::ALL.iter().filter(|(_, kind)| kind.grammar().keyword(word).is_some()).collect();
+        let mut others: Vec<_> = kinds::ALL.iter().filter(|kind| kind.grammar.keyword(word).is_some()).collect();
         let own: Vec<_> = self.grammar.elements().map(|word| format!("`{word}`")).collect();
         let own = own.join(", ");
         if !others.is_empty() {
             others.truncate(3);
-            let others: Vec<_> = others.iter().map(|(name, _)| format!("`{name}`")).collect();
+            let others: Vec<_> = others.iter().map(|kind| format!("`{}`", kind.name)).collect();
             return error.help(format!("it belongs to {}. Here, use {own}", others.join(", ")));
         }
         if self.grammar.options.iter().any(|choice| choice.name == word) || word == "legend" {

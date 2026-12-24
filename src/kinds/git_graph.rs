@@ -4,6 +4,7 @@ mod history;
 
 use std::collections::BTreeSet;
 
+use super::Kind;
 use crate::geometry::{Point, Rect, Size};
 use crate::model::Diagram;
 use crate::shapes::ceil8;
@@ -11,8 +12,9 @@ use crate::svg::{Anchor, Canvas, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, GROUP_TITLE, LABEL, Style};
 use crate::theme::Theme;
 
+use history::GRAMMAR;
+pub use history::History;
 use history::{Branch, BranchId, Commit, CommitId};
-pub use history::{GRAMMAR, History};
 
 impl History {
     /// The curves between two branches.
@@ -138,6 +140,8 @@ fn lane_cost(lanes: &[Option<usize>], lives: &[(usize, usize)], turns: &[Turn]) 
     }
     Some(cost)
 }
+
+pub static KIND: Kind = Kind { name: "git-graph", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
 
 const LINE_WIDTH: f64 = 3.0;
 const DOT: f64 = 8.0;
@@ -316,7 +320,7 @@ struct Plan<'a> {
     names: Vec<f64>,
 }
 
-pub fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
     let history = &diagram.history;
     let turns = history.turns();
     let lanes = assign_lanes(history, &turns);

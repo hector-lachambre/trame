@@ -1,43 +1,17 @@
-//! States: the life of an object, in the notation of UML state machines. Its start and its end are discs, and a
-//! transition can lead from a state to itself.
+//! What an engine of plain links does not have: the discs where a path starts and ends, and the links that lead from an
+//! element to itself.
 
-use crate::diagnostic::{Diagnostic, Result};
 use crate::geometry::{Point, Rect, Side, Size};
-use crate::grammar::*;
 use crate::graph::outline;
-use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, NodeId, Role};
-use crate::parser::Builder;
+use crate::model::{Diagram, Node, NodeId, Role};
 use crate::shapes::{Content, on_side};
 use crate::svg::{Canvas, LINK_WIDTH, Link};
-use crate::text::{self, Fonts, LABEL};
-
-pub const GRAMMAR: Grammar = Grammar {
-    options: &[SUBTITLE, THEME, LINKS, LEGEND_HIGHLIGHT],
-    keywords: &[&[STATE, GROUP, GRID]],
-    discs: &[("start", Role::Start), ("end", Role::End)],
-    own_link: OwnLink::Loop,
-    check_link: check_transition,
-    finish: settle_discs,
-    ..Grammar::GRAPH
-};
-
-const STATE: Keyword = Keyword { options: &[DESCRIPTION, HIGHLIGHT], ..element("state", Role::State, Icon::None) };
+use crate::text::{self, Fonts, LABEL, label_lines};
 
 /// Box of each disc.
 const START: f64 = 28.0;
 const END: f64 = 36.0;
 const RING: f64 = 7.0;
-/// A disc has four sides. With more ways to end than this, each one gets its own disc.
-const SHARED_END: usize = 3;
-
-/// A longer label takes several lines.
-const LABEL_LIMIT: f64 = 192.0;
-/// Share of its width that a label can keep once it is broken in two.
-const NARROWED: f64 = 0.7;
-
-/// Nearly every transition has a label, and two close ones would read as a single text.
-pub const BETWEEN_LABELS: Size = Size { width: 48.0, height: 20.0 };
-
 /// How far a transition goes from its state before it comes back, and the space between both runs.
 const REACH: f64 = 40.0;
 const WIDTH: f64 = 36.0;
@@ -56,113 +30,6 @@ const LABEL_GAP: f64 = 12.0;
 const CLEARANCE: f64 = 9.0;
 /// What a side gains when nothing fits there.
 const GROWTH: f64 = 24.0;
-
-/// Checks what a transition joins.
-fn check_transition(diagram: &Diagram, edge: &Edge) -> Result<()> {
-    if edge.both_ways {
-        return Err(Diagnostic::at(edge.span, "a transition goes one way").help("write one `->` line for each way"));
-    }
-    if edge.dashed {
-        return Err(Diagnostic::at(edge.span, "a dashed link means nothing between states").help("write `->`"));
-    }
-    let disc = |end: Endpoint| match end {
-        Endpoint::Node(node) => Some(&diagram.nodes[node]).filter(|node| node.role.is_disc()),
-        Endpoint::Group(_) => None,
-    };
-    let wrong = |message: &str, help: &str| Err(Diagnostic::at(edge.span, message).help(help));
-    let (from, to) = (disc(edge.from), disc(edge.to));
-    if to.is_some_and(|node| node.role == Role::Start) {
-        return wrong("nothing leads back to `start`", "name the state this transition leads to");
-    }
-    if from.is_some_and(|node| node.role == Role::End) {
-        return wrong("nothing comes after `end`", "name the state this transition leaves");
-    }
-    if from.is_some() && to.is_some() {
-        return wrong("there is no state between `start` and `end`", "write `start -> draft`, then `draft -> end`");
-    }
-    if from.is_some() && !std::ptr::eq(edge, diagram.edges().find(|other| other.from == edge.from).unwrap_or(edge)) {
-        return wrong("`start` already leads to a state", "a life starts once: keep one of these transitions");
-    }
-    if edge.from == edge.to {
-        return wrong("this transition joins a group to itself", "write it on one of the states of the group");
-    }
-    // The discs of a group belong to the states it holds.
-    for (disc, other) in [(from, edge.to), (to, edge.from)] {
-        let Some(group) = disc.and_then(|node| node.parent) else { continue };
-        let is_inside = match other {
-            Endpoint::Node(node) => diagram.group_contains(group, node),
-            Endpoint::Group(other) => diagram.ancestors(diagram.groups[other].parent).any(|outer| outer == group),
-        };
-        if !is_inside {
-            let group = &diagram.groups[group].name;
-            return Err(Diagnostic::at(edge.span, format!("this transition leaves `{group}`, where it is written"))
-                .help(format!("move this line after the `}}` of `{group}`")));
-        }
-    }
-    Ok(())
-}
-
-/// Gives each transition its final disc, and puts the initial ones first. A few transitions to `end` share a disc,
-/// more would crowd it.
-fn settle_discs(builder: &mut Builder) -> Result<()> {
-    let ends: Vec<Node> = builder.diagram.nodes.iter().filter(|node| node.role == Role::End).cloned().collect();
-    for end in ends {
-        let mut others = Vec::new();
-        let ways = builder.ends_of_links_to(&end.name);
-        if ways.len() <= SHARED_END {
-            continue;
-        }
-        for (position, way) in ways.into_iter().enumerate().skip(1) {
-            way.0 = format!("{}/{}", end.name, position + 1);
-            others.push(Node { name: way.0.clone(), span: way.1, ..end.clone() });
-        }
-        builder.diagram.nodes.append(&mut others);
-    }
-    builder.diagram.nodes.sort_by_key(reading_order);
-    builder.index_nodes();
-    Ok(())
-}
-
-/// The initial state comes first, since everything is read from there.
-fn reading_order(node: &Node) -> u8 {
-    match (node.role, node.parent) {
-        (Role::Start, None) => 0,
-        (Role::Start, Some(_)) => 1,
-        _ => 2,
-    }
-}
-
-/// Breaks a long label, rather before its guard or its action than in the middle of a sentence.
-pub fn label_lines(kind: DiagramKind, label: &str, fonts: &Fonts) -> Vec<String> {
-    if kind != DiagramKind::States || fonts.width(label, LABEL) <= LABEL_LIMIT {
-        return vec![label.to_owned()];
-    }
-    broken(label, LABEL_LIMIT, fonts)
-}
-
-/// The same label on one more line, for a narrow place beside an upright link.
-pub fn narrow_label(kind: DiagramKind, label: &str, fonts: &Fonts) -> Option<Vec<String>> {
-    let lines = broken(label, NARROWED * fonts.width(label, LABEL), fonts);
-    (kind == DiagramKind::States && label_lines(kind, label, fonts).len() == 1 && lines.len() == 2).then_some(lines)
-}
-
-/// Lines of at most `limit`, unless a single word is longer.
-fn broken(label: &str, limit: f64, fonts: &Fonts) -> Vec<String> {
-    let mut breaks: Vec<usize> = [" [", " / "].iter().flat_map(|mark| label.match_indices(mark)).map(|m| m.0).collect();
-    breaks.extend([0, label.len()]);
-    breaks.sort_unstable();
-    let mut lines: Vec<String> = Vec::new();
-    for part in breaks.windows(2).flat_map(|ends| fonts.wrap(&label[ends[0]..ends[1]], LABEL, limit)) {
-        match lines.last_mut() {
-            Some(line) if fonts.width(&format!("{line} {part}"), LABEL) <= limit => {
-                line.push(' ');
-                line.push_str(&part);
-            }
-            _ => lines.push(part),
-        }
-    }
-    lines
-}
 
 pub fn measure_disc(role: Role) -> Content {
     let side = if role == Role::Start { START } else { END };
@@ -193,7 +60,7 @@ pub fn loops(diagram: &Diagram, fonts: &Fonts) -> Vec<(NodeId, Size)> {
     let own =
         |(id, node): (NodeId, &Node)| node.loops.iter().map(move |edge| (id, edge.label.clone())).collect::<Vec<_>>();
     let size = |(id, label): (NodeId, Option<String>)| {
-        let lines = label_lines(diagram.kind, &label.unwrap_or_default(), fonts);
+        let lines = label_lines(&label.unwrap_or_default(), diagram.kind.traits.label_limit, fonts);
         (id, Size { width: fonts.widest(&lines, LABEL), height: text::label_height(lines.len()) })
     };
     diagram.nodes.iter().enumerate().flat_map(own).map(size).collect()

@@ -1,10 +1,13 @@
-//! The fields of an entity, and the relations between two of them.
+//! Entities: the tables of a data model, their fields and their relations.
 
+use super::Kind;
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::*;
+use crate::graph::{Profile, Traits};
 use crate::model::{Count, Diagram, Edge, Endpoint, Field, Relation, Role};
 use crate::parser::Builder;
 use crate::source::{Choice, Statement, Token, Word};
+use crate::table;
 
 const KEY: Choice = Choice::flag("key");
 const UNIQUE: Choice = Choice::flag("unique");
@@ -12,7 +15,28 @@ const NULL: Choice = Choice::flag("null");
 const REF: Choice = Choice::word("ref", "customer");
 const LABEL: Choice = Choice::text("label");
 
-pub const GRAMMAR: Grammar = Grammar {
+pub static KIND: Kind = Kind {
+    name: "entities",
+    grammar: GRAMMAR,
+    traits: Traits {
+        weights: Profile {
+            ratio: (0.9, 1.8),
+            reversal: 8.0,
+            fold: 8.0,
+            interposed: 70.0,
+            twins: 0.0,
+            span: 1,
+            ..Profile::STANDARD
+        },
+        // An entity stands near the ones it is related to.
+        is_directed: false,
+        symbol: table::SYMBOL,
+        ..Traits::STANDARD
+    },
+    ..Kind::GRAPH
+};
+
+const GRAMMAR: Grammar = Grammar {
     options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[own("entity", &[DESCRIPTION, HIGHLIGHT], entity), GROUP, GRID]],
     link: Some((relation, &[])),

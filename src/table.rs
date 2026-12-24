@@ -1,14 +1,10 @@
 //! Entities: a table of fields, and the crow's foot notation at both ends of a relation.
 
-mod language;
-
 use crate::geometry::{Point, Rect, Size};
 use crate::model::{Count, Diagram, Field, Node, Relation, Role};
 use crate::shapes::{Content, ceil8};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, LABEL, NAME, Style, Weight};
-
-pub use language::GRAMMAR;
 
 const FIELD: Style = Style { size: 19.0, weight: Weight::Regular, line_height: 32.0 };
 const KEY_FIELD: Style = Style { weight: Weight::Medium, ..FIELD };

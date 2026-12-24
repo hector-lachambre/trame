@@ -4,6 +4,8 @@ mod language;
 
 use std::collections::HashMap;
 
+use super::Kind;
+use crate::diagnostic::Diagnostic;
 use crate::geometry::{Point, Rect, Size};
 use crate::model::{Diagram, Edge, Endpoint, Node, NodeId, Operator, Step};
 use crate::shapes::ceil8;
@@ -11,7 +13,10 @@ use crate::svg::{Anchor, Canvas, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{DESCRIPTION, Fonts, GROUP_TITLE, LABEL, NAME, Style, Weight};
 use crate::theme::Theme;
 
-pub use language::GRAMMAR;
+use language::GRAMMAR;
+
+pub static KIND: Kind =
+    Kind { name: "sequence", grammar: GRAMMAR, render: Some(render), warnings: astray_replies, ..Kind::GRAPH };
 
 const NARROWEST_LANE: f64 = 220.0;
 /// Wider than this, equal lanes would make the texts too small: each one takes the room it needs.
@@ -93,7 +98,7 @@ impl Labels {
     }
 }
 
-pub fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
     let lanes = diagram.nodes.len();
     let (labels, mut centers, content) = lane_centers(diagram, fonts);
     // Fragments reach past the lifelines, so they can make the drawing wider.
@@ -178,8 +183,8 @@ pub fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
 /// Calls that wait for a reply, with who sent them and who received them.
 type Calls = HashMap<(Endpoint, Endpoint), usize>;
 
-/// Replies to no call.
-pub fn astray_replies(diagram: &Diagram) -> Vec<&Edge> {
+/// A dashed message is a reply, which is the usual notation: the ones that answer no call would mislead.
+fn astray_replies(diagram: &Diagram) -> Vec<Diagnostic> {
     let mut calls = Calls::new();
     // For each open fragment: the calls before it, and those that its cases can leave without a reply.
     let mut open: Vec<(Calls, Calls)> = Vec::new();
@@ -189,7 +194,11 @@ pub fn astray_replies(diagram: &Diagram) -> Vec<&Edge> {
             Step::Message(edge) if edge.asynchronous => {}
             Step::Message(edge) if edge.dashed => match calls.get_mut(&(edge.to, edge.from)) {
                 Some(count) if *count > 0 => *count -= 1,
-                _ => astray.push(edge),
+                _ => astray.push(
+                    Diagnostic::at(edge.span, "this reply answers no call")
+                        .warning()
+                        .help("write `->>` for a message that waits for no answer, or `->` for a call"),
+                ),
             },
             Step::Message(edge) => *calls.entry((edge.from, edge.to)).or_default() += 1,
             Step::Section(_) => {}
