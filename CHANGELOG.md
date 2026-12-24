@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/hector-lachambre/trame/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+### Features
+
+* add a VS Code extension and a language server ([7f53bba](https://github.com/hector-lachambre/trame/commit/7f53bbad67c343e836f931451e2ebef4a1ee7a72))
+* add trame diff to draw what changes between two sources ([e9d97da](https://github.com/hector-lachambre/trame/commit/e9d97dada6cec185eb14fc15e81acd01f4ea6a0e))
+* number the steps or the links, and name the phases of a process ([8dfb6b8](https://github.com/hector-lachambre/trame/commit/8dfb6b8072a5d1d1f8f34721501ad8c6c87ac040))
+
+### Bug Fixes
+
+* keep arrowheads clear of the sloping sides of a decision ([2a009cd](https://github.com/hector-lachambre/trame/commit/2a009cd237b5a5f115aa5739b387f9c19a66081c))
+
 ## [0.1.0](https://github.com/hector-lachambre/trame/compare/v0.0.0...v0.1.0) (2026-12-24)
 
 ### ⚠ BREAKING CHANGES
