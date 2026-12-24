@@ -18,6 +18,8 @@ pub enum Flow {
 pub enum Numbered {
     Steps,
     Links,
+    /// The groups, from the last one up. A preset one stands beside the others and has none.
+    Groups,
 }
 
 /// What a kind asks from the engine.

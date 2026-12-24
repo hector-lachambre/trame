@@ -31,3 +31,9 @@ phase "Preparation" { api orders }
 phase "Delivery" {
   web
 }
+
+layer shared "Shared services" [highlight] {
+  component search [icon: search]
+}
+layer runtime { component kubernetes  component mesh "Service mesh" }
+across observability

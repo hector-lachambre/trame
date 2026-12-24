@@ -1,0 +1,30 @@
+layers "Move to containers" [delta, numbered, subtitle: "Hosting of the internal applications, from this year to the next one"]
+
+layer applications {
+  component portal "Staff portal" [icon: browser]
+  component office "Back office" [icon: dashboard, changed, description: "PHP to TypeScript"]
+  component batch "Night batch" [icon: clock, removed]
+}
+
+layer platform "Container platform" [added] {
+  component kubernetes [icon: cluster, added]
+  component registry "Image registry" [icon: package, added]
+}
+
+layer system "Operating system" [changed, description: "Patched by the provider"] {
+  component linux [icon: processor]
+  component agent "Backup agent" [icon: file, removed]
+}
+
+layer hypervisor [removed]
+
+layer hardware {
+  component servers [icon: server]
+  component network [icon: network]
+}
+
+across observability {
+  component metrics [icon: activity]
+  component logs [icon: file]
+  component traces [icon: trace, added]
+}

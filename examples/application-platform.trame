@@ -1,0 +1,38 @@
+layers "Application platform"
+
+layer applications {
+  component shop "Web shop" [icon: shop]
+  component office "Back office" [icon: dashboard]
+  component mobile-api "Mobile API" [icon: mobile]
+}
+
+layer shared "Shared services" [highlight] {
+  component identity [icon: person]
+  component payments [icon: card]
+  component search [icon: search]
+  component notifications [icon: bell]
+  component files [icon: folder]
+}
+
+layer runtime {
+  component kubernetes [icon: cluster]
+  component mesh "Service mesh" [icon: mesh]
+}
+
+layer data {
+  component database "PostgreSQL" [icon: store]
+  component events "Kafka" [icon: queue]
+  component objects "Object storage" [icon: package]
+}
+
+layer infrastructure {
+  component compute [icon: processor]
+  component network [icon: network]
+  component storage [icon: server]
+}
+
+across observability {
+  component metrics [icon: activity]
+  component logs [icon: file]
+  component traces [icon: trace]
+}

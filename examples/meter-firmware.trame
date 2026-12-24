@@ -1,0 +1,45 @@
+layers "Smart meter firmware" [subtitle: "What runs on the device, from the readings to the board"]
+
+layer application {
+  component readings "Meter readings"
+  component tariffs "Tariff schedule"
+  component display "Display"
+  component alarms "Leak and fraud alarms"
+  component switch "Remote disconnection"
+  component profile "Load profile"
+  component billing "Billing snapshots"
+  component clock "Clock synchronisation"
+}
+
+layer middleware {
+  component protocol "DLMS/COSEM" [description: "data model"]
+  component files "Flash file system" [description: "wear levelling"]
+  component messages "Message bus" [description: "publish and subscribe"]
+}
+
+layer system "Real-time operating system" [highlight, description: "Preemptive scheduler, 12 tasks, no dynamic allocation"]
+
+layer drivers {
+  component metrology "Metrology"
+  component radio "Radio"
+  component flash "Flash"
+  component lcd "LCD"
+  component relay "Relay"
+}
+
+layer board {
+  component controller "Microcontroller" [description: "Cortex-M4, 512 KB"]
+  component front-end "Analogue front end" [description: "3 phases, 24 bits"]
+  component modem "Radio modem" [description: "868 MHz"]
+}
+
+across security {
+  component boot "Secure boot"
+  component keys "Key storage"
+  component signatures "Signed updates"
+}
+
+across diagnostics {
+  component trace "Event log"
+  component watchdog
+}

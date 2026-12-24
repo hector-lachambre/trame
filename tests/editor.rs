@@ -36,6 +36,7 @@ fn a_line_starts_with_a_statement_or_a_name() {
     assert_proposes(&format!("{SHOP}|"), &["service", "group", "grid", "api", "data", "orders"], &["lane", "entity"]);
     assert_proposes("swimlane \"T\"\n|", &["lane"], &["group"]);
     assert_proposes("timeline \"T\"\n  |", &["event", "period", "section"], &["group"]);
+    assert_proposes("layers \"T\"\n|", &["layer", "across", "component"], &["group", "grid"]);
 }
 
 #[test]
@@ -119,6 +120,8 @@ fn the_outline_follows_the_blocks() {
     let timeline =
         "timeline \"T\"\nsection \"One\" {\n  event 2026 \"a\"\n  period 2026..2027 \"b\"\n}\nsection \"Two\" {";
     assert_eq!(titles(&symbols(timeline)), "One (a, b), Two");
+    let layers = "layers \"T\"\nlayer one { component a \"A\"  component b \"B\" }\nlayer two\nacross side";
+    assert_eq!(titles(&symbols(layers)), "one (A, B), two, side");
     // A description is not a title.
     assert_eq!(titles(&symbols("architecture \"T\"\nstore orders [description: \"PostgreSQL\"]")), "orders");
     let group = &symbols(SHOP)[1];
