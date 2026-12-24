@@ -1,11 +1,14 @@
 //! Two sources in one drawing: what is said of each change, what is refused, and random pairs of versions.
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use trame::{Diagnostic, Difference, Options, Version, compile, diff};
+use common::Random;
+use trame::{Diagnostic, Difference, Version, diff};
 
 fn merged(before: &str, after: &str) -> Difference {
     match diff(before, after) {
@@ -15,8 +18,7 @@ fn merged(before: &str, after: &str) -> Difference {
 }
 
 fn compiled(source: &str) -> String {
-    let compiled = compile(source, Path::new("."), &Options::default());
-    compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("test.trame", source))).svg
+    common::drawn(source).unwrap_or_else(|problem| panic!("{problem}"))
 }
 
 /// Merges the bodies of two diagrams, and checks the body that comes out.
@@ -436,19 +438,6 @@ fn the_command_writes_the_drawing_next_to_the_new_version() {
     assert!(!output.status.success());
     assert!(String::from_utf8(output.stderr).unwrap().contains("wrong.trame:3:6"));
     assert!(!folder.join("v2.trame.lock").exists() && !folder.join("v2.diff.trame.lock").exists());
-}
-
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.below(from.len())]
-    }
 }
 
 /// The words of a kind, for the random sources.

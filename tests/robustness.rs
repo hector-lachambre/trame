@@ -1,9 +1,10 @@
 //! Compiles random graphs. The compiler audits its own output, so a success means a clean drawing.
 
-use std::fmt::Write;
-use std::path::Path;
+mod common;
 
-use trame::{Options, compile};
+use std::fmt::Write;
+
+use common::{Random, drawn};
 
 const TITLES: [&str; 8] = [
     "API",
@@ -25,19 +26,6 @@ const KINDS: [(&str, &[&str]); 4] = [
     ("flowchart", &["step", "step", "step", "decision", "event", "store"]),
     ("aws", &["service", "service", "service", "person"]),
 ];
-
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.below(from.len())]
-    }
-}
 
 /// A connected graph with a few extra links, some of them backwards, and sometimes a group.
 fn random_graph(seed: u64) -> String {
@@ -130,13 +118,7 @@ fn random_model(seed: u64) -> String {
 
 /// The seeds are shared between several tests so that they run side by side.
 fn compile_seeds(write: fn(u64) -> String, seeds: std::ops::Range<u64>) {
-    let failures: Vec<String> = seeds
-        .filter_map(|seed| {
-            let source = write(seed);
-            let error = compile(&source, Path::new("."), &Options::default()).err()?;
-            Some(format!("{}\n{source}", error.render("random.trame", &source)))
-        })
-        .collect();
+    let failures: Vec<String> = seeds.filter_map(|seed| drawn(&write(seed)).err()).collect();
     assert!(failures.is_empty(), "{} graphs failed\n{}", failures.len(), failures.join("\n"));
 }
 
@@ -156,6 +138,8 @@ seeds! {
     random_graphs_3: random_graph 60..80,
     random_graphs_4: random_graph 80..100,
     random_graphs_5: random_graph 100..120,
-    random_models_0: random_model 0..30,
-    random_models_1: random_model 30..60,
+    random_models_0: random_model 0..15,
+    random_models_1: random_model 15..30,
+    random_models_2: random_model 30..45,
+    random_models_3: random_model 45..60,
 }

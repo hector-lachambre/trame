@@ -1,9 +1,12 @@
 //! Git graphs: the mistakes of the author, and drawings where nothing touches a text.
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
+use common::{Random, drawn};
 use rustybuzz::{Face, UnicodeBuffer};
 use trame::{Diagnostic, Options, compile, grid};
 
@@ -107,19 +110,6 @@ fn only_the_highlighted_branch_has_the_accent() {
     assert!(!svg(DEVELOP).contains(ACCENT));
     // Its curve, its line, its name and its commit, drawn with an outline.
     assert_eq!(svg(&DEVELOP.replace("[from", "[highlight, from")).matches(ACCENT).count(), 5);
-}
-
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.below(from.len())]
-    }
 }
 
 /// A valid history of up to 30 commits. Merges go in every direction.
@@ -278,7 +268,7 @@ fn nothing_touches_a_text() {
     let mut commits = 0;
     for seed in 0..80 {
         let source = random_history(seed);
-        audit(&svg(&source)).unwrap_or_else(|problem| panic!("{problem}\n{source}"));
+        audit(&drawn(&source).unwrap()).unwrap_or_else(|problem| panic!("{problem}\n{source}"));
         commits += source.matches("commit ").count() + source.matches("->").count();
     }
     assert!(commits > 500, "the histories are long enough to mean something");

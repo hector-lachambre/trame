@@ -1,9 +1,12 @@
 //! State machines: the errors, what the drawing guarantees, and random sources that must all compile.
 
+mod common;
+
 use std::fmt::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use common::{Random, drawn};
 use trame::{Diagnostic, Options, compile};
 
 fn error(source: &str) -> Diagnostic {
@@ -123,19 +126,6 @@ fn the_same_source_gives_the_same_drawing() {
     assert_eq!(svg(&source), svg(&source));
 }
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.below(from.len())]
-    }
-}
-
 /// States of every size, some in a group with its own discs, transitions both ways, doubled, and to themselves.
 fn random_states(seed: u64) -> String {
     const LABELS: [&str; 6] =
@@ -204,11 +194,7 @@ fn random_states_compile() {
     let next = AtomicU64::new(0);
     let check = || {
         std::iter::from_fn(|| Some(next.fetch_add(1, Ordering::Relaxed)).filter(|&seed| seed < 30))
-            .filter_map(|seed| {
-                let source = random_states(seed);
-                let error = compile(&source, Path::new("."), &Options::default()).err()?;
-                Some(format!("{}\n{source}", error.render("random.trame", &source)))
-            })
+            .filter_map(|seed| drawn(&random_states(seed)).err())
             .collect::<Vec<_>>()
     };
     let failures: Vec<String> = std::thread::scope(|scope| {
