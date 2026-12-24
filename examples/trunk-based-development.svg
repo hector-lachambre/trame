@@ -5,43 +5,43 @@
 <rect width="100%" height="100%" fill="#FFFFFF"/>
 <text x="48" y="76" font-size="38" font-weight="600" fill="#15253B">Trunk-based development</text>
 <text x="48" y="112" font-size="20" font-weight="400" fill="#394E64">Short branches, merged within a day, and a release cut from the trunk</text>
-<path d="M158 226A34.5 34.5 0 0 1 192.5 260.5V279.5A34.5 34.5 0 0 0 227 314" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M342 226A34.5 34.5 0 0 1 376.5 260.5V367.5A34.5 34.5 0 0 0 411 402" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M712 226A34.5 34.5 0 0 1 746.5 260.5V367.5A34.5 34.5 0 0 0 781 402" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M868 226A34.5 34.5 0 0 1 902.5 260.5V279.5A34.5 34.5 0 0 0 937 314" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M273 314A34.5 34.5 0 0 0 307.5 279.5V260.5A34.5 34.5 0 0 1 342 226" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M549 402A34.5 34.5 0 0 0 583.5 367.5V260.5A34.5 34.5 0 0 1 618 226" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M1075 314A34.5 34.5 0 0 0 1109.5 279.5V260.5A34.5 34.5 0 0 1 1144 226" fill="none" stroke="#3E536B" stroke-width="3"/>
-<path d="M158 226H1144" fill="none" stroke="#244EDD" stroke-width="3"/>
-<text x="88.69" y="233" font-size="21" font-weight="600" fill="#244EDD">main</text>
-<path d="M227 314H273" fill="none" stroke="#3E536B" stroke-width="3"/>
-<text x="49.3" y="321" font-size="21" font-weight="600" fill="#15253B">pricing-rules</text>
-<path d="M411 402H549" fill="none" stroke="#3E536B" stroke-width="3"/>
-<text x="253.52" y="409" font-size="21" font-weight="600" fill="#15253B">csv-export</text>
-<path d="M781 402H960" fill="none" stroke="#3E536B" stroke-width="3"/>
-<text x="629.25" y="409" font-size="21" font-weight="600" fill="#15253B">release/14</text>
-<path d="M937 314H1075" fill="none" stroke="#3E536B" stroke-width="3"/>
-<text x="798.75" y="321" font-size="21" font-weight="600" fill="#15253B">audit-log</text>
-<rect x="150" y="218" width="16" height="16" rx="8" fill="#244EDD" stroke="#244EDD" stroke-width="3"/>
-<text x="77.97" y="202" font-size="18" font-weight="500" fill="#394E64">Set up the pipeline</text>
-<rect x="242" y="306" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
-<text x="174.12" y="350" font-size="18" font-weight="500" fill="#394E64">Round to the cent</text>
-<rect x="334" y="218" width="16" height="16" rx="8" fill="#FFFFFF" stroke="#244EDD" stroke-width="3"/>
-<rect x="426" y="394" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
-<text x="363.86" y="438" font-size="18" font-weight="500" fill="#394E64">Stream the rows</text>
-<rect x="518" y="394" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
-<rect x="610" y="218" width="16" height="16" rx="8" fill="#FFFFFF" stroke="#244EDD" stroke-width="3"/>
-<rect x="704" y="218" width="16" height="16" rx="8" fill="#244EDD" stroke="#244EDD" stroke-width="3"/>
-<text x="665.43" y="202" font-size="18" font-weight="500" fill="#394E64">export flag</text>
-<text x="666.76" y="178" font-size="18" font-weight="500" fill="#394E64">Enable the</text>
-<rect x="860" y="218" width="16" height="16" rx="8" fill="#244EDD" stroke="#244EDD" stroke-width="3"/>
-<text x="779.31" y="202" font-size="18" font-weight="500" fill="#394E64">Upgrade the runtime</text>
-<rect x="952" y="394" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
-<rect x="924.5" y="420" width="71" height="30" rx="8" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
-<text x="960" y="441.48" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">14.0.1</text>
-<text x="904.88" y="476" font-size="18" font-weight="500" fill="#394E64">Backport the</text>
-<text x="913.96" y="500" font-size="18" font-weight="500" fill="#394E64">runtime fix</text>
-<rect x="1044" y="306" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
-<text x="965.66" y="350" font-size="18" font-weight="500" fill="#394E64">Record each sign-in</text>
-<rect x="1136" y="218" width="16" height="16" rx="8" fill="#FFFFFF" stroke="#244EDD" stroke-width="3"/>
+<path d="M141 226C182.5 226 182.5 314 224 314" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M319 226C378 226 378 402 437 402" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M727 226C786 226 786 402 845 402" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M883 226C924.5 226 924.5 314 966 314" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M236 314C277.5 314 277.5 226 319 226" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M523 402C582 402 582 226 641 226" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M1058 314C1099.5 314 1099.5 226 1141 226" fill="none" stroke="#3E536B" stroke-width="3"/>
+<path d="M141 226H1141" fill="none" stroke="#244EDD" stroke-width="3"/>
+<text x="71.69" y="233" font-size="21" font-weight="600" fill="#244EDD">main</text>
+<path d="M224 314H236" fill="none" stroke="#3E536B" stroke-width="3"/>
+<text x="51.59" y="321" font-size="21" font-weight="600" fill="#15253B">pricing-rules</text>
+<path d="M437 402H523" fill="none" stroke="#3E536B" stroke-width="3"/>
+<text x="283.82" y="409" font-size="21" font-weight="600" fill="#15253B">csv-export</text>
+<path d="M845 402H969" fill="none" stroke="#3E536B" stroke-width="3"/>
+<text x="697.55" y="409" font-size="21" font-weight="600" fill="#15253B">release/14</text>
+<path d="M966 314H1058" fill="none" stroke="#3E536B" stroke-width="3"/>
+<text x="833.04" y="321" font-size="21" font-weight="600" fill="#15253B">audit-log</text>
+<rect x="133" y="218" width="16" height="16" rx="8" fill="#244EDD" stroke="#244EDD" stroke-width="3"/>
+<text x="60.97" y="202" font-size="18" font-weight="500" fill="#394E64">Set up the pipeline</text>
+<rect x="222" y="306" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
+<text x="154.12" y="350" font-size="18" font-weight="500" fill="#394E64">Round to the cent</text>
+<rect x="311" y="218" width="16" height="16" rx="8" fill="#FFFFFF" stroke="#244EDD" stroke-width="3"/>
+<rect x="429" y="394" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
+<text x="366.86" y="438" font-size="18" font-weight="500" fill="#394E64">Stream the rows</text>
+<rect x="515" y="394" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
+<rect x="633" y="218" width="16" height="16" rx="8" fill="#FFFFFF" stroke="#244EDD" stroke-width="3"/>
+<rect x="719" y="218" width="16" height="16" rx="8" fill="#244EDD" stroke="#244EDD" stroke-width="3"/>
+<text x="680.43" y="202" font-size="18" font-weight="500" fill="#394E64">export flag</text>
+<text x="681.76" y="178" font-size="18" font-weight="500" fill="#394E64">Enable the</text>
+<rect x="875" y="218" width="16" height="16" rx="8" fill="#244EDD" stroke="#244EDD" stroke-width="3"/>
+<text x="794.31" y="202" font-size="18" font-weight="500" fill="#394E64">Upgrade the runtime</text>
+<rect x="961" y="394" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
+<rect x="933.5" y="420" width="71" height="30" rx="8" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
+<text x="969" y="441.48" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">14.0.1</text>
+<text x="913.88" y="476" font-size="18" font-weight="500" fill="#394E64">Backport the</text>
+<text x="922.96" y="500" font-size="18" font-weight="500" fill="#394E64">runtime fix</text>
+<rect x="1047" y="306" width="16" height="16" rx="8" fill="#3E536B" stroke="#3E536B" stroke-width="3"/>
+<text x="968.66" y="350" font-size="18" font-weight="500" fill="#394E64">Record each sign-in</text>
+<rect x="1133" y="218" width="16" height="16" rx="8" fill="#FFFFFF" stroke="#244EDD" stroke-width="3"/>
 </svg>

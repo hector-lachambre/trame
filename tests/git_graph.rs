@@ -186,7 +186,7 @@ fn number(element: &str, name: &str) -> f64 {
     attribute(element, name).parse().unwrap_or_default()
 }
 
-/// The boxes around the pieces of a line, its arcs cut in short chords.
+/// The boxes around the pieces of a line, its curves cut in short chords.
 fn pieces(path: &str) -> Vec<Area> {
     let spaced: String =
         path.chars().flat_map(|c| if c.is_ascii_uppercase() { vec![' ', c, ' '] } else { vec![c] }).collect();
@@ -199,19 +199,21 @@ fn pieces(path: &str) -> Vec<Area> {
         match words[at] {
             "H" => points.push((value(at + 1), y)),
             "V" => points.push((x, value(at + 1))),
-            "A" => {
-                // The first arc starts flat, the second one ends flat.
-                let (end_x, end_y) = (value(at + 6), value(at + 7));
-                let is_first = at == 3;
-                points.extend((1..=8).map(|i| {
-                    let (sin, cos) = (f64::from(i) * std::f64::consts::PI / 16.0).sin_cos();
-                    let (across, down) = if is_first { (sin, 1.0 - cos) } else { (1.0 - cos, sin) };
-                    (x + (end_x - x) * across, y + (end_y - y) * down)
+            "C" => {
+                let [(ax, ay), (bx, by), (end_x, end_y)] =
+                    [1, 3, 5].map(|offset| (value(at + offset), value(at + offset + 1)));
+                points.extend((1..=24).map(|i| {
+                    let t = f64::from(i) / 24.0;
+                    let u = 1.0 - t;
+                    let mix = |p: f64, a: f64, b: f64, q: f64| {
+                        u * u * u * p + 3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t * q
+                    };
+                    (mix(x, ax, bx, end_x), mix(y, ay, by, end_y))
                 }));
             }
             other => panic!("unknown command {other} in {path}"),
         }
-        at += if words[at] == "A" { 8 } else { 2 };
+        at += if words[at] == "C" { 7 } else { 2 };
     }
     let half = 1.5;
     let piece = |pair: &[(f64, f64)]| Area {

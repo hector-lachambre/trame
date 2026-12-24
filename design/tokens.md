@@ -183,12 +183,13 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 
 - One lane per branch, 88 apart at least, more when texts sit between two lanes. The first branch is at the top. A lane is used again once its branch is over. Lines are 3 wide in `link`, those of the highlighted branch in `accent`, its curves included.
 - A commit is a dot of radius 8, filled with the colour of its branch. A merge is the same dot with the `canvas` inside.
-- A curve is two quarter circles joined by a vertical, over a width of 0.75 step, from 44 to 80. A branch leaves just after its commit, a merge arrives just before its own. All the curves of a drawing have the same radius, and the branches that leave the same commit share their vertical, the highlighted one on top. Where a curve crosses a lane, it is interrupted by 8 on each side of the line.
+- A curve is a cubic Bézier that leaves a line and joins the next one flat. A branch leaves just after its commit, a merge arrives just before its own. Its width is 48 plus 0.4 times the height it climbs, up to 176. When this makes the drawing more than 10% wider, or wider than 2200, all the curves are narrowed in the same proportion, and those of a branch stay alike. Handles are half the width, up to three quarters on a high narrow curve, for a radius of 26 at its ends.
+- Branches that leave the same commit on the same side part at once: each one is 28 wider than the next higher one, and the highlighted one is on top. Where a curve crosses a lane, it is interrupted by 8 on each side of the line.
 - The step between commits is the largest one from 144 down to 48 that fits a canvas of 1200, or 102 % of the smallest width of a longer history. Each commit then moves towards the middle of its neighbours, as far as the texts allow.
-- Names are 21 SemiBold in `ink`, `accent` for the highlighted one, on their lane, 12 before their curve. When a merge passes there, the name goes on the line itself, with 12 on each side.
+- Names are 21 SemiBold in `ink`, `accent` for the highlighted one, on their lane, 18 before their curve. When a merge passes there, the name goes on the line itself, with 18 on each side.
 - Messages are 18 Medium in `secondary`, on three lines at most, 184 wide, then 152 and 128 when the drawing is wider than a page. They start 18 from the line, outside the first and the last lanes, on the side with the fewest curves for the others. They are centred on their commit, or aligned with it on the side that its own curves leave free. Past a canvas of 1440, they change sides where it saves room.
 - A tag is a frame of radius 8 in `shape` and `outline`, 12 of padding, its text in `ink`. It is always the closest to the commit, 8 before the message.
-- Two texts keep 20 between them, a text and a line 12, measured line by line. From 14 to 24 commits, messages and tags grow from 18 to 22 and names from 21 to 23, since a page of 1200 pixels shrinks the drawing.
+- Two texts keep 20 between them, a text and a curve 18, a text and a commit 12, measured at each height. From 14 to 24 commits, messages and tags grow from 18 to 22 and names from 21 to 23, since a page of 1200 pixels shrinks the drawing.
 
 ## Reference dimensions
 

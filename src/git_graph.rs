@@ -330,11 +330,6 @@ impl Turn {
         let (a, b) = (lanes[self.from], lanes[self.to]);
         (a.min(b), a.max(b))
     }
-
-    /// What it covers around its commit.
-    fn reach(self, width: f64) -> (f64, f64) {
-        if self.is_merge { (-width, 0.0) } else { (0.0, width) }
-    }
 }
 
 /// Gives a lane to each branch. The first one stays at the top. Each other branch takes, in turn, the place that
@@ -428,14 +423,29 @@ const STEPS: (f64, f64) = (48.0, 144.0);
 const COMFORTABLE: f64 = 1200.0 - 2.0 * MARGIN;
 /// From this width on, the messages also change sides.
 const CROWDED: f64 = 1440.0 - 2.0 * MARGIN;
-/// How much wider a long history may get for even steps.
+/// Beyond this width, the texts get small on a page of 1200 pixels: curves do not widen the drawing any more.
+const READABLE: f64 = 2200.0 - 2.0 * MARGIN;
+/// How much wider a long history may get for wide curves, then for even steps.
+const SOFTNESS: f64 = 1.1;
 const EVENNESS: f64 = 1.02;
 /// Widest line of a message, for its smallest size. A long history takes the next one before it gets wider.
 const MESSAGE_WIDTHS: [f64; 3] = [184.0, 152.0, 128.0];
 const MOST_LINES: usize = 3;
-/// Between two things on the same row, and between two texts.
+/// Width of the curves: this much, plus a part of the height they climb. A long history has narrower ones.
+const CURVE_WIDTH: f64 = 48.0;
+const CURVE_SLOPE: f64 = 0.4;
+const WIDEST_CURVE: f64 = 176.0;
+/// Among the branches that leave a commit on the same side, each one is this much wider than the next higher one, so that
+/// their curves part at once and never cross.
+const FORK: f64 = 28.0;
+/// Radius of a curve where it leaves a line, as long as it does not have to stand up straight for it.
+const CURVE_RADIUS: f64 = 26.0;
+/// Half the height of the name of a branch.
+const NAME_REACH: f64 = 12.0;
+/// Between two things at the same height, and between two texts.
 const CLEARANCE: f64 = 12.0;
 const TEXT_CLEARANCE: f64 = 20.0;
+const CURVE_CLEARANCE: f64 = 18.0;
 /// From a line to the texts above and below it.
 const TEXT_OFFSET: f64 = 18.0;
 const TAG_PADDING: f64 = 12.0;
@@ -444,33 +454,62 @@ const TAG_GAP: f64 = 8.0;
 const TAG_MARGIN: f64 = 12.0;
 const NARROWEST_LANE: f64 = 88.0;
 
-/// Where two things can collide: on the line of a lane, above it or below it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Row {
-    Line(usize),
-    Above(usize),
-    Below(usize),
-}
-
-impl Row {
-    fn index(self) -> usize {
-        match self {
-            Row::Line(lane) => 3 * lane,
-            Row::Above(lane) => 3 * lane + 1,
-            Row::Below(lane) => 3 * lane + 2,
-        }
-    }
-}
-
-/// Something with a width, placed from the position of a commit.
+/// Something that needs room around a commit.
 struct Slot {
-    row: Row,
     left: f64,
     right: f64,
-    /// Closest and farthest points from the line of the lane.
-    span: (f64, f64),
-    /// Curves and dots follow the commits. Only the texts need room of their own.
-    is_text: bool,
+    top: f64,
+    bottom: f64,
+    shape: Shape,
+}
+
+#[derive(Clone, Copy)]
+enum Shape {
+    Text,
+    Dot { lane: usize },
+    Curve { curve: Curve, lanes: (usize, usize) },
+}
+
+impl Slot {
+    fn curve(curve: Curve, lanes: (usize, usize)) -> Self {
+        let Curve { from, to } = curve;
+        let (top, bottom) = (from.y.min(to.y), from.y.max(to.y));
+        Self { left: from.x, right: to.x, top, bottom, shape: Shape::Curve { curve, lanes } }
+    }
+
+    /// Its left and right edges between two heights.
+    fn edges(&self, top: f64, bottom: f64) -> (f64, f64) {
+        let Shape::Curve { curve, .. } = self.shape else { return (self.left, self.right) };
+        let (a, b) = (curve.x_at(top), curve.x_at(bottom));
+        (a.min(b), a.max(b))
+    }
+
+    /// How far to the right of the commit of `before` its own commit has to be, for the two not to touch.
+    fn distance_from(&self, before: &Slot) -> Option<f64> {
+        const HEIGHTS: usize = 6;
+        let clearance = match (self.shape, before.shape) {
+            (Shape::Text, Shape::Text) => TEXT_CLEARANCE,
+            // Commits are kept apart by their step, and a curve meets those of the two lines it joins.
+            (Shape::Dot { .. }, Shape::Dot { .. }) => return None,
+            (Shape::Dot { lane }, Shape::Curve { lanes, .. }) | (Shape::Curve { lanes, .. }, Shape::Dot { lane })
+                if lane == lanes.0 || lane == lanes.1 =>
+            {
+                return None;
+            }
+            (Shape::Text, Shape::Curve { .. }) | (Shape::Curve { .. }, Shape::Text) => CURVE_CLEARANCE,
+            _ => CLEARANCE,
+        };
+        let (top, bottom) = (self.top.max(before.top), self.bottom.min(before.bottom));
+        if top >= bottom {
+            return None;
+        }
+        let height = (bottom - top) / HEIGHTS as f64;
+        let distances = (0..HEIGHTS).map(|i| {
+            let from = top + i as f64 * height;
+            before.edges(from, from + height).1 + clearance - self.edges(from, from + height).0
+        });
+        distances.max_by(f64::total_cmp)
+    }
 }
 
 /// Where the texts of a commit go: the side of its line, then their edge.
@@ -494,10 +533,6 @@ enum Align {
 }
 
 impl Place {
-    fn row(self, lane: usize) -> Row {
-        if self.is_above { Row::Above(lane) } else { Row::Below(lane) }
-    }
-
     /// Left and right of a block of this width, from its commit.
     fn reach(self, width: f64, curve: f64) -> (f64, f64) {
         const OVERHANG: f64 = 4.0;
@@ -566,25 +601,24 @@ pub fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
     let plan = Plan { history, turns, lanes, texts, names };
 
     let (blocks, places) = plan.arrange(fonts);
-    // The largest step that fits, then the commits even out what the texts keep apart.
-    let (smallest, largest) = STEPS;
-    let widest = (EVENNESS * plan.width(&blocks, &places, smallest)).max(COMFORTABLE);
-    let mut steps = (0..).map(|i| largest - 2.0 * f64::from(i)).take_while(|step| *step > smallest);
-    let step = steps.find(|&step| plan.width(&blocks, &places, step) <= widest).unwrap_or(smallest);
-    let (columns, content) = plan.spacing(&blocks, &places, step).spread();
+    // The widest curves that fit, then the largest step, then the commits even out what the texts keep apart.
+    let mut shape = plan.shape(&blocks, &places);
+    plan.widen(&mut shape, &blocks, &places);
+    let widest = (EVENNESS * plan.width(&shape, &blocks, &places, STEPS.0)).max(COMFORTABLE);
+    let step = descending(STEPS, 2.0).find(|&step| plan.width(&shape, &blocks, &places, step) <= widest);
+    let (columns, content) = plan.spacing(&shape, &blocks, &places, step.unwrap_or(STEPS.0)).spread();
 
     let mut canvas = Canvas::new(theme, fonts);
     let (width, top) = canvas.header(diagram, content);
     let left = ((width - content) / 2.0).round();
     let columns: Vec<f64> = columns.into_iter().map(|x| left + x).collect();
-    let (heights, bottom) = plan.heights(&blocks, &places, top);
-    plan.draw(&mut canvas, &Positions { columns, heights, curve: curve_width(step) }, &blocks, &places);
-    canvas.finish(diagram, Size { width, height: ceil8(bottom + MARGIN) })
+    let shape = shape.moved_down(top);
+    plan.draw(&mut canvas, &shape, &columns, &blocks, &places);
+    canvas.finish(diagram, Size { width, height: ceil8(shape.bottom + MARGIN) })
 }
 
-/// Curves get softer when the commits have room.
-fn curve_width(step: f64) -> f64 {
-    (0.75 * step).clamp(44.0, 80.0)
+fn descending((smallest, largest): (f64, f64), by: f64) -> impl Iterator<Item = f64> {
+    (0..).map(move |i| largest - by * f64::from(i)).take_while(move |value| *value >= smallest)
 }
 
 /// The texts of a history. A page of 1200 pixels shrinks a long one, so its texts start from a larger size: 18 for the
@@ -734,10 +768,10 @@ impl Plan<'_> {
         let measured =
             |limit: f64| commits.iter().map(|commit| measure(commit, limit, &self.texts, fonts)).collect::<Vec<_>>();
         let [.., last] = MESSAGE_WIDTHS;
-        let narrowest = self.width(&measured(last), &best, STEPS.0).max(COMFORTABLE);
-        let fits = |limit: &f64| self.width(&measured(*limit), &best, STEPS.0) <= narrowest;
+        let narrowest = self.narrowest(&measured(last), &best).max(COMFORTABLE);
+        let fits = |limit: &f64| self.narrowest(&measured(*limit), &best) <= narrowest;
         let blocks = measured(MESSAGE_WIDTHS.into_iter().find(fits).unwrap_or(last));
-        if self.width(&blocks, &best, STEPS.0) <= CROWDED {
+        if self.narrowest(&blocks, &best) <= CROWDED {
             return (blocks, best);
         }
         let mut is_other_side = vec![false; self.history.branches.len()];
@@ -757,7 +791,7 @@ impl Plan<'_> {
     fn improve(&self, blocks: &[Block], choices: &[Vec<Place>], mut places: Vec<Place>) -> (f64, Vec<Place>) {
         const ROUNDS: usize = 2;
         let cost = |places: &[Place]| {
-            let excess = (self.width(blocks, places, STEPS.0) - CROWDED).max(0.0);
+            let excess = (self.narrowest(blocks, places) - CROWDED).max(0.0);
             excess + places.iter().map(|place| place.cost).sum::<f64>()
         };
         let mut lowest = cost(&places);
@@ -773,141 +807,246 @@ impl Plan<'_> {
         (lowest, places)
     }
 
-    fn width(&self, blocks: &[Block], places: &[Place], step: f64) -> f64 {
-        let spacing = self.spacing(blocks, places, step);
+    /// The width of the drawing with its narrowest curves and its smallest steps.
+    fn narrowest(&self, blocks: &[Block], places: &[Place]) -> f64 {
+        self.width(&self.shape(blocks, places), blocks, places, STEPS.0)
+    }
+
+    fn width(&self, shape: &Lines, blocks: &[Block], places: &[Place], step: f64) -> f64 {
+        let spacing = self.spacing(shape, blocks, places, step);
         spacing.width(&spacing.pack())
     }
 
+    /// The heights of the lanes, where the texts of two lanes never meet, and the narrowest curves between them.
+    fn shape(&self, blocks: &[Block], places: &[Place]) -> Lines {
+        let room = |lane: usize, is_above: bool| {
+            let texts = blocks.iter().zip(places).enumerate();
+            let texts = texts.filter(|(id, (_, place))| self.lane(*id) == lane && place.is_above == is_above);
+            texts.map(|(_, (block, _))| block.height()).fold(DOT, f64::max)
+        };
+        let mut heights = vec![room(0, true)];
+        for lane in 1..self.lane_count() {
+            let texts = room(lane - 1, false) + room(lane, true) + TEXT_CLEARANCE;
+            heights.push(heights[lane - 1] + ceil8(texts.max(NARROWEST_LANE)));
+        }
+        let last = heights.len() - 1;
+        let bottom = heights[last] + room(last, false);
+        let mut lines = Lines { heights, bottom, widths: Vec::new() };
+        let climbs = self.climbs(&lines);
+        let width = |id: usize| {
+            let id = self.entry(&climbs, id);
+            let higher = |other: &usize| self.is_fork(&climbs, id, *other) && climbs[*other].abs() > climbs[id].abs();
+            CURVE_WIDTH + FORK * (0..climbs.len()).filter(higher).count() as f64
+        };
+        lines.widths = (0..climbs.len()).map(width).collect();
+        lines
+    }
+
+    /// How far down each curve goes.
+    fn climbs(&self, shape: &Lines) -> Vec<f64> {
+        self.turns
+            .iter()
+            .map(|turn| shape.heights[self.lanes[turn.to]] - shape.heights[self.lanes[turn.from]])
+            .collect()
+    }
+
+    /// Whether two curves leave the same commit on the same side.
+    fn is_fork(&self, climbs: &[f64], a: usize, b: usize) -> bool {
+        let place = |id: usize| (self.turns[id].column, self.turns[id].is_merge, climbs[id] > 0.0);
+        place(a) == place(b)
+    }
+
+    /// The curve by which a branch comes, for one by which it goes back up as much: both have the same width.
+    fn entry(&self, climbs: &[f64], id: usize) -> usize {
+        let is_entry = |other: &usize| {
+            let turn = &self.turns[*other];
+            !turn.is_merge && turn.owner() == self.turns[id].owner() && climbs[*other].abs() == climbs[id].abs()
+        };
+        (0..self.turns.len()).find(is_entry).unwrap_or(id)
+    }
+
+    /// Gives each curve the width that suits its height. When the drawing would get too wide, they all grow together,
+    /// and those of a branch stop when one of them has no more room: its entry and its exit look alike.
+    fn widen(&self, shape: &mut Lines, blocks: &[Block], places: &[Place]) {
+        const ROUNDS: u32 = 12;
+        let width = self.width(shape, blocks, places, STEPS.0);
+        let widest = (SOFTNESS * width).min(READABLE).max(width).max(COMFORTABLE);
+        let climbs = self.climbs(shape);
+        let turns = 0..self.turns.len();
+        let growth = |id: usize| {
+            let id = self.entry(&climbs, id);
+            let forks = turns.clone().filter(|&other| self.is_fork(&climbs, id, other));
+            let highest = forks.map(|other| climbs[other].abs()).fold(0.0, f64::max);
+            (CURVE_SLOPE * highest).min(WIDEST_CURVE - CURVE_WIDTH)
+        };
+        let growths: Vec<f64> = turns.clone().map(growth).collect();
+        let narrowest = shape.widths.clone();
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        for id in turns.clone() {
+            let is_alike = |&other: &usize| {
+                self.turns[id].owner() == self.turns[other].owner() || self.is_fork(&climbs, id, other)
+            };
+            let (alike, others): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| group.iter().any(is_alike));
+            groups = others;
+            groups.push(alike.into_iter().flatten().chain([id]).collect());
+        }
+        for round in 1..=ROUNDS {
+            groups.retain(|group| {
+                let before = shape.widths.clone();
+                for &id in group {
+                    shape.widths[id] = (narrowest[id] + growths[id] * f64::from(round) / f64::from(ROUNDS)).round();
+                }
+                let fits = self.width(shape, blocks, places, STEPS.0) <= widest;
+                if !fits {
+                    shape.widths = before;
+                }
+                fits
+            });
+        }
+    }
+
     /// The room that the step, the curves and the texts ask for.
-    fn spacing(&self, blocks: &[Block], places: &[Place], step: f64) -> Spacing {
-        let curve = curve_width(step);
+    fn spacing(&self, shape: &Lines, blocks: &[Block], places: &[Place], step: f64) -> Spacing {
         let count = blocks.len();
         let mut spacing =
             Spacing { left: vec![0.0; count], right: vec![0.0; count], between: vec![vec![0.0; count]; count] };
         for column in 1..count {
-            spacing.between[column][column - 1] = self.step_before(column, step, curve);
+            spacing.between[column][column - 1] = step;
         }
-        let mut rows: Vec<Vec<(CommitId, Slot)>> = (0..3 * self.lane_count()).map(|_| Vec::new()).collect();
-        for (column, slot) in self.slots(blocks, places, curve) {
-            spacing.left[column] = spacing.left[column].max(-slot.left);
-            spacing.right[column] = spacing.right[column].max(slot.right);
-            rows[slot.row.index()].push((column, slot));
+        // A curve ends before the first commit of its branch, and starts after the last one it merges.
+        for (turn, &width) in self.turns.iter().zip(&shape.widths) {
+            let (before, after) = if turn.is_merge {
+                (self.history.commits[turn.column].merged, Some(turn.column))
+            } else {
+                (Some(turn.column), self.history.commits.iter().position(|commit| commit.branch == turn.to))
+            };
+            if let (Some(before), Some(after)) = (before, after) {
+                let distance = &mut spacing.between[after][before];
+                *distance = distance.max(width);
+            }
         }
-        for row in &rows {
-            for (column, slot) in row {
-                for (before, other) in row.iter().filter(|(before, _)| before < column) {
-                    let clearance = match (slot.is_text, other.is_text) {
-                        (true, true) => TEXT_CLEARANCE,
-                        (false, false) => continue,
-                        _ => CLEARANCE,
-                    };
-                    if slot.span.0 >= other.span.1 || other.span.0 >= slot.span.1 {
-                        continue;
-                    }
+        let slots = self.slots(shape, blocks, places);
+        for (column, slot) in &slots {
+            spacing.left[*column] = spacing.left[*column].max(-slot.left);
+            spacing.right[*column] = spacing.right[*column].max(slot.right);
+            for (before, other) in slots.iter().filter(|(before, _)| before < column) {
+                if let Some(needed) = slot.distance_from(other) {
                     let distance = &mut spacing.between[*column][*before];
-                    *distance = distance.max(other.right + clearance - slot.left);
+                    *distance = distance.max(needed);
                 }
             }
         }
         spacing
     }
 
-    /// Two curves that share a lane between the same commits come one after the other, they never cross.
-    fn step_before(&self, column: CommitId, step: f64, curve: f64) -> f64 {
-        let at = |column: CommitId, is_merge: bool| {
-            self.turns.iter().filter(move |turn| turn.column == column && turn.is_merge == is_merge)
-        };
-        let meets = |a: &Turn, b: &Turn| {
-            let (a, b) = (a.lanes(&self.lanes), b.lanes(&self.lanes));
-            a.0 <= b.1 && b.0 <= a.1
-        };
-        let is_shared = at(column - 1, false).any(|leaving| at(column, true).any(|merge| meets(leaving, merge)));
-        if is_shared { step.max(1.5 * curve + CLEARANCE) } else { step }
-    }
-
     /// What sits around each commit.
-    fn slots(&self, blocks: &[Block], places: &[Place], curve: f64) -> Vec<(CommitId, Slot)> {
-        const WHOLE: (f64, f64) = (0.0, f64::INFINITY);
-        let mut slots = Vec::new();
-        for turn in &self.turns {
-            let (top, bottom) = turn.lanes(&self.lanes);
-            let (left, right) = turn.reach(curve);
-            let rows = (top..=bottom).map(Row::Line);
-            let rows = rows.chain((top..bottom).map(Row::Below)).chain((top + 1..=bottom).map(Row::Above));
-            slots.extend(rows.map(|row| (turn.column, Slot { row, left, right, span: WHOLE, is_text: false })));
-        }
+    fn slots(&self, shape: &Lines, blocks: &[Block], places: &[Place]) -> Vec<(CommitId, Slot)> {
+        let text =
+            |left: f64, right: f64, (top, bottom): (f64, f64)| Slot { left, right, top, bottom, shape: Shape::Text };
+        let mut slots: Vec<(CommitId, Slot)> = (0..self.turns.len())
+            .map(|id| {
+                (self.turns[id].column, Slot::curve(self.curve(id, shape, 0.0), self.turns[id].lanes(&self.lanes)))
+            })
+            .collect();
         for (column, (block, place)) in blocks.iter().zip(places).enumerate() {
             let lane = self.lane(column);
-            slots.push((column, Slot { row: Row::Line(lane), left: -DOT, right: DOT, span: WHOLE, is_text: false }));
-            for (piece, span) in block.stack(place.is_above) {
-                let (left, right) = place.reach(piece.width, curve);
-                slots.push((column, Slot { row: place.row(lane), left, right, span, is_text: true }));
+            let y = shape.heights[lane];
+            let dot = Slot { left: -DOT, right: DOT, top: y - DOT, bottom: y + DOT, shape: Shape::Dot { lane } };
+            slots.push((column, dot));
+            for (piece, (near, far)) in block.stack(place.is_above) {
+                let (left, right) = place.reach(piece.width, self.leaving_width(column, place.is_above, shape));
+                let span = if place.is_above { (y - far, y - near) } else { (y + near, y + far) };
+                slots.push((column, text(left, right, span)));
             }
         }
         for (branch, &width) in self.names.iter().enumerate() {
-            let (column, left) = self.name_start(branch, curve);
+            let (column, left) = self.name_start(branch, shape);
             // On the line, a piece of it stays visible before the first commit.
-            let right = left + width + if left > 0.0 { 1.5 * CLEARANCE } else { 0.0 };
-            slots.push((column, Slot { row: Row::Line(self.lanes[branch]), left, right, span: WHOLE, is_text: true }));
+            let right = left + width + if left > 0.0 { CURVE_CLEARANCE + 6.0 } else { 0.0 };
+            let y = shape.heights[self.lanes[branch]];
+            slots.push((column, text(left, right, (y - NAME_REACH, y + NAME_REACH))));
         }
         slots
     }
 
+    /// The curve of a turn whose commit is at `x`.
+    fn curve(&self, id: usize, shape: &Lines, x: f64) -> Curve {
+        let (turn, width) = (&self.turns[id], shape.widths[id]);
+        let (left, right) = if turn.is_merge { (x - width, x) } else { (x, x + width) };
+        let [from, to] = [turn.from, turn.to].map(|branch| shape.heights[self.lanes[branch]]);
+        Curve { from: Point::new(left, from), to: Point::new(right, to) }
+    }
+
+    /// Width of the curves that leave a commit on one side.
+    fn leaving_width(&self, commit: CommitId, is_above: bool, shape: &Lines) -> f64 {
+        let lane = self.lane(commit);
+        let turns = self.turns.iter().zip(&shape.widths);
+        let leaving = turns
+            .filter(|(turn, _)| turn.column == commit && !turn.is_merge && (self.lanes[turn.to] < lane) == is_above);
+        leaving.map(|(_, width)| *width).fold(0.0, f64::max)
+    }
+
     /// The name of a branch sits on its lane, just before its line. When another curve comes in between, it goes on the
     /// line itself, which then starts after it. Returns the commit it is placed from, and its left edge.
-    fn name_start(&self, branch: BranchId, curve: f64) -> (CommitId, f64) {
+    fn name_start(&self, branch: BranchId, shape: &Lines) -> (CommitId, f64) {
         let width = self.names[branch];
         let Some(origin) = self.history.branches[branch].origin else { return (0, -DOT - CLEARANCE - width) };
         let lane = self.lanes[branch];
-        let is_hidden = self.turns.iter().any(|turn| {
-            let (top, bottom) = turn.lanes(&self.lanes);
-            turn.column == origin && turn.is_merge && (top..=bottom).contains(&lane)
-        });
-        let left = if is_hidden { curve + CLEARANCE } else { curve / 2.0 - CLEARANCE - width };
-        (origin, left)
-    }
-
-    /// Vertical position of each lane, and the bottom of the drawing. The texts of two lanes never share a row.
-    fn heights(&self, blocks: &[Block], places: &[Place], top: f64) -> (Vec<f64>, f64) {
-        let room = |row: Row| {
-            let on_row = blocks.iter().zip(places).enumerate();
-            let on_row = on_row.filter(|(id, (_, place))| place.row(self.lane(*id)) == row);
-            on_row.map(|(_, (block, _))| block.height()).fold(DOT, f64::max)
+        let y = shape.heights[lane];
+        let around = || {
+            (0..self.turns.len()).filter(|&id| {
+                let (top, bottom) = self.turns[id].lanes(&self.lanes);
+                self.turns[id].column == origin && (top..=bottom).contains(&lane)
+            })
         };
-        let mut heights = vec![top + room(Row::Above(0))];
-        for lane in 1..self.lane_count() {
-            let texts = room(Row::Below(lane - 1)) + room(Row::Above(lane)) + TEXT_CLEARANCE;
-            heights.push(heights[lane - 1] + ceil8(texts.max(NARROWEST_LANE)));
+        if around().any(|id| self.turns[id].is_merge) {
+            return (origin, self.leaving_width(origin, lane < self.lane(origin), shape) + CURVE_CLEARANCE);
         }
-        let last = heights.len() - 1;
-        let bottom = heights[last] + room(Row::Below(last));
-        (heights, bottom)
+        let nearest = around().map(|id| {
+            let curve = self.curve(id, shape, 0.0);
+            curve.x_at(y - NAME_REACH).min(curve.x_at(y + NAME_REACH))
+        });
+        (origin, nearest.fold(f64::INFINITY, f64::min) - CURVE_CLEARANCE - width)
     }
 
-    fn draw(&self, canvas: &mut Canvas, at: &Positions, blocks: &[Block], places: &[Place]) {
+    fn draw(&self, canvas: &mut Canvas, shape: &Lines, columns: &[f64], blocks: &[Block], places: &[Place]) {
         let theme = canvas.theme;
         let color =
             |branch: BranchId| if self.history.branches[branch].highlighted { &theme.accent } else { &theme.link };
-        // Two branches that leave the same commit share a vertical: the highlighted one stays visible.
-        let is_highlighted = |turn: &&Turn| self.history.branches[turn.owner()].highlighted;
-        let (highlighted, others): (Vec<&Turn>, Vec<&Turn>) = self.turns.iter().partition(is_highlighted);
-        for turn in others.into_iter().chain(highlighted) {
-            let data = at.curve(turn, &self.lanes).path();
-            canvas.path(&data, "none", Some((color(turn.owner()), LINE_WIDTH)));
+        let curves: Vec<(&Turn, Curve)> = self
+            .turns
+            .iter()
+            .enumerate()
+            .map(|(id, turn)| (turn, self.curve(id, shape, columns[turn.column])))
+            .collect();
+        // Two branches that leave the same commit start together: the highlighted one stays visible.
+        let is_highlighted = |(turn, _): &&(&Turn, Curve)| self.history.branches[turn.owner()].highlighted;
+        let (highlighted, others): (Vec<_>, Vec<_>) = curves.iter().partition(is_highlighted);
+        for (turn, curve) in others.into_iter().chain(highlighted) {
+            canvas.path(&curve.path(), "none", Some((color(turn.owner()), LINE_WIDTH)));
         }
         for (branch, name) in self.history.branches.iter().enumerate() {
-            let y = at.heights[self.lanes[branch]];
-            let (column, left) = self.name_start(branch, at.curve);
-            let (left, right) = (at.columns[column] + left, at.columns[column] + left + self.names[branch]);
-            let (start, end) = self.line(branch, at);
-            for turn in &self.turns {
+            let lane = self.lanes[branch];
+            let y = shape.heights[lane];
+            let (column, left) = self.name_start(branch, shape);
+            let (left, right) = (columns[column] + left, columns[column] + left + self.names[branch]);
+            // Its line goes from the end of the curve it comes from to the start of the last one that leaves it for good.
+            let commits = (0..columns.len()).filter(|&id| self.history.commits[id].branch == branch);
+            let merges = curves.iter().filter(|(turn, _)| turn.is_merge && turn.from == branch);
+            let ends = commits.map(|id| columns[id]).chain(merges.map(|(_, curve)| curve.from.x));
+            let (first, end) = ends.fold((f64::INFINITY, 0.0), |(a, b): (f64, f64), x| (a.min(x), b.max(x)));
+            let origin = curves.iter().find(|(turn, _)| !turn.is_merge && turn.to == branch);
+            let start = origin.map_or(first, |(_, curve)| curve.to.x);
+            for (turn, curve) in &curves {
                 let (top, bottom) = turn.lanes(&self.lanes);
-                let x = at.curve(turn, &self.lanes).vertical();
-                if top < self.lanes[branch] && self.lanes[branch] < bottom && start < x && x < end {
-                    canvas.gap(Point::new(x - 14.0, y), Point::new(x + 14.0, y), &theme.canvas, 16.0);
+                if top < lane && lane < bottom {
+                    let x = curve.x_at(y);
+                    if start < x && x < end {
+                        canvas.gap(Point::new(x - 14.0, y), Point::new(x + 14.0, y), &theme.canvas, 16.0);
+                    }
                 }
             }
-            let start = if right > start { right + CLEARANCE } else { start };
+            let start = if right > start { right + CURVE_CLEARANCE } else { start };
             canvas.path(&format!("M{} {}H{}", num(start), num(y), num(end)), "none", Some((color(branch), LINE_WIDTH)));
             let ink = if name.highlighted { &theme.accent } else { &theme.ink };
             canvas.text(
@@ -919,67 +1058,68 @@ impl Plan<'_> {
             );
         }
         for (id, commit) in self.history.commits.iter().enumerate() {
-            let center = Point::new(at.columns[id], at.heights[self.lane(id)]);
+            let center = Point::new(columns[id], shape.heights[self.lane(id)]);
             let color = color(commit.branch);
             let dot = Rect::centered(center, 2.0 * DOT, 2.0 * DOT);
             let fill = if commit.merged.is_some() { &theme.canvas } else { color };
             canvas.rect(dot, DOT, fill, Some((color, LINE_WIDTH)));
-            draw_block(canvas, &blocks[id], self.texts.message, places[id], center, at.curve);
+            let curve = self.leaving_width(id, places[id].is_above, shape);
+            draw_block(canvas, &blocks[id], self.texts.message, places[id], center, curve);
         }
-    }
-
-    /// Start and end of the straight line of a branch.
-    fn line(&self, branch: BranchId, at: &Positions) -> (f64, f64) {
-        let commits = || (0..at.columns.len()).filter(|&id| self.history.commits[id].branch == branch);
-        let merges = self.turns.iter().filter(|turn| turn.is_merge && turn.from == branch);
-        let last = commits().map(|id| at.columns[id]).fold(0.0, f64::max);
-        let end = merges.map(|turn| at.columns[turn.column] - at.curve).fold(last, f64::max);
-        let start = match self.history.branches[branch].origin {
-            Some(origin) => at.columns[origin] + at.curve,
-            None => commits().next().map_or(0.0, |id| at.columns[id]),
-        };
-        (start, end)
     }
 }
 
-struct Positions {
-    columns: Vec<f64>,
+/// Where the lines go, whatever the columns of the commits.
+struct Lines {
+    /// Vertical position of each lane.
     heights: Vec<f64>,
-    /// Width of the curves.
-    curve: f64,
+    bottom: f64,
+    /// Width of the curve of each turn.
+    widths: Vec<f64>,
 }
 
-impl Positions {
-    fn curve(&self, turn: &Turn, lanes: &[usize]) -> Curve {
-        let (left, right) = turn.reach(self.curve);
-        let x = self.columns[turn.column];
-        Curve {
-            from: Point::new(x + left, self.heights[lanes[turn.from]]),
-            to: Point::new(x + right, self.heights[lanes[turn.to]]),
-        }
+impl Lines {
+    fn moved_down(mut self, by: f64) -> Self {
+        self.heights.iter_mut().for_each(|height| *height += by);
+        self.bottom += by;
+        self
     }
 }
 
-/// Two quarter circles joined by a vertical line. All the curves of a drawing have the same radius, and the branches
-/// that leave the same commit share their vertical.
+/// A Bézier curve that leaves a line and joins another one without an angle.
+#[derive(Debug, Clone, Copy)]
 struct Curve {
     from: Point,
     to: Point,
 }
 
 impl Curve {
-    fn path(&self) -> String {
-        let radius = (self.to.x - self.from.x) / 2.0;
-        let down = if self.to.y > self.from.y { 1.0 } else { -1.0 };
-        let (sweep, back) = if down > 0.0 { (1, 0) } else { (0, 1) };
-        let [x0, y0, x1, y1] = [self.from.x, self.from.y, self.to.x, self.to.y].map(num);
-        let [r, x, top, bottom] =
-            [radius, self.vertical(), self.from.y + down * radius, self.to.y - down * radius].map(num);
-        format!("M{x0} {y0}A{r} {r} 0 0 {sweep} {x} {top}V{bottom}A{r} {r} 0 0 {back} {x1} {y1}")
+    /// Length of its handles, as a part of its width: 0.5 is the softest curve, and 1 stands up straight.
+    fn handle(&self) -> f64 {
+        let (width, height) = (self.to.x - self.from.x, (self.to.y - self.from.y).abs());
+        (CURVE_RADIUS * height / 1.5).sqrt().max(0.5 * width).min(0.75 * width) / width
     }
 
-    fn vertical(&self) -> f64 {
-        f64::midpoint(self.from.x, self.to.x)
+    fn path(&self) -> String {
+        let handle = self.handle() * (self.to.x - self.from.x);
+        let [x0, y0, x1, y1] = [self.from.x, self.from.y, self.to.x, self.to.y].map(num);
+        let [a, b] = [self.from.x + handle, self.to.x - handle].map(num);
+        format!("M{x0} {y0}C{a} {y0} {b} {y1} {x1} {y1}")
+    }
+
+    /// Where it crosses a height, or its closest end.
+    fn x_at(&self, y: f64) -> f64 {
+        const PRECISION: usize = 16;
+        let climbed = ((y - self.from.y) / (self.to.y - self.from.y)).clamp(0.0, 1.0);
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..PRECISION {
+            let t = f64::midpoint(low, high);
+            if t * t * (3.0 - 2.0 * t) < climbed { low = t } else { high = t }
+        }
+        let t = f64::midpoint(low, high);
+        let (rest, handle) = (1.0 - t, self.handle());
+        let across = 3.0 * rest * t * (rest * handle + t * (1.0 - handle)) + t * t * t;
+        self.from.x + (self.to.x - self.from.x) * across
     }
 }
 
