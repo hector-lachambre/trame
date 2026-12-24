@@ -45,6 +45,7 @@ fn a_link_goes_to_a_name() {
     assert_proposes(&format!("api ..> or|\n{SHOP}"), &[], &["orders"]);
     assert_proposes("states \"T\"\nstate draft\ndraft -> |", &["draft", "end"], &[]);
     assert_proposes("git-graph \"T\"\nbranch main\ncommit |", &["main"], &["commit"]);
+    assert_proposes("swimlane \"T\"\nlane a {\n  step one\n}\nphase \"P\" { |", &["one", "a"], &["step"]);
     // Nothing to say about the text and what follows it.
     assert_eq!(labels(&format!("{SHOP}api -> orders |")), Vec::<String>::new());
 }
@@ -99,6 +100,8 @@ fn a_name_is_found_everywhere() {
         [(2, 8, true), (4, 13, false), (6, 1, false)]
     );
     assert_eq!(places("git-graph \"T\"\nbranch main\ncommit m|ain"), [(2, 8, true), (3, 8, false)]);
+    let phases = "swimlane \"T\"\nlane a {\n  step one\n}\nphase \"P\" { o|ne }";
+    assert_eq!(places(phases), [(3, 8, true), (5, 13, false)]);
     assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
 }
 

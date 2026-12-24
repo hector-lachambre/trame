@@ -11,7 +11,7 @@ use super::families::node_links;
 use super::place::{Candidate, Random, backward_links, layers, parallels, returning};
 use super::profile::Flow;
 use crate::geometry::Point;
-use crate::model::{Cells, Diagram, GroupId, NodeId};
+use crate::model::{Cells, Diagram, GroupId, NodeId, Phase};
 use crate::svg::MARGIN;
 
 const RESTARTS: usize = 16;
@@ -30,6 +30,8 @@ const UNREADABLE: f64 = 400.0;
 pub const CROSSING: f64 = 60.0;
 /// A process reads from left to right: lanes that stand side by side are only for the ones that do not fit.
 const DOWNWARD: f64 = 150.0;
+/// Cost of each step that two phases share.
+const MIXED: f64 = 200.0;
 /// Usual extent of a step along the page, and of the titles of the lanes.
 const COLUMN: f64 = 280.0;
 const HEADER: f64 = 180.0;
@@ -57,6 +59,46 @@ pub fn flow(diagram: &Diagram, cells: &[Cells]) -> Option<Flow> {
 /// The same, or nothing for the other kinds of diagram.
 pub fn flow_of(diagram: &Diagram, cells: &[Cells]) -> Option<Flow> {
     if diagram.kind.traits.lanes { flow(diagram, cells) } else { None }
+}
+
+/// The first and the last step of each phase.
+pub fn phase_steps(diagram: &Diagram, cells: &[Cells], flow: Flow) -> Vec<(usize, usize)> {
+    spans(diagram, |node| steps(&cells[node], flow)).into_iter().map(|(a, b)| (a as usize, b as usize)).collect()
+}
+
+/// Whether two phases share a step or come in the wrong order, or something stands in a phase that does not hold it.
+pub fn phases_are_mixed(diagram: &Diagram, cells: &[Cells], flow: Flow) -> bool {
+    mixing(diagram, |node| steps(&cells[node], flow)) > 0
+}
+
+/// The steps that an element covers.
+fn steps(cells: &Cells, flow: Flow) -> (i32, i32) {
+    let (first, last) = if flow == Flow::Rightward { (cells.left, cells.right) } else { (cells.top, cells.bottom) };
+    (first as i32, last as i32)
+}
+
+fn spans(diagram: &Diagram, steps: impl Fn(NodeId) -> (i32, i32)) -> Vec<(i32, i32)> {
+    let span = |phase: &Phase| {
+        let steps = phase.nodes.iter().map(|&node| steps(node));
+        steps.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).expect("the parser refuses empty phases")
+    };
+    diagram.phases.iter().map(span).collect()
+}
+
+/// How far the phases are from following each other: 0 once each one has its steps for itself, in order.
+fn mixing(diagram: &Diagram, steps: impl Fn(NodeId) -> (i32, i32)) -> i32 {
+    if diagram.phases.is_empty() {
+        return 0;
+    }
+    let spans = spans(diagram, &steps);
+    let pairs = spans.iter().enumerate().flat_map(|(i, span)| spans[i + 1..].iter().map(move |next| (span, next)));
+    let overlaps = pairs.map(|(span, next)| (span.1 + 1 - next.0).max(0)).sum::<i32>();
+    let is_free = |node: &NodeId| diagram.phases.iter().all(|phase| !phase.nodes.contains(node));
+    let intrudes = |node: NodeId| {
+        let (first, last) = steps(node);
+        spans.iter().filter(|span| first <= span.1 && span.0 <= last).count() as i32
+    };
+    overlaps + (0..diagram.nodes.len()).filter(is_free).map(intrudes).sum::<i32>()
 }
 
 /// What only counts between lanes: a link that wanders in a lane it has nothing to do with, and a drawing too
@@ -139,6 +181,12 @@ impl<'a> Problem<'a> {
                 |(_, places): (f64, Vec<Place>)| self.candidate(&places, self.estimate(&places, None), lineage);
             candidates.extend(fresh.map(candidate).filter(|candidate| self.reads_as_meant(candidate)));
         }
+        if candidates.is_empty() && !self.diagram.phases.is_empty() {
+            // The start keeps the phases apart, whatever it is worth.
+            let places = self.normalized(&self.start());
+            candidates.push(self.candidate(&places, self.estimate(&places, None), 0));
+            candidates.retain(|candidate| self.reads_as_meant(candidate));
+        }
         candidates
     }
 
@@ -169,9 +217,10 @@ impl<'a> Problem<'a> {
     }
 
     /// Lanes that stand side by side can also happen to follow each other down the page, starting with a single lane:
-    /// they would be drawn that way, and read across the process.
+    /// they would be drawn that way, and read across the process. The phases stay apart too.
     fn reads_as_meant(&self, candidate: &Candidate) -> bool {
         flow(self.diagram, &candidate.cells) == Some(self.flow)
+            && !phases_are_mixed(self.diagram, &candidate.cells, self.flow)
     }
 
     fn candidate(&self, places: &[Place], estimate: f64, lineage: usize) -> Candidate {
@@ -199,7 +248,25 @@ impl<'a> Problem<'a> {
             let row = (0..).find(|&row| taken.insert((self.lanes[node], step, row))).expect("a lane has no end");
             Place { step, row }
         };
-        self.earliest.iter().enumerate().map(place).collect()
+        self.apart().iter().enumerate().map(place).collect()
+    }
+
+    /// The earliest step of each element once the phases follow each other. Whatever belongs to none waits for the last
+    /// phase that leads to it.
+    fn apart(&self) -> Vec<i32> {
+        let phases = &self.diagram.phases;
+        if phases.is_empty() {
+            return self.earliest.clone();
+        }
+        let leads_to = |phase: &Phase, node: NodeId| phase.nodes.iter().any(|&from| self.after[from].contains(&node));
+        let part = |node: NodeId| match phases.iter().position(|phase| phase.nodes.contains(&node)) {
+            Some(phase) => 2 * phase + 1,
+            None => phases.iter().rposition(|phase| leads_to(phase, node)).map_or(0, |phase| 2 * phase + 2),
+        };
+        let keys: Vec<(usize, i32)> =
+            self.earliest.iter().enumerate().map(|(node, &step)| (part(node), step)).collect();
+        let steps: BTreeSet<_> = keys.iter().copied().collect();
+        keys.iter().map(|key| steps.range(..key).count() as i32).collect()
     }
 
     fn anneal(&self, held: Option<i32>, random: &mut Random) -> Vec<(f64, Vec<Place>)> {
@@ -353,7 +420,9 @@ impl<'a> Problem<'a> {
         // Whatever nothing leads to belongs to the first step.
         let first = places.iter().map(|place| place.step).min().unwrap_or(0);
         let waits = places.iter().zip(&self.earliest).filter(|(_, earliest)| **earliest == 0);
+        let mixed = mixing(self.diagram, |node| (places[node].step, places[node].step));
         (0..self.links.len()).map(order).sum::<f64>()
+            + MIXED * f64::from(mixed)
             + 50.0 * falls.count() as f64
             + 60.0 * self.parallels.iter().filter(scattered).count() as f64
             + 40.0 * self.endings.iter().filter(sidelined).count() as f64

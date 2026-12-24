@@ -71,6 +71,24 @@ fn a_reply_answers_a_call() {
 }
 
 #[test]
+fn messages_are_numbered_in_fragments_too() {
+    let source = |options: &str| {
+        format!(
+            "sequence \"T\" [{options}]\nservice a\nservice b\na -> b \"ask\"\nloop \"until it works\" {{\na -> a\n}}\nalt \"x\" {{\n\
+             b ..> a \"yes\"\n}} else {{\nb ..> a \"no\"\n}}"
+        )
+    };
+    let count = |options: &str, text: &str| {
+        let svg = compile(&source(options), Path::new("."), &Options::default()).unwrap().svg;
+        svg.matches(&format!(">{text}</text>")).count()
+    };
+    for number in ["1", "2", "3", "4"] {
+        assert_eq!((count("numbered", number), count("subtitle: \"S\"", number)), (1, 0));
+    }
+    assert_eq!(count("numbered", "5"), 0);
+}
+
+#[test]
 fn fragments_show_their_condition() {
     let svg = compiled("alt \"paid\" {\na -> b\n} else {\na ->> b\n}").svg;
     for text in [">alt<", ">[paid]<", ">[else]<"] {

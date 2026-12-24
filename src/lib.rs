@@ -12,10 +12,13 @@ mod grammar;
 mod graph;
 mod icons;
 mod kinds;
+mod label;
 mod lock;
 mod loops;
 mod model;
+mod numbers;
 mod parser;
+mod phases;
 mod png;
 mod pool;
 mod shapes;
@@ -140,14 +143,10 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         diagram.groups.iter().filter(|_| traits.lanes).map(|lane| pool::measure_title(lane, fonts)).collect();
     let label_size = |edge: &Edge, lines: &[String]| {
         let mark = if edge.relation.is_some() && !lines.is_empty() { table::READING_MARK } else { 0.0 };
-        let size = if is_delta {
-            delta::label_size(edge, lines, text::label(tightness), fonts)?
-        } else if lines.is_empty() {
-            return None;
-        } else {
-            Size { width: fonts.widest(lines, LABEL), height: text::label_height(lines.len()) }
-        };
-        Some(Size { width: size.width + mark, ..size })
+        let size = label::size(edge, lines, if is_delta { text::label(tightness) } else { LABEL }, fonts)?;
+        // The signs of a delta are taller than a line.
+        let least = if is_delta { 2.0 * delta::LABEL_SIGN } else { 0.0 };
+        Some(Size { width: size.width + mark, height: size.height.max(least) })
     };
     let measure = |edge: &Edge| {
         let lines = edge.label.as_ref().map(|label| text::label_lines(label, traits.label_limit, fonts));
@@ -186,6 +185,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
                 })
                 .collect()
         },
+        phase_titles: diagram.phases.iter().map(|phase| phases::measure(phase, fonts)).collect(),
         group_heights: (0..diagram.groups.len()).map(|group| diagram.group_height(group)).collect(),
         families: graph::Families::new(diagram),
         foreign_groups: graph::foreign_groups(diagram),
@@ -196,7 +196,8 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         outer_labels: traits.outer_labels,
         symbol: traits.symbol,
         shortest_link: if is_delta { delta::SHORTEST_LINK } else { 0.0 },
-        corner: if is_delta { delta::CORNER } else { 28.0 },
+        // A sign or a number stands on a corner of the elements.
+        corner: if is_delta || diagram.nodes.iter().any(|node| node.number.is_some()) { delta::CORNER } else { 28.0 },
     };
     let drawing = graph::draw(diagram, &needs)?;
     Ok((contents, drawing))
@@ -235,6 +236,9 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
     }
     for group in &diagram.groups {
         fonts.check(&group.title).map_err(at(group.span))?;
+    }
+    for phase in &diagram.phases {
+        fonts.check(&phase.title).map_err(at(phase.span))?;
     }
     for section in &diagram.sections {
         section.title.as_deref().map_or(Ok(()), |title| fonts.check(title)).map_err(at(section.span))?;

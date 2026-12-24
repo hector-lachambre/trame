@@ -222,4 +222,31 @@
 #          ^^^ source.trame variable.other.trame
 >}
 #^ source.trame punctuation.section.block.trame
+>phase "Preparation" { api orders }
+#^^^^^ source.trame keyword.control.trame
+#     ^ source.trame
+#      ^ source.trame string.quoted.double.trame
+#       ^^^^^^^^^^^ source.trame string.quoted.double.trame
+#                  ^ source.trame string.quoted.double.trame
+#                   ^ source.trame
+#                    ^ source.trame punctuation.section.block.trame
+#                     ^ source.trame
+#                      ^^^ source.trame variable.other.trame
+#                         ^ source.trame
+#                          ^^^^^^ source.trame variable.other.trame
+#                                ^ source.trame
+#                                 ^ source.trame punctuation.section.block.trame
+>phase "Delivery" {
+#^^^^^ source.trame keyword.control.trame
+#     ^ source.trame
+#      ^ source.trame string.quoted.double.trame
+#       ^^^^^^^^ source.trame string.quoted.double.trame
+#               ^ source.trame string.quoted.double.trame
+#                ^ source.trame
+#                 ^ source.trame punctuation.section.block.trame
+>  web
+#^^ source.trame
+#  ^^^ source.trame variable.other.trame
+>}
+#^ source.trame punctuation.section.block.trame
 >

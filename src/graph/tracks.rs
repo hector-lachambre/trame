@@ -111,6 +111,8 @@ pub struct TrackGrid {
     pub x: Axis,
     pub y: Axis,
     pub nodes: Vec<Area>,
+    /// The tracks of each phase, along the process.
+    pub phases: Vec<Range>,
     /// The way a swimlane reads.
     pub flow: Option<Flow>,
 }
@@ -137,8 +139,12 @@ impl TrackGrid {
         let heights: Vec<usize> = (0..diagram.groups.len()).map(|g| diagram.group_height(g)).collect();
         let x = Axis::new(bounds.right + 1, &columns, &heights, inside, flow.is_some());
         let y = Axis::new(bounds.bottom + 1, &rows, &heights, inside, flow.is_some());
+        let phases = flow.map_or(Vec::new(), |flow| {
+            let axis = if flow == Flow::Rightward { &x } else { &y };
+            lanes::phase_steps(diagram, cells, flow).into_iter().map(|(first, last)| axis.span(first, last)).collect()
+        });
         let nodes = cells.iter().map(|c| Area { x: x.span(c.left, c.right), y: y.span(c.top, c.bottom) }).collect();
-        Self { x, y, nodes, flow }
+        Self { x, y, nodes, phases, flow }
     }
 
     pub fn group(&self, group: GroupId) -> Area {

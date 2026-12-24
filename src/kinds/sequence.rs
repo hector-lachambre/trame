@@ -8,6 +8,7 @@ use super::Kind;
 use crate::delta;
 use crate::diagnostic::Diagnostic;
 use crate::geometry::{Point, Rect, Size};
+use crate::label;
 use crate::model::{Change, Diagram, Edge, Endpoint, Node, NodeId, Operator, Step};
 use crate::shapes::ceil8;
 use crate::svg::{Anchor, Canvas, Link, MARGIN, OUTLINE_WIDTH, num};
@@ -83,8 +84,8 @@ struct Labels {
 /// The label of a message, broken into lines.
 struct Label {
     lines: Vec<String>,
-    /// Room for the sign of a message that changes.
-    sign: f64,
+    /// Room for the sign of a message that changes, and for its number.
+    lead: f64,
 }
 
 impl Labels {
@@ -94,13 +95,13 @@ impl Labels {
             let is_near = lane(edge.from).abs_diff(lane(edge.to)) <= 1;
             let limit = if is_near { longest } else { LONGEST_LABEL };
             let lines = edge.label.as_ref().map(|label| fonts.wrap(label, style, limit)).unwrap_or_default();
-            Label { sign: delta::label_offset(edge.change), lines }
+            Label { lead: label::offset(edge), lines }
         };
         Self { style, all: diagram.edges().map(wrap).collect() }
     }
 
     fn width(&self, label: &Label, fonts: &Fonts) -> f64 {
-        label.sign + fonts.widest(&label.lines, self.style)
+        label.lead + fonts.widest(&label.lines, self.style)
     }
 
     /// Height of the lines above the last one.
@@ -201,11 +202,11 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
                 } else {
                     canvas.link(&link);
                 }
-                if edge.change.is_some() {
+                let ink = if diagram.delta { &theme.secondary } else { &theme.ink };
+                if edge.change.is_some() || edge.number.is_some() {
                     let start = Point::new(text_x - labels.width(label, fonts) / 2.0, first.y);
-                    delta::write_label(&mut canvas, edge, &label.lines, start, labels.style);
+                    label::write(&mut canvas, edge, &label.lines, start, labels.style, ink);
                 } else {
-                    let ink = if diagram.delta { &theme.secondary } else { &theme.ink };
                     canvas.lines(&label.lines, first, labels.style, ink, Anchor::Middle);
                 }
             }

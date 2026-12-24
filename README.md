@@ -45,7 +45,7 @@ The first compilation writes the composition it found in `diagram.trame.lock`, n
 compilations reuse it, which takes a few milliseconds, and the drawing stays the same on every machine and after an update of
 `trame`.
 
-A new title, icon, highlight or theme keeps the composition. A new element, group or link makes the compiler look for another
+A new title, icon, highlight or theme keeps the composition. A new element, group, link or phase makes the compiler look for another
 one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence, a timeline or a git graph.
 
 ## Language
@@ -99,6 +99,7 @@ api ..> events
 | `theme: dark`, `theme: "path.toml"` | The colours, `light` by default |
 | `links: curved` | Curves instead of right angles |
 | `legend-dashed: "…"`, `legend-highlight: "…"` | What the dashed links or the highlight mean |
+| `numbered` | A number on each step or on each link, see [Numbers](#numbers) |
 | `delta` | Two versions in one drawing, see [Two versions](#two-versions) |
 
 The compiler refuses an option that a statement does not have, and tells which ones it has. A `#` starts a comment.
@@ -125,6 +126,19 @@ grid {
 ```
 
 `trame grid` prints the composition the compiler chose, which is the easiest starting point.
+
+### Numbers
+
+With `numbered` on its first line, a diagram has numbers that a page can refer to: "at step 3, …".
+
+![Uploading a photo](examples/photo-upload.svg)
+
+- **`flowchart` and `swimlane`:** the steps are numbered, in the order the links of the source name them. The order of the links is
+  therefore the order of the process, whatever the lane each step is declared in. Decisions, events and stores have no number.
+- **`architecture`, `aws` and `sequence`:** the links are numbered, in the order of the source.
+
+In a [`delta`](#two-versions), what is removed has no number, so the numbers are those of the new version. The other kinds have
+no such option.
 
 ## Kinds
 
@@ -348,6 +362,19 @@ Links join two elements, in one direction. `..>` draws a dashed one, explained b
 A process reads from left to right, and its lanes lie one above the other. When it is too long for the width of a page, the
 compiler places the lanes side by side and the process reads downward. In a `grid`, give each lane its own rows for the first
 layout, or its own columns for the second one.
+
+A `phase` names a part of the process, across the lanes:
+
+![Opening bike stations](examples/bike-stations.svg)
+
+```
+phase "Once per city" { permit account map }
+phase "For each station" { power solar install register open }
+```
+
+It holds the names of its elements, separated by spaces, on one line or on several, and is written outside of the lanes. The phases follow each
+other in the order of the source and never share a step of the process, in a `grid` neither. An element can belong to no phase:
+it then stands outside of them all.
 
 ### State machines
 

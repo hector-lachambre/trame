@@ -4,17 +4,17 @@
 //! goes away. What stays the same steps back.
 
 use crate::diagnostic::{Diagnostic, Result, Span};
-use crate::geometry::{Point, Rect, Size};
+use crate::geometry::{Point, Rect};
 use crate::model::{Change, Diagram, Edge, Endpoint, Node, NodeId, Role};
 use crate::shapes::{Content, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, OUTLINE_WIDTH, num};
-use crate::text::{Fonts, NAME, Style, label_height};
+use crate::text::{NAME, Style};
 use crate::theme::Theme;
 
 /// Radius of a sign on an element, before the title of a group, and before a label.
 const BADGE: f64 = 13.0;
 pub const TITLE_SIGN: f64 = 11.0;
-const LABEL_SIGN: f64 = 10.0;
+pub const LABEL_SIGN: f64 = 10.0;
 /// Space between a sign and its text.
 const SIGN_GAP: f64 = 7.0;
 /// From the top right corner of an element to the middle of its sign.
@@ -166,16 +166,6 @@ pub fn settle(diagram: &Diagram, contents: &mut [Content]) {
     }
 }
 
-/// The size of a label and of the sign ahead of it. A link that changes has a sign even without a text.
-pub fn label_size(edge: &Edge, lines: &[String], style: Style, fonts: &Fonts) -> Option<Size> {
-    let text = (!lines.is_empty()).then(|| fonts.widest(lines, style));
-    let width = match (edge.change, text) {
-        (Some(_), text) => text.map_or(2.0 * LABEL_SIGN, |text| sign_room(LABEL_SIGN) + text),
-        (None, text) => text?,
-    };
-    Some(Size { width, height: label_height(lines.len()).max(2.0 * LABEL_SIGN) })
-}
-
 /// What the title of a group needs ahead of it.
 pub fn title_offset(change: Option<Change>) -> f64 {
     if change.is_some() { sign_room(TITLE_SIGN) } else { 0.0 }
@@ -310,27 +300,10 @@ pub fn draw_label_sign(canvas: &mut Canvas, edge: &Edge, area: Rect) -> Rect {
     Rect { x: area.x + start, width: area.width - start, ..area }
 }
 
-/// Writes the label of a link after its sign, in the middle of `area`.
-pub fn draw_label(canvas: &mut Canvas, edge: &Edge, lines: &[String], area: Rect, style: Style) {
-    let above = style.line_height * lines.len().saturating_sub(1) as f64 / 2.0;
-    write_label(canvas, edge, lines, Point::new(area.x, area.center().y - above + 0.36 * style.size), style);
-}
-
-/// Writes the label of a link after its sign, from `start` on the baseline of its first line.
-pub fn write_label(canvas: &mut Canvas, edge: &Edge, lines: &[String], start: Point, style: Style) {
-    if let Some(change) = edge.change {
-        draw_sign(canvas, change, Point::new(start.x + LABEL_SIGN, start.y - 0.36 * style.size), LABEL_SIGN);
-    }
-    for (row, line) in lines.iter().enumerate() {
-        let at = Point::new(start.x + label_offset(edge.change), start.y + style.line_height * row as f64);
-        write(canvas, line, edge.change, at, style);
-    }
-}
-
-/// Writes a text that changes, from `at` on the baseline.
-pub fn write(canvas: &mut Canvas, text: &str, change: Option<Change>, at: Point, style: Style) {
+/// Writes a text from `at` on the baseline, in `ink` unless it changes.
+pub fn write(canvas: &mut Canvas, text: &str, change: Option<Change>, at: Point, style: Style, ink: &str) {
     let theme = canvas.theme;
-    let ink = if change.is_some() { &theme.ink } else { &theme.secondary };
+    let ink = if change.is_some() { &theme.ink } else { ink };
     if change == Some(Change::Removed) {
         strike(canvas, text, at, style, &theme.removed, Anchor::Start);
     }
@@ -341,7 +314,7 @@ pub fn write(canvas: &mut Canvas, text: &str, change: Option<Change>, at: Point,
 pub fn draw_title(canvas: &mut Canvas, title: &str, change: Change, at: Point, style: Style) {
     let center = Point::new(at.x + TITLE_SIGN, at.y - 0.36 * style.size);
     draw_sign(canvas, change, center, TITLE_SIGN);
-    write(canvas, title, Some(change), Point::new(at.x + sign_room(TITLE_SIGN), at.y), style);
+    write(canvas, title, Some(change), Point::new(at.x + sign_room(TITLE_SIGN), at.y), style, &canvas.theme.ink);
 }
 
 /// Draws the line that crosses out a text written at `at`. The text comes after, so that its letters stay whole.

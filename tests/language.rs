@@ -71,6 +71,27 @@ fn options_are_checked() {
 }
 
 #[test]
+fn only_what_has_an_order_is_numbered() {
+    let refused = [
+        "entities \"T\" [numbered]\nentity a",
+        "states \"T\" [numbered]\nstate a",
+        "timeline \"T\" [numbered]\nevent 2026-01 \"A\"",
+        "git-graph \"T\" [numbered]\nbranch main",
+    ];
+    for source in refused {
+        assert_error(source, 1, "`numbered` is not an option of", "`subtitle`");
+    }
+    for kind in ["architecture", "aws", "sequence"] {
+        let source = format!("{kind} \"T\" [numbered]\nperson a\nperson b");
+        assert_error(&source, 1, "no link to number", "remove");
+        let svg =
+            compile(&format!("{source}\na -> b\nb -> a \"back\""), Path::new("."), &Options::default()).unwrap().svg;
+        assert!(svg.contains(">1</text>") && svg.contains(">2</text>") && !svg.contains(">3</text>"));
+    }
+    assert_error("flowchart \"T\" [numbered]\nevent a", 1, "no step to number", "remove");
+}
+
+#[test]
 fn options_hold_on_one_line_or_on_several() {
     let svg = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().svg;
     let start = "architecture \"T\"\nservice order-api";

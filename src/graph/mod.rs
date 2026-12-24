@@ -15,10 +15,10 @@ mod tracks;
 pub use families::Families;
 use families::Kinship;
 pub use labels::outline;
-pub use lanes::flow as lane_flow;
+pub use lanes::{flow as lane_flow, phases_are_mixed};
 pub use layout::{Frames, Needs};
 pub use place::alike_groups;
-pub use profile::{Flow, Profile, Traits};
+pub use profile::{Flow, Numbered, Profile, Traits};
 pub use render::{FRAME_ICON, render};
 
 use std::collections::{HashMap, HashSet};
@@ -112,6 +112,8 @@ pub struct Drawing {
     pub labels: Vec<Option<Rect>>,
     /// The transitions of the states to themselves.
     pub loops: Vec<Loop>,
+    /// Where the cells of each phase start and end, along the process.
+    pub phases: Vec<(f64, f64)>,
     /// Cell of each node, to report the composition that was chosen.
     pub cells: Vec<Cells>,
 }
@@ -800,6 +802,7 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
         links,
         labels,
         loops,
+        phases: layout.phases,
         cells: candidate.cells,
     };
     match audit::audit(diagram, &drawing).into_iter().next() {

@@ -27,3 +27,7 @@ alt "In stock" {
 } else "Out of stock" {
   api ..> web
 }
+phase "Preparation" { api orders }
+phase "Delivery" {
+  web
+}

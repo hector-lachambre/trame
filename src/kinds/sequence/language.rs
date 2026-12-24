@@ -7,7 +7,7 @@ use crate::parser::{self, Builder};
 use crate::source::{ELSE, Statement, Token, Word};
 
 pub const GRAMMAR: Grammar = Grammar {
-    options: &[DELTA, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[
         SERVICE,
         // Nothing is drawn around a participant, so its shape says nothing.

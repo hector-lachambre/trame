@@ -2,7 +2,7 @@
 
 use super::Kind;
 use crate::grammar::*;
-use crate::graph::{Profile, Traits};
+use crate::graph::{Numbered, Profile, Traits};
 
 pub static KIND: Kind = Kind {
     name: "flowchart",
@@ -22,13 +22,14 @@ pub static KIND: Kind = Kind {
             span: 1,
             ..Profile::STANDARD
         },
+        numbered: Numbered::Steps,
         ..Traits::STANDARD
     },
     ..Kind::GRAPH
 };
 
 const GRAMMAR: Grammar = Grammar {
-    options: &[DELTA, SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, NUMBERED, SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[STEP, DECISION, EVENT, STORE, PERSON, EXTERNAL, GROUP, GRID]],
     ..Grammar::GRAPH
 };

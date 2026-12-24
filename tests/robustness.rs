@@ -75,6 +75,13 @@ fn random_graph(seed: u64) -> String {
     source
 }
 
+/// The same graphs, with a number on each step or on each link. Every link then has something beside it.
+fn random_numbers(seed: u64) -> String {
+    let source = random_graph(seed + 500);
+    let has_numbers = !source.starts_with("flowchart") || source.contains("\nstep ");
+    if has_numbers { source.replacen("[", "[numbered, ", 1) } else { source }
+}
+
 /// A data model: tables of every size, some without fields, relations of every count, some with themselves.
 fn random_model(seed: u64) -> String {
     const COUNTS: [&str; 4] = ["1", "0..1", "*", "1..*"];
@@ -140,6 +147,9 @@ macro_rules! seeds {
 }
 
 seeds! {
+    random_numbers_0: random_numbers 0..12,
+    random_numbers_1: random_numbers 12..24,
+    random_numbers_2: random_numbers 24..36,
     random_graphs_0: random_graph 0..20,
     random_graphs_1: random_graph 20..40,
     random_graphs_2: random_graph 40..60,

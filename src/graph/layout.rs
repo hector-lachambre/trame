@@ -93,6 +93,8 @@ pub struct Needs {
     /// Whether a link is the outcome of a decision: its label is read before the link is followed.
     pub conditions: Vec<bool>,
     pub group_titles: Vec<Size>,
+    /// The least room for the name of each phase: across the page, and down it.
+    pub phase_titles: Vec<Size>,
     /// Levels of groups nested in each group.
     pub group_heights: Vec<usize>,
     pub families: Families,
@@ -180,6 +182,8 @@ pub struct Layout {
     pub links: Vec<Vec<Point>>,
     pub segments: Vec<Segment>,
     pub crossings: usize,
+    /// Where the cells of each phase start and end, along the process.
+    pub phases: Vec<(f64, f64)>,
     /// The way a swimlane reads.
     pub flow: Option<Flow>,
 }
@@ -437,6 +441,8 @@ impl<'a> Dimensioner<'a> {
                 points
             })
             .collect();
+        let along = if self.grid.flow == Some(Flow::Downward) { &y } else { &x };
+        let phase = |range: &Range| (along[range.first].start, along[range.last].start + along[range.last].size);
         let end = |tracks: &[Placed]| tracks.last().map_or(0.0, |track| track.start + track.size);
         let crossings = count_crossings(&links);
         Layout {
@@ -446,6 +452,7 @@ impl<'a> Dimensioner<'a> {
             links,
             segments: self.segments.clone(),
             crossings,
+            phases: self.grid.phases.iter().map(phase).collect(),
             flow: self.grid.flow,
         }
     }
@@ -585,6 +592,9 @@ impl<'a> Dimensioner<'a> {
             let titles = self.needs.group_titles.iter().enumerate();
             wide.extend(titles.map(|(g, title)| (self.grid.group(g).y, title.height + 4.0 * GRID)));
         }
+        let runs_along = self.grid.flow == Some(if horizontal { Flow::Rightward } else { Flow::Downward });
+        let phases = self.grid.phases.iter().zip(&self.needs.phase_titles).filter(|_| runs_along);
+        wide.extend(phases.map(|(range, title)| (*range, extent(*title))));
         for (range, need) in wide {
             let cells: Vec<usize> = (range.first..=range.last).filter(|&t| axis.is_cell(t)).collect();
             let missing = need - sizes[range.first..=range.last].iter().sum::<f64>();

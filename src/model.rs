@@ -107,6 +107,8 @@ pub struct Node {
     pub own_relation: Option<Edge>,
     /// The transitions of a state to itself.
     pub loops: Vec<Edge>,
+    /// What the text around the diagram calls it by, in a kind that numbers its steps.
+    pub number: Option<usize>,
     pub parent: Option<GroupId>,
     pub span: Span,
 }
@@ -124,6 +126,7 @@ impl Node {
             fields: Vec::new(),
             own_relation: None,
             loops: Vec::new(),
+            number: None,
             parent: None,
             span,
         }
@@ -200,6 +203,8 @@ pub struct Edge {
     pub asynchronous: bool,
     pub relation: Option<Relation>,
     pub change: Option<Change>,
+    /// The same as for an element, in a kind that numbers its links.
+    pub number: Option<usize>,
     pub span: Span,
 }
 
@@ -215,6 +220,7 @@ impl Edge {
             asynchronous: false,
             relation: None,
             change: None,
+            number: None,
             span,
         }
     }
@@ -255,6 +261,14 @@ pub struct Section {
     /// Missing for what stands outside of the sections.
     pub title: Option<String>,
     pub entries: Vec<(NodeId, Dates)>,
+    pub span: Span,
+}
+
+/// A part of a process, across its lanes: the elements that go through it.
+#[derive(Debug, Clone)]
+pub struct Phase {
+    pub title: String,
+    pub nodes: Vec<NodeId>,
     pub span: Span,
 }
 
@@ -306,6 +320,8 @@ pub struct Diagram {
     pub steps: Vec<Step>,
     /// What a timeline is made of.
     pub sections: Vec<Section>,
+    /// The phases of a process, in their order.
+    pub phases: Vec<Phase>,
     pub legend: Legend,
     /// Cells of each node, when the author wrote a `grid`.
     pub grid: Option<Vec<Cells>>,

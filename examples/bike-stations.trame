@@ -1,0 +1,28 @@
+swimlane "Opening bike stations" [numbered, subtitle: "From the agreement with a city to the first rental"]
+
+lane city [icon: person] {
+  step permit "Grant the permit" [description: "public space, 5 years"]
+  step map "Approve the map" [description: "location of each station"]
+}
+lane operator "Bike operator" {
+  step account "Create the city account"
+  decision power "Power on site?"
+  step register "Register the station" [description: "position and capacity"]
+}
+lane crew "Field crew" {
+  step solar "Add a solar panel"
+  step install "Install the docks"
+  event open "Station open"
+}
+
+permit -> account
+account -> map "draft map"
+map -> power
+power -> solar "no"
+power -> install "yes"
+solar -> install
+install -> register
+register -> open
+
+phase "Once per city" { permit account map }
+phase "For each station" { power solar install register open }

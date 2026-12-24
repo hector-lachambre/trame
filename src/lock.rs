@@ -23,8 +23,8 @@ pub fn read<'a>(lock: &'a str, diagram: &Diagram) -> Option<&'a str> {
     (structure.trim_end() == format!("{:016x}", fingerprint(diagram))).then_some(grid)
 }
 
-/// Identifies what a composition depends on: the elements, their groups and their links. Texts,
-/// icons and colours are left out.
+/// Identifies what a composition depends on: the elements, their groups, their links and their phases. Texts,
+/// numbers, icons and colours are left out.
 fn fingerprint(diagram: &Diagram) -> u64 {
     let mut structure = format!("{}{}", diagram.kind.name, if diagram.delta { "-delta" } else { "" });
     for node in &diagram.nodes {
@@ -39,6 +39,12 @@ fn fingerprint(diagram: &Diagram) -> u64 {
             Endpoint::Group(group) => &diagram.groups[group].name,
         };
         let _ = write!(structure, "\n{} {} {}", end(edge.from), end(edge.to), edge.both_ways);
+    }
+    // The order of the elements of a phase says nothing.
+    for phase in &diagram.phases {
+        let mut nodes = phase.nodes.clone();
+        nodes.sort_unstable();
+        let _ = write!(structure, "\nphase {nodes:?}");
     }
     fnv1a(structure.as_bytes())
 }

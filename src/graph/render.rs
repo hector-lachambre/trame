@@ -3,13 +3,16 @@
 use super::{BEND_RADIUS, Drawing, Path, lanes, outline};
 use crate::delta;
 use crate::geometry::{Point, Rect, Size, crossing};
+use crate::label;
 use crate::loops;
 use crate::model::{Change, Diagram, Edge, Endpoint, Node, Role};
+use crate::numbers;
+use crate::phases::Brackets;
 use crate::pool;
 use crate::shapes::{Content, ICON, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::table;
-use crate::text::{self, Fonts, GROUP_TITLE, LABEL, NAME, label_height, label_lines, narrow_label};
+use crate::text::{self, Fonts, GROUP_TITLE, LABEL, NAME, label_lines, narrow_label};
 use crate::theme::Theme;
 
 const FRAME_RADIUS: f64 = 32.0;
@@ -31,8 +34,12 @@ const DESCRIPTION_DROP: f64 = 27.0;
 
 pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme: &Theme, fonts: &Fonts) -> String {
     let mut canvas = Canvas::new(theme, fonts);
-    let (width, top) = canvas.header(diagram, drawing.size.width);
-    let shift = Point::new(((width - drawing.size.width) / 2.0).round(), top);
+    let flow = lanes::flow_of(diagram, &drawing.cells);
+    let brackets = flow.map(|flow| Brackets::new(diagram, &drawing.nodes, &drawing.phases, flow, fonts));
+    let room = brackets.as_ref().map_or(Point::new(0.0, 0.0), |brackets| brackets.room(fonts));
+    let size = Size { width: drawing.size.width + room.x, height: drawing.size.height + room.y };
+    let (width, top) = canvas.header(diagram, size.width);
+    let shift = Point::new(((width - size.width) / 2.0).round() + room.x, top + room.y);
     let drawing = drawing.clone().translated(shift);
     let edges: Vec<&Edge> = diagram.edges().collect();
     let is_delta = diagram.delta;
@@ -40,7 +47,8 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         if is_delta { delta::link_stroke(edge, theme) } else { (theme.link.clone(), LINK_WIDTH) }
     };
 
-    if let Some(flow) = lanes::flow_of(diagram, &drawing.cells) {
+    if let (Some(flow), Some(brackets)) = (flow, brackets) {
+        brackets.draw(&mut canvas, shift);
         pool::draw_lanes(&mut canvas, &drawing.groups, drawing.lane_header, flow);
     }
     let has_lanes = diagram.kind.traits.lanes;
@@ -119,6 +127,9 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         let icon = text(&mut canvas, node, *rect, content, &paint);
         let beside = icon.filter(|_| is_frameless(node) || node.role == Role::Icon);
         delta::draw_badge(&mut canvas, node, *rect, beside, behind);
+        if let Some(number) = node.number {
+            numbers::draw_on_corner(&mut canvas, number, *rect, behind);
+        }
     }
     for (group, area) in diagram.groups.iter().zip(&drawing.titles) {
         if has_lanes {
@@ -146,6 +157,7 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     let upstream: Vec<bool> = (0..edges.len()).map(|link| reads_upstream(&drawing, link)).collect();
     let style = if is_delta { text::label(diagram.crowding()) } else { LABEL };
     let limit = diagram.kind.traits.label_limit;
+    let ink = if is_delta { &theme.secondary } else { &theme.ink };
     for (link, (edge, area)) in edges.iter().zip(&drawing.labels).enumerate() {
         let Some(area) = *area else { continue };
         let (from, to) = nearest_run(drawing.links[link].points(), area);
@@ -160,10 +172,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         let label = edge.label.as_deref().unwrap_or_default();
         let wide = if label.is_empty() { Vec::new() } else { label_lines(label, limit, fonts) };
         // A label that changes is a little taller than its text.
-        let is_narrow = area.height > label_height(wide.len()) + 2.0;
+        let is_narrow = area.height > label::height(edge, wide.len()) + 2.0;
         let lines = narrow_label(label, limit, fonts).filter(|_| is_narrow).unwrap_or(wide);
-        if is_delta {
-            delta::draw_label(&mut canvas, edge, &lines, area, style);
+        if is_delta || edge.number.is_some() {
+            label::draw(&mut canvas, edge, &lines, area, style, ink);
             continue;
         }
         let size = Size { width: (from.x - to.x).abs(), height: (from.y - to.y).abs() };
@@ -175,12 +187,12 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         let lines = label_lines(edge.label.as_deref().unwrap_or_default(), limit, fonts);
         let [line, label] = own.areas();
         if is_delta {
-            delta::draw_label(&mut canvas, edge, &lines, label, style);
+            label::draw(&mut canvas, edge, &lines, label, style, ink);
         } else {
             write_label(&mut canvas, &lines, label, line);
         }
     }
-    canvas.finish(diagram, Size { width, height: top + drawing.size.height + MARGIN })
+    canvas.finish(diagram, Size { width, height: top + size.height + MARGIN })
 }
 
 /// Several lines start from the link when they stand on one side of it, and are centred above or below it.

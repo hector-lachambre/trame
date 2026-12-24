@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use crate::delta;
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::grammar::{self, Grammar, Icon, Keyword, Meaning, OwnLink};
+use crate::graph::Numbered;
 use crate::icons;
 use crate::kinds::{self, Kind};
 use crate::model::*;
@@ -30,6 +31,13 @@ enum PendingStep {
 
 type GridRow = Vec<Word>;
 
+/// A phase whose elements are still names.
+struct PendingPhase {
+    title: String,
+    names: Vec<Word>,
+    span: Span,
+}
+
 /// Where a statement stands among the sections of the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
@@ -46,6 +54,11 @@ pub struct Builder {
     pub grammar: &'static Grammar,
     names: HashMap<String, Endpoint>,
     pending: Vec<PendingStep>,
+    phases: Vec<PendingPhase>,
+    /// Where `numbered` is written.
+    numbered: Option<Span>,
+    /// The elements in the order the links name them, which is the one of their numbers.
+    linked: Vec<Word>,
     grid: Option<(Vec<GridRow>, Span)>,
     open_groups: Vec<GroupId>,
     place: Place,
@@ -105,16 +118,21 @@ impl Builder {
             groups: Vec::new(),
             steps: Vec::new(),
             sections: Vec::new(),
+            phases: Vec::new(),
             legend,
             grid: None,
             history: Default::default(),
         };
+        let numbered = options.span(grammar::NUMBERED.name);
         Ok(Self {
             header: span,
             diagram,
             grammar,
             names: HashMap::new(),
             pending: Vec::new(),
+            phases: Vec::new(),
+            numbered,
+            linked: Vec::new(),
             grid: None,
             open_groups: Vec::new(),
             place: Place::BeforeSections,
@@ -425,6 +443,8 @@ impl Builder {
     fn finish(mut self) -> Result<Diagram> {
         (self.grammar.finish)(&mut self)?;
         self.resolve_steps()?;
+        self.number()?;
+        self.resolve_phases()?;
         self.resolve_grid()?;
         self.validate()?;
         Ok(self.diagram)
@@ -471,6 +491,66 @@ impl Builder {
                 }
                 _ => self.diagram.steps.push(Step::Message(edge)),
             }
+        }
+        Ok(())
+    }
+
+    /// Gives a number to each step or to each link. What a new version removes has none: the numbers are the ones of what
+    /// stays, so that a page about the new version can use them.
+    fn number(&mut self) -> Result<()> {
+        let Some(span) = self.numbered else { return Ok(()) };
+        let mut numbers = 1..;
+        let is_kept = |change: Option<Change>| change != Some(Change::Removed);
+        let counted = match self.diagram.kind.traits.numbered {
+            Numbered::Links => {
+                let links = self.diagram.steps.iter_mut().filter_map(|step| match step {
+                    Step::Message(edge) if is_kept(edge.change) => Some(edge),
+                    _ => None,
+                });
+                links.for_each(|edge| edge.number = numbers.next());
+                "link"
+            }
+            Numbered::Steps => {
+                let named = self.linked.iter().filter_map(|(name, _)| match self.names.get(name) {
+                    Some(&Endpoint::Node(node)) => Some(node),
+                    _ => None,
+                });
+                let order: Vec<NodeId> = named.chain(0..self.diagram.nodes.len()).collect();
+                for node in order {
+                    let node = &mut self.diagram.nodes[node];
+                    if node.role == Role::Step && node.number.is_none() && is_kept(node.change) {
+                        node.number = numbers.next();
+                    }
+                }
+                "step"
+            }
+        };
+        if numbers.start == 1 {
+            return Err(
+                Diagnostic::at(span, format!("this diagram has no {counted} to number")).help("remove this option")
+            );
+        }
+        Ok(())
+    }
+
+    fn resolve_phases(&mut self) -> Result<()> {
+        for PendingPhase { title, names, span } in std::mem::take(&mut self.phases) {
+            let mut nodes = Vec::with_capacity(names.len());
+            for name in names {
+                let Endpoint::Node(node) = self.lookup(&name)? else {
+                    let word = self.grammar.group_word();
+                    return Err(Diagnostic::at(name.1, format!("`{}` is a {word}", name.0))
+                        .help("a phase holds the elements themselves, whatever their lane"));
+                };
+                let phases = self.diagram.phases.iter().map(|phase| (&phase.title, &phase.nodes));
+                let holder = phases.chain([(&title, &nodes)]).find(|(_, nodes)| nodes.contains(&node));
+                if let Some((title, _)) = holder {
+                    return Err(Diagnostic::at(name.1, format!("`{}` is already in the phase \"{title}\"", name.0))
+                        .help("keep it in one of them: a step is done once"));
+                }
+                nodes.push(node);
+            }
+            self.diagram.phases.push(Phase { title, nodes, span });
         }
         Ok(())
     }
@@ -612,6 +692,37 @@ pub fn link(builder: &mut Builder, statement: Statement) -> Result<()> {
     })
 }
 
+/// `phase "Title" { a b c }`: a part of the process, with the names of what it holds.
+pub fn phase(builder: &mut Builder, mut statement: Statement) -> Result<()> {
+    let span = statement.span;
+    let (title, at) = statement.expect_text("the title of the phase")?;
+    let example = format!("such as `phase \"{title}\" {{ check approve }}`");
+    if let Some(change) = CHANGES.iter().find_map(|choice| statement.options.span(choice.name)) {
+        return Err(Diagnostic::at(change, "a phase does not change by itself").help("say it on the steps it holds"));
+    }
+    if builder.open_group().is_some() {
+        return Err(Diagnostic::at(span, "a phase goes across the lanes").help("write it outside of them"));
+    }
+    let block = statement.block.take();
+    statement.end()?;
+    let Some(block) = block else {
+        return Err(Diagnostic::at(at, "expected `{` and what the phase holds").help(example));
+    };
+    let mut names = Vec::new();
+    for mut row in block {
+        names.extend(std::iter::from_fn(|| row.words.word()));
+        if row.words.peek() == Some(&Token::Comma) {
+            return Err(Diagnostic::at(row.words.here(), "a space is enough between two names").help(example));
+        }
+        row.end()?;
+    }
+    if names.is_empty() {
+        return Err(Diagnostic::at(span, "this phase is empty").help(example));
+    }
+    builder.phases.push(PendingPhase { title, names, span });
+    Ok(())
+}
+
 /// Reads links whose symbol is read by `symbol`.
 pub fn links(
     builder: &mut Builder,
@@ -627,6 +738,9 @@ pub fn links(
         return Err(Diagnostic::at(statement.words.here(), "a label is a text").help("write it between double quotes"));
     }
     statement.end()?;
+    if change != Some(Change::Removed) {
+        builder.linked.extend(sources.iter().chain(&targets).cloned());
+    }
     for from in &sources {
         for to in &targets {
             builder.join(from, to, Edge { label: label.clone(), change, span: from.1, ..edge.clone() })?;

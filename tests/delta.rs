@@ -372,6 +372,25 @@ fn compile_seeds(words: &Words, seeds: std::ops::Range<u64>) {
     }
 }
 
+/// The numbers are those of the new version, beside the signs of what changes.
+#[test]
+fn what_is_removed_has_no_number() {
+    for words in [&ARCHITECTURE, &AWS] {
+        for seed in 0..6 {
+            let source = random_delta(words, seed).replacen("[delta", "[delta, numbered", 1);
+            let links =
+                source.lines().filter(|line| words.links.iter().any(|link| line.contains(&format!(" {link} "))));
+            let kept = links.filter(|line| !line.contains("[removed]")).count();
+            if kept == 0 {
+                continue;
+            }
+            let svg = compiled(&source).svg;
+            assert!(svg.contains(&format!(">{kept}</text>")), "{source}");
+            assert!(!svg.contains(&format!(">{}</text>", kept + 1)), "{source}");
+        }
+    }
+}
+
 macro_rules! seeds {
     ($($name:ident: $words:ident $seeds:expr),* $(,)?) => { $(#[test] fn $name() { compile_seeds(&$words, $seeds); })* };
 }

@@ -6,7 +6,7 @@ use crate::grammar::*;
 pub static KIND: Kind = Kind { name: "architecture", grammar: GRAMMAR, ..Kind::GRAPH };
 
 const GRAMMAR: Grammar = Grammar {
-    options: &[DELTA, SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, NUMBERED, SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[SERVICE, STORE, QUEUE, PERSON, EXTERNAL, GROUP, GRID]],
     ..Grammar::GRAPH
 };

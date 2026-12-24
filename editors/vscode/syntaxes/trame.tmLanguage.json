@@ -5,7 +5,7 @@
   "patterns": [
     { "include": "#comment" },
     { "include": "#fields" },
-    { "include": "#grid" },
+    { "include": "#names" },
     { "include": "#link" },
     { "include": "#statement" },
     { "include": "#parts" }
@@ -70,11 +70,13 @@
       "match": "(?:^|(?<=\\}))\\s*([a-z][a-z-]*)(?=\\s|$)",
       "captures": { "1": { "name": "keyword.control.trame" } }
     },
-    "grid": {
-      "begin": "^\\s*(grid)\\s*(\\{)",
+    "names": {
+      "comment": "The lines of a grid or of a phase are names.",
+      "begin": "^\\s*(grid|phase)\\b([^{#]*)(\\{)",
       "beginCaptures": {
         "1": { "name": "keyword.control.trame" },
-        "2": { "name": "punctuation.section.block.trame" }
+        "2": { "patterns": [{ "include": "#parts" }] },
+        "3": { "name": "punctuation.section.block.trame" }
       },
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.trame" } },

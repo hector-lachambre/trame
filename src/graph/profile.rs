@@ -13,6 +13,13 @@ pub enum Flow {
     Downward,
 }
 
+/// What `numbered` gives a number to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Numbered {
+    Steps,
+    Links,
+}
+
 /// What a kind asks from the engine.
 #[derive(Debug, Clone, Copy)]
 pub struct Traits {
@@ -24,6 +31,7 @@ pub struct Traits {
     pub is_directed: bool,
     /// Whether it follows one path at a time, so that nothing is a hub and nothing runs in parallel.
     pub is_single_path: bool,
+    pub numbered: Numbered,
     /// Links that can touch the left or the right side of an element without crowding it.
     pub links_beside: usize,
     /// Widest line of an element, when it does not depend on how many there are.
@@ -45,6 +53,7 @@ impl Traits {
         frames: Frames::ROOMY,
         is_directed: true,
         is_single_path: false,
+        numbered: Numbered::Links,
         links_beside: 3,
         text_limit: None,
         label_limit: None,

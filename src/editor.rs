@@ -4,7 +4,7 @@
 //! writing it.
 
 use crate::diagnostic::Span;
-use crate::grammar::{self, Grammar, Keyword, Meaning};
+use crate::grammar::{self, Grammar, Keyword, Meaning, Names};
 use crate::icons;
 use crate::kinds::{self, Kind};
 use crate::parser::CHANGES;
@@ -122,8 +122,8 @@ pub fn symbols(source: &str) -> Vec<Symbol> {
 
 fn symbol(piece: &Piece, grammar: &Grammar) -> Option<Symbol> {
     let (word, _) = piece.word(0)?;
-    let keyword = grammar.keyword(word).filter(|keyword| !matches!(keyword.meaning, Meaning::Grid))?;
-    if keyword.refers || piece.is_link() {
+    let keyword = grammar.keyword(word)?;
+    if matches!(keyword.meaning, Meaning::Grid) || keyword.names == Names::Refers || piece.is_link() {
         return None;
     }
     let text = piece.tokens.iter().take_while(|(token, _)| *token != Token::OpenBracket).find_map(|(token, span)| {
@@ -212,10 +212,10 @@ impl<'a> Piece<'a> {
         self.words().iter().any(|(token, _)| token.is_link()) || matches!(self.tokens.get(1), Some((Token::Comma, _)))
     }
 
-    /// Whether it is a row of a grid.
+    /// Whether it is a row of names, as in a grid.
     fn is_row(&self, grammar: &Grammar) -> bool {
         let opener = self.around.last().and_then(|word| grammar.keyword(word));
-        opener.is_some_and(|keyword| matches!(keyword.meaning, Meaning::Grid))
+        opener.is_some_and(|keyword| keyword.names == Names::Lists)
     }
 
     /// Whether it is a field of an element, whose words are free.
@@ -297,7 +297,7 @@ fn names(source: &str) -> Vec<(String, Occurrence)> {
             && let Some(keyword) = piece.word(0).and_then(|(word, _)| grammar.keyword(word))
             && let Some(name) = piece.word(1).filter(|_| grammar.link.is_some())
         {
-            add(name, !keyword.refers);
+            add(name, keyword.names != Names::Refers);
         }
         // `[ref: customer]`.
         for (index, setting) in piece.tokens.windows(3).enumerate() {
@@ -355,7 +355,9 @@ impl<'a> Context<'a> {
                 let ends = grammar.link.is_some().then(|| names().chain(discs()));
                 grammar.keywords().map(statement).chain(ends.into_iter().flatten()).collect()
             }
-            Some(_) if words.len() == 1 && keyword.is_some_and(|keyword| keyword.refers) => names().collect(),
+            Some(_) if words.len() == 1 && keyword.is_some_and(|keyword| keyword.names == Names::Refers) => {
+                names().collect()
+            }
             Some((token, _)) if token.is_link() || matches!(token, Token::Comma | Token::Count(_)) => {
                 names().chain(discs()).collect()
             }

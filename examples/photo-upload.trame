@@ -1,0 +1,18 @@
+architecture "Uploading a photo" [numbered, legend-dashed: "Asynchronous"]
+
+person phone "Mobile application"
+
+group platform "Photo library" {
+  service api "Photo API" [highlight, icon: gateway]
+  store originals [description: "object storage"]
+  queue uploads [description: "one message per photo"]
+  service resizer "Thumbnail service" [description: "three sizes"]
+  store catalogue [description: "PostgreSQL"]
+}
+
+phone     ->  api        "request an address"
+phone     ->  originals  "send the file"
+originals ..> uploads    "file received"
+uploads   ..> resizer
+resizer   ->  originals  "write the thumbnails"
+resizer   ->  catalogue  "record"
