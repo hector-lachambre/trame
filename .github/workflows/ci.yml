@@ -104,10 +104,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: npm ci --ignore-scripts --prefix .github/release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts --prefix tools/release
       - id: next
         if: github.event_name == 'push'
-        run: .github/release/node_modules/.bin/semantic-release --dry-run
+        run: tools/release/node_modules/.bin/semantic-release --dry-run
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -188,8 +191,11 @@ jobs:
           pattern: trame-*
           path: archives
           merge-multiple: true
-      - run: npm ci --ignore-scripts --prefix .github/release
-      - run: .github/release/node_modules/.bin/semantic-release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts --prefix tools/release
+      - run: tools/release/node_modules/.bin/semantic-release
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GIT_AUTHOR_NAME: github-actions[bot]

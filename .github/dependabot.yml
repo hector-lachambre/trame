@@ -11,7 +11,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: npm
-    directory: /.github/release
+    directory: /tools/release
     schedule:
       interval: monthly
     commit-message:
@@ -19,10 +19,6 @@ updates:
     groups:
       release-tools:
         patterns: ["*"]
-    ignore:
-      # Version 10 needs a newer changelog writer than the one of semantic-release 25.
-      - dependency-name: conventional-changelog-conventionalcommits
-        update-types: [version-update:semver-major]
   - package-ecosystem: npm
     directory: /editors/vscode
     schedule:

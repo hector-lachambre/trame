@@ -1,0 +1,12 @@
+{
+  "name": "trame-release",
+  "description": "What .github/workflows/ci.yml needs to publish a release",
+  "private": true,
+  "dependencies": {
+    "@semantic-release/changelog": "8.0.0",
+    "@semantic-release/exec": "8.0.1",
+    "@semantic-release/git": "12.0.0",
+    "conventional-changelog-conventionalcommits": "10.4.3",
+    "semantic-release": "26.0.3"
+  }
+}
