@@ -184,9 +184,44 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
         tokens.push((token, span(start, length)));
     }
     if tokens.len() > first {
+        let line = tokens.split_off(first);
+        tokens.extend(separated(line));
         tokens.push((Token::NewLine, span(chars.len(), 1)));
     }
     Ok(())
+}
+
+/// Ends each statement of a block that stands on one line: `{ component api  component worker }`. The word that opens the
+/// first one opens the others.
+fn separated(line: Vec<Spanned>) -> Vec<Spanned> {
+    let mut tokens: Vec<Spanned> = Vec::with_capacity(line.len());
+    // This word, and where the last statement starts.
+    let mut block: Option<(Token, usize)> = None;
+    let mut is_bracket = false;
+    for (token, span) in line {
+        let last = tokens.last().map(|(token, _)| token);
+        match &token {
+            Token::OpenBracket => is_bracket = true,
+            Token::CloseBracket => is_bracket = false,
+            Token::OpenBrace | Token::CloseBrace => block = None,
+            Token::Word(_) if last == Some(&Token::OpenBrace) => block = Some((token.clone(), tokens.len())),
+            Token::Word(_) if !is_bracket => {
+                let is_over = matches!(last, Some(Token::Word(_) | Token::Text(_) | Token::CloseBracket));
+                let end = tokens.len();
+                if let Some((opener, start)) = &mut block
+                    && *opener == token
+                    // The word that follows it is a name, whatever it is.
+                    && is_over && end > *start + 1
+                {
+                    tokens.push((Token::NewLine, span));
+                    *start = end + 1;
+                }
+            }
+            _ => {}
+        }
+        tokens.push((token, span));
+    }
+    tokens
 }
 
 /// Reads a text between double quotes, and tells how many characters it takes in the source.
