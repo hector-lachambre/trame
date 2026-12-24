@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1](https://github.com/hector-lachambre/trame/compare/v0.2.0...v0.2.1) (2026-12-24)
+
+### Performance Improvements
+
+* look for a position for every label before comparing them ([6b936fa](https://github.com/hector-lachambre/trame/commit/6b936fa701f6ce226db5bb406eb381b82eddabdd))
+
 ## [0.2.0](https://github.com/hector-lachambre/trame/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 ### Features
