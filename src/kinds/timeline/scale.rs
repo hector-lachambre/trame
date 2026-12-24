@@ -6,7 +6,7 @@
 use super::calendar::{self, DAY, Date, HOUR, Minutes, Precision, WEEK};
 
 /// Width of a cut.
-pub const CUT: f64 = 152.0;
+pub const CUT: f64 = 168.0;
 /// Two moments closer than this cannot be told apart.
 pub const CLOSE: f64 = 16.0;
 /// Room under which the last graduation is left out: its label would not fit.
@@ -217,6 +217,11 @@ impl Scale {
 
     pub fn width(&self) -> f64 {
         self.width
+    }
+
+    /// Whether a graduation names an instant, as an hour does, and not the time that follows it, as a month does.
+    pub fn has_instants(&self) -> bool {
+        matches!(self.step, Step::Minutes(minutes) if minutes < DAY)
     }
 
     /// Where the scale is interrupted, and how long for.

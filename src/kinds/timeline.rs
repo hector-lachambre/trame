@@ -1,6 +1,6 @@
-//! Timelines: events as flags planted on a line, periods as bars under it, on a scale proportional to time.
+//! Timelines: events as flags planted on a line, periods as thin bars over their text, on a scale proportional to time.
 //!
-//! Every section has its own line and its own rows, and all of them share the scale.
+//! Every section has its own line and its own rows beside its title, and all of them share the scale.
 
 pub mod calendar;
 mod language;
@@ -27,8 +27,10 @@ const CONTEXT: Style = Style { size: 17.0, weight: Weight::SemiBold, line_height
 
 /// Width of the scale, up to 10 entries and from 22 on.
 const WIDTHS: (f64, f64) = (1104.0, 1504.0);
-/// Widest text of an event, or of a period too short to hold it.
+/// Widest text of an event, and of a period.
 const TEXT_LIMIT: f64 = 248.0;
+const PERIOD_LIMIT: f64 = 320.0;
+const LONGEST_PERIOD: f64 = 480.0;
 const ICON: f64 = 32.0;
 const ICON_GAP: f64 = 10.0;
 
@@ -43,31 +45,38 @@ const CLEARANCE: f64 = 16.0;
 const NARROWEST_TEXT: f64 = 80.0;
 /// Between a date and the title on the same line.
 const DATE_GAP: f64 = 8.0;
-/// From this many events in a staircase, dates go on the line of the titles if its height shrinks by this ratio.
-const CROWD: usize = 6;
-const WORTHWHILE: f64 = 0.8;
-/// Space before a text on the left of its bar, so that nobody reads it as the text of the bar before.
-const LEFT_CLEARANCE: f64 = 28.0;
-/// Inside a bar, and inside a highlighted event.
+/// Dates go on the line of the titles when this makes the drawing lower by this ratio.
+const WORTHWHILE: f64 = 0.92;
+/// The same, for the steps of a staircase alone: two forms side by side have to be worth more.
+const WORTHWHILE_STEPS: f64 = 0.85;
+/// Inside a highlighted event.
 const PADDING: Size = Size { width: 14.0, height: 10.0 };
 const RADIUS: f64 = 12.0;
-const ROW_GAP: f64 = 12.0;
+/// Height of a bar, and of a highlighted one.
+const BAR: f64 = 10.0;
+const STRONG_BAR: f64 = 14.0;
+const BAR_RADIUS: f64 = 3.0;
+/// Between a bar and its text, then between two rows and between two texts of a row.
+const BAR_GAP: f64 = 7.0;
+const ROW_GAP: f64 = 20.0;
+const TEXT_GAP: f64 = 24.0;
 /// Two periods that follow each other keep this space between their bars, taken from both.
 const SEAM: f64 = 4.0;
 const NARROWEST_BAR: f64 = 4.0;
-/// Beyond, the text of a bar is easier to read next to it.
-const MOST_LINES: usize = 4;
 /// Where the line stops on both sides of a cut.
 const CUT_EDGE: f64 = 16.0;
+/// A shorter piece of a graduation between two texts says nothing.
+const SHORTEST_GRID: f64 = 24.0;
+/// Length of a graduation that has its label underneath.
+const INSTANT: f64 = 8.0;
 /// Between a graduation and what it says.
 const TICK_GAP: f64 = 6.0;
 
-/// The frame of a section: the space on its sides, above its content, and under it.
-const INSET: f64 = 24.0;
-const SECTION_HEADER: f64 = 60.0;
-const SECTION_FOOTER: f64 = 24.0;
-const SECTION_GAP: f64 = 16.0;
-const SECTION_RADIUS: f64 = 20.0;
+/// The column of the titles of the sections: their widest line, and the space before the scale.
+const TITLE_LIMIT: f64 = 176.0;
+const TITLE_GAP: f64 = 32.0;
+/// Space above and under the content of a section.
+const SECTION_GAP: f64 = 28.0;
 
 /// Where the date of an entry goes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,6 +85,8 @@ enum DatePlace {
     Above,
     /// Alone under the title: a bar already shows when it starts and stops.
     Below,
+    /// After the title when both fit on a line, under it otherwise.
+    After,
     /// On the first line of the title, which starts after a column of this width.
     Beside(f64),
 }
@@ -86,6 +97,8 @@ struct Text<'a> {
     node: &'a Node,
     lines: Vec<(String, Style, Point)>,
     size: Size,
+    /// Whether the date follows the title on its line.
+    is_after: bool,
 }
 
 impl<'a> Text<'a> {
@@ -97,36 +110,36 @@ impl<'a> Text<'a> {
         };
         let mut lines = wrap(&node.title, NAME);
         let date = (date.to_owned(), DATE);
+        let after = fonts.width(&lines[0].0, NAME) + DATE_GAP;
+        let is_after = place == DatePlace::After && lines.len() == 1 && after + fonts.width(&date.0, DATE) <= limit;
         match place {
             DatePlace::Above => lines.insert(0, date.clone()),
             DatePlace::Below => lines.push(date.clone()),
-            DatePlace::Beside(_) => {}
+            DatePlace::After if !is_after => lines.push(date.clone()),
+            DatePlace::After | DatePlace::Beside(_) => {}
         }
         lines.extend(node.description.iter().flat_map(|text| wrap(text, DESCRIPTION)));
 
         let left = indent(node, place);
-        let width = left + lines.iter().map(|(line, style)| fonts.width(line, *style)).fold(0.0, f64::max);
+        let first = if is_after { after + fonts.width(&date.0, DATE) } else { 0.0 };
+        let width = left + lines.iter().map(|(line, style)| fonts.width(line, *style)).fold(first, f64::max);
         let mut placed = Vec::new();
         let mut y = 0.0;
         for (line, style) in lines {
             placed.push((line, style, Point::new(left, y + style.line_height / 2.0 + style.size * 0.36)));
             y += style.line_height;
         }
-        if matches!(place, DatePlace::Beside(_)) {
+        if is_after {
+            placed.push((date.0, DATE, Point::new(left + after, placed[0].2.y)));
+        } else if matches!(place, DatePlace::Beside(_)) {
             placed.push((date.0, DATE, Point::new(icon_room(node), placed[0].2.y)));
         }
         let height = if node.icon.is_some() { y.max(ICON) } else { y };
-        Self { node, lines: placed, size: Size { width: width.ceil(), height } }
+        Self { node, lines: placed, size: Size { width: width.ceil(), height }, is_after }
     }
 
-    /// Writes the text from its top left corner.
-    fn draw(&self, canvas: &mut Canvas, at: Point, on_accent: bool) {
-        let theme = canvas.theme;
-        let (ink, secondary, symbol) = if on_accent {
-            (&theme.on_accent, &theme.on_accent_secondary, &theme.on_accent)
-        } else {
-            (&theme.ink, &theme.secondary, &theme.symbol)
-        };
+    /// Writes the text from its top left corner, with the colours of the title, of the other lines and of the icon.
+    fn draw(&self, canvas: &mut Canvas, at: Point, [ink, secondary, symbol]: [&str; 3]) {
         if let Some(icon) = &self.node.icon {
             // Level with the title and the date.
             let middle = self.size.height.min(NAME.line_height + DATE.line_height) / 2.0;
@@ -210,7 +223,6 @@ struct Bar<'a> {
     rect: Rect,
     text: Text<'a>,
     at: Point,
-    is_inside: bool,
 }
 
 impl Bar<'_> {
@@ -220,14 +232,21 @@ impl Bar<'_> {
     }
 
     fn bottom(&self) -> f64 {
-        self.rect.bottom().max(self.at.y + self.text.size.height)
+        self.at.y + self.text.size.height
+    }
+
+    /// The room it takes on its row, text included.
+    fn extent(&self) -> (f64, f64) {
+        (self.rect.x.min(self.at.x), self.rect.right().max(self.at.x + self.text.size.width + TEXT_GAP))
     }
 }
 
 /// A section, once everything in it has a place.
 struct Part<'a> {
-    title: Option<&'a str>,
-    area: Rect,
+    title: Vec<String>,
+    /// Where it starts and stops.
+    top: f64,
+    bottom: f64,
     /// The line of its events.
     line: Option<f64>,
     flags: Vec<Flag<'a>>,
@@ -237,6 +256,8 @@ struct Part<'a> {
 /// The scale, and where it starts.
 struct Plot {
     scale: Scale,
+    /// The year, the month or the day of the graduations.
+    contexts: Vec<Tick>,
     left: f64,
 }
 
@@ -250,76 +271,117 @@ impl Plot {
     }
 }
 
+/// Everything in its place, and the height it takes.
+struct Layout<'a> {
+    plot: Plot,
+    /// The line of the scale, the space its graduations take, and whether it stands above the sections.
+    axis: f64,
+    legend: f64,
+    is_shared: bool,
+    parts: Vec<Part<'a>>,
+    bottom: f64,
+}
+
 fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
-    let entries = || diagram.sections.iter().flat_map(|section| &section.entries);
-    let dates: Vec<Dates> = entries().map(|entry| entry.1).collect();
-    let common = Common::of(&dates);
     let mut canvas = Canvas::new(theme, fonts);
     let content = ceil8(WIDTHS.0 + (WIDTHS.1 - WIDTHS.0) * diagram.crowding());
     let (width, top) = canvas.header(diagram, content);
+    // The dates are written the same way everywhere, whichever makes the drawing lower.
+    let above = lay_out(diagram, (width, top), false, fonts);
+    let beside = lay_out(diagram, (width, top), true, fonts);
+    let is_inside = |flag: &Flag| flag.right() <= beside.plot.right();
+    let fits = beside.parts.iter().flat_map(|part| &part.flags).all(is_inside);
+    let is_worthwhile = fits && beside.bottom - top < WORTHWHILE * (above.bottom - top);
+    let Layout { plot, axis, legend, is_shared, parts, bottom } = if is_worthwhile { beside } else { above };
 
-    // Without sections, the scale is the line of the events. Otherwise it stands above all of them.
-    let is_framed = diagram.sections[0].title.is_some() || diagram.sections.len() > 1;
-    let left = if is_framed { MARGIN + INSET } else { MARGIN };
-    let marks: Vec<Mark> = entries()
-        .map(|&(node, dates)| {
-            let node = &diagram.nodes[node];
-            let text = (node.role == Role::Event)
-                .then(|| flag_width(&Text::new(node, &common.write(dates), DatePlace::Above, TEXT_LIMIT, fonts)));
-            Mark { from: dates.from.start, to: dates.to.end, text }
-        })
-        .collect();
-    let finest = scale::finest(dates.iter().flat_map(|dates| [dates.from, dates.to]));
-    let plot = Plot { scale: Scale::new(&marks, finest, width - 2.0 * left), left };
-    let legend = if plot.scale.contexts().is_empty() { 36.0 } else { 60.0 };
-
-    let mut axis = top;
-    let mut y = if is_framed { top + legend + 8.0 } else { top };
-    let mut parts: Vec<Part> = Vec::new();
-    for section in &diagram.sections {
-        let title = section.title.as_deref();
-        let (header, under_line, under_marker, footer) = if is_framed {
-            (if title.is_some() { SECTION_HEADER } else { SECTION_FOOTER }, 24.0, MARKER, SECTION_FOOTER)
-        } else {
-            (0.0, legend + 12.0, legend, 0.0)
-        };
-        let content = y + header;
-        let (flags, mut bars) = arrange(diagram, section, &plot, common, fonts);
-        let has_line = !is_framed || !flags.is_empty();
-        let line = has_line.then(|| content + flags.iter().map(Flag::top).fold(0.0, f64::max));
-        if !is_framed {
-            axis = line.unwrap_or(axis);
+    if is_shared {
+        for part in &parts {
+            draw_grid(&mut canvas, &plot, part, part.top);
         }
-        let rows = line.map_or(content, |line| line + under_line);
-        bars.iter_mut().for_each(|bar| bar.move_down(rows));
-        let last = line.map_or(content, |line| line + under_marker);
-        let bottom = bars.iter().map(Bar::bottom).fold(last, f64::max) + footer;
-        let area = Rect::new(MARGIN, y, width - 2.0 * MARGIN, bottom - y);
-        parts.push(Part { title, area, line, flags, bars });
-        y = bottom + SECTION_GAP;
+    } else if !parts[0].bars.is_empty() {
+        draw_grid(&mut canvas, &plot, &parts[0], axis + legend);
     }
-
     draw_axis(&mut canvas, &plot, axis, legend);
     for part in &parts {
-        if is_framed {
-            canvas.rect(part.area, SECTION_RADIUS, theme.group(0), Some((&theme.frame, 1.5)));
-            draw_grid(&mut canvas, &plot, part, part.area.y);
-        } else if !part.bars.is_empty() {
-            draw_grid(&mut canvas, &plot, part, axis + legend);
-        }
-        if let Some(title) = part.title {
-            let at = Point::new(plot.left, part.area.y + 36.0);
-            canvas.text(title, at, GROUP_TITLE, &theme.symbol, Anchor::Start);
+        if is_shared {
+            let rule = format!("M{MARGIN} {}H{}", num(part.top), num(plot.right()));
+            canvas.path(&rule, "none", Some((&theme.frame, 1.5)));
+            let at = Point::new(MARGIN, part.top + SECTION_GAP + 17.0);
+            canvas.lines(&part.title, at, GROUP_TITLE, &theme.ink, Anchor::Start);
         }
         if let Some(line) = part.line {
-            if is_framed {
+            if is_shared {
                 draw_line(&mut canvas, &plot, line);
             }
             part.flags.iter().for_each(|flag| draw_flag(&mut canvas, flag, line));
         }
         part.bars.iter().for_each(|bar| draw_bar(&mut canvas, bar));
     }
-    canvas.finish(diagram, Size { width, height: (y - SECTION_GAP + MARGIN).ceil() })
+    canvas.finish(diagram, Size { width, height: (bottom + MARGIN).ceil() })
+}
+
+/// Places everything between the margins of a drawing of this `width`, from `top` down.
+fn lay_out<'a>(diagram: &'a Diagram, (width, top): (f64, f64), is_beside: bool, fonts: &Fonts) -> Layout<'a> {
+    let entries = || diagram.sections.iter().flat_map(|section| &section.entries);
+    let dates: Vec<Dates> = entries().map(|entry| entry.1).collect();
+    let common = Common::of(&dates);
+    // Without sections, the scale is the line of the events. Otherwise it stands above all of them.
+    let is_shared = diagram.sections[0].title.is_some() || diagram.sections.len() > 1;
+    let titles: Vec<Vec<String>> = (diagram.sections.iter())
+        .map(|section| {
+            section.title.as_ref().map(|title| fonts.wrap(title, GROUP_TITLE, TITLE_LIMIT)).unwrap_or_default()
+        })
+        .collect();
+    let column = titles.iter().map(|lines| fonts.widest(lines, GROUP_TITLE)).fold(0.0, f64::max);
+    let left = if is_shared { (MARGIN + column + TITLE_GAP).ceil() } else { MARGIN };
+    let marks: Vec<Mark> = entries()
+        .map(|&(node, dates)| {
+            let node = &diagram.nodes[node];
+            let date = common.write(dates);
+            let place = date_place([date.as_str()], is_beside, fonts);
+            let text =
+                (node.role == Role::Event).then(|| flag_width(&Text::new(node, &date, place, TEXT_LIMIT, fonts)));
+            Mark { from: dates.from.start, to: dates.to.end, text }
+        })
+        .collect();
+    let finest = scale::finest(dates.iter().flat_map(|dates| [dates.from, dates.to]));
+    let scale = Scale::new(&marks, finest, width - MARGIN - left);
+    // The title often says the year already.
+    let is_known = |contexts: &[Tick]| matches!(contexts, [only] if diagram.title.contains(&only.label));
+    let contexts = Some(scale.contexts()).filter(|contexts| !is_known(contexts)).unwrap_or_default();
+    let plot = Plot { scale, contexts, left };
+    let legend = if plot.contexts.is_empty() { 36.0 } else { 60.0 };
+
+    let mut axis = top;
+    let mut y = if is_shared { top + legend + 8.0 } else { top };
+    let mut parts: Vec<Part> = Vec::new();
+    for (section, title) in diagram.sections.iter().zip(titles) {
+        let content = if is_shared { y + SECTION_GAP } else { y };
+        let (flags, mut bars) = arrange(diagram, section, &plot, common, is_beside, fonts);
+        let has_line = !is_shared || !flags.is_empty();
+        let line = has_line.then(|| content + flags.iter().map(Flag::top).fold(0.0, f64::max));
+        let (under_line, under_marker) = if is_shared { (24.0, MARKER) } else { (legend + 16.0, legend) };
+        if !is_shared {
+            axis = line.unwrap_or(axis);
+        }
+        let rows = line.map_or(content, |line| line + under_line);
+        bars.iter_mut().for_each(|bar| bar.move_down(rows));
+        let last = line.map_or(content, |line| line + under_marker);
+        let last = last.max(content + GROUP_TITLE.line_height * title.len() as f64);
+        let end = bars.iter().map(Bar::bottom).fold(last, f64::max) + if is_shared { SECTION_GAP } else { 0.0 };
+        parts.push(Part { title, top: y, bottom: end, line, flags, bars });
+        y = end;
+    }
+    Layout { plot, axis, legend, is_shared, parts, bottom: if is_shared { y - SECTION_GAP } else { y } }
+}
+
+/// Above the titles, or beside them in a column as wide as the longest of these dates.
+fn date_place<'d>(dates: impl IntoIterator<Item = &'d str>, is_beside: bool, fonts: &Fonts) -> DatePlace {
+    if !is_beside {
+        return DatePlace::Above;
+    }
+    let widths = dates.into_iter().map(|date| fonts.width(date, DATE).ceil());
+    DatePlace::Beside(widths.fold(0.0, f64::max) + DATE_GAP)
 }
 
 /// Width of the text of an event, from its pole.
@@ -341,6 +403,7 @@ fn arrange<'a>(
     section: &'a Section,
     plot: &Plot,
     common: Common,
+    is_beside: bool,
     fonts: &Fonts,
 ) -> (Vec<Flag<'a>>, Vec<Bar<'a>>) {
     let entries = section.entries.iter().map(|&(node, dates)| (&diagram.nodes[node], dates));
@@ -350,58 +413,35 @@ fn arrange<'a>(
         Event { node, date: common.write(dates), x }
     });
     periods.sort_by_key(|(_, dates)| (dates.from.start, -dates.to.end));
-    (raise(events.collect(), plot.right(), fonts), stack(periods, plot, common, fonts))
+    (raise(events.collect(), plot.right(), is_beside, fonts), stack(periods, plot, common, fonts))
 }
 
 /// Gives each event the lowest place where its text hides neither another text nor a pole.
 ///
 /// The texts are all on the right of their pole, so an event has to be above the ones its text covers. A cluster then
 /// reads from top to bottom in the order of time.
-fn raise<'a>(mut events: Vec<Event<'a>>, right: f64, fonts: &Fonts) -> Vec<Flag<'a>> {
+fn raise<'a>(mut events: Vec<Event<'a>>, right: f64, is_beside: bool, fonts: &Fonts) -> Vec<Flag<'a>> {
     events.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let mut groups: Vec<&[Event]> = events.chunk_by(|a, b| b.x - a.x < CLOSE).collect();
+    let groups: Vec<&[Event]> = events.chunk_by(|a, b| b.x - a.x < CLOSE).collect();
+    let height = |flags: &[Flag]| flags.iter().map(Flag::top).fold(0.0, f64::max);
     // From the last one to the first one, since each one stands on those that follow.
-    groups.reverse();
-    let mut flags: Vec<Flag> = Vec::new();
-    while flags.len() < groups.len() {
-        // A staircase goes back in time until an event that stands on the line.
-        let start = flags.len();
-        for group in &groups[start..] {
-            let flag = plant(group, false, &flags, fonts);
-            if flags.len() > start && flag.rise == STEM {
-                break;
-            }
+    let build = |has_short_steps: bool| {
+        let mut flags: Vec<Flag> = Vec::new();
+        for group in groups.iter().rev() {
+            let usual = plant(group, is_beside, &flags, fonts);
+            // Only what stands on other events gets shorter: on the line, there is room.
+            let flag = if has_short_steps && usual.rise > STEM {
+                let short = plant(group, true, &flags, fonts);
+                if short.top() < usual.top() && short.right() <= right { short } else { usual }
+            } else {
+                usual
+            };
             flags.push(flag);
         }
-        shorten(&mut flags, start, &groups, right, fonts);
-    }
-    flags
-}
-
-/// Moves the dates of a long staircase, the flags from `start` on, beside the titles, if this makes it much lower.
-/// The last events, at the foot of the staircase, can keep them above when this leaves them on the line.
-fn shorten<'a>(flags: &mut Vec<Flag<'a>>, start: usize, groups: &[&[Event<'a>]], right: f64, fonts: &Fonts) {
-    let end = flags.len();
-    let height = |flags: &[Flag]| flags[start..].iter().map(Flag::top).fold(0.0, f64::max);
-    let count = |from: usize| groups[from..end].iter().map(|group| group.len()).sum::<usize>();
-    let replant = |flags: &mut Vec<Flag<'a>>, from: usize| {
-        flags.truncate(from);
-        for group in &groups[from..end] {
-            flags.push(plant(group, true, flags, fonts));
-        }
+        flags
     };
-    let mut best = (WORTHWHILE * height(flags), None);
-    for from in (start..end).take_while(|&from| count(from) >= CROWD) {
-        let mut shorter = flags.clone();
-        replant(&mut shorter, from);
-        let fits = shorter[from..].iter().all(|flag| flag.right() <= right);
-        if fits && height(&shorter) < best.0 {
-            best = (height(&shorter), Some(from));
-        }
-    }
-    if let Some(from) = best.1 {
-        replant(flags, from);
-    }
+    let (usual, shorter) = (build(false), build(true));
+    if height(&shorter) < WORTHWHILE_STEPS * height(&usual) { shorter } else { usual }
 }
 
 /// The lowest flag for events that share a pole, above the ones that come `next`.
@@ -409,12 +449,7 @@ fn shorten<'a>(flags: &mut Vec<Flag<'a>>, start: usize, groups: &[&[Event<'a>]],
 /// A text takes one more line when this keeps it off the next poles and brings it closer to the line by one at least.
 /// The lowest flag is also the best for the ones before it.
 fn plant<'a>(events: &[Event<'a>], is_beside: bool, next: &[Flag], fonts: &Fonts) -> Flag<'a> {
-    let place = if is_beside {
-        let dates = events.iter().map(|event| fonts.width(&event.date, DATE).ceil());
-        DatePlace::Beside(dates.fold(0.0, f64::max) + DATE_GAP)
-    } else {
-        DatePlace::Above
-    };
+    let place = date_place(events.iter().map(|event| event.date.as_str()), is_beside, fonts);
     let widest = Flag::new(events, place, f64::INFINITY, next, fonts);
     let sides = events.iter().map(|event| event.sides(place)).fold(0.0, f64::max);
     let narrower = next
@@ -426,44 +461,41 @@ fn plant<'a>(events: &[Event<'a>], is_beside: bool, next: &[Flag], fonts: &Fonts
     narrower.filter(|flag| flag.top() + NAME.line_height <= widest.top()).unwrap_or(widest)
 }
 
-/// Puts each period on the first row where it fits, with its text.
+/// Puts each period on the first row where it fits with its text, which starts with its bar and can be longer.
 fn stack<'a>(periods: Vec<(&'a Node, Dates)>, plot: &Plot, common: Common, fonts: &Fonts) -> Vec<Bar<'a>> {
-    // Each row holds its bars with the room they take, text included.
-    let mut rows: Vec<Vec<(Bar, f64, f64)>> = Vec::new();
-    for (node, dates) in periods {
+    let bar = |node: &'a Node, dates: Dates, place: DatePlace| {
         let (from, to) = (plot.x(dates.from.start), plot.x(dates.to.end));
-        let (x, width) = (from + SEAM / 2.0, (to - from - SEAM).max(NARROWEST_BAR));
-        let date = common.write(dates);
-        let room = width - 2.0 * PADDING.width;
-        let inside = Text::new(node, &date, DatePlace::Below, room - icon_room(node), fonts);
-        let placed = if inside.size.width <= room && inside.lines.len() <= MOST_LINES {
-            let rect = Rect::new(x, 0.0, width, inside.size.height + 2.0 * PADDING.height);
-            let at = Point::new(x + PADDING.width, PADDING.height);
-            (Bar { rect, text: inside, at, is_inside: true }, x, x + width)
-        } else {
-            let text = Text::new(node, &date, DatePlace::Below, TEXT_LIMIT, fonts);
-            let rect = Rect::new(x, 0.0, width, NAME.line_height + DATE.line_height + 2.0 * PADDING.height);
-            let on_right = rect.right() + POLE_GAP;
-            let (at, left, right) = if on_right + text.size.width <= plot.right() {
-                (on_right, x, on_right + text.size.width + CLEARANCE)
-            } else {
-                let at = x - POLE_GAP - text.size.width;
-                (at, at - LEFT_CLEARANCE, x + width)
-            };
-            (Bar { rect, text, at: Point::new(at, PADDING.height), is_inside: false }, left, right)
+        let width = (to - from - SEAM).max(NARROWEST_BAR);
+        // A text takes fewer lines under a long bar.
+        let limit = width.clamp(PERIOD_LIMIT, LONGEST_PERIOD);
+        let text = Text::new(node, &common.write(dates), place, limit, fonts);
+        let height = if node.highlighted { STRONG_BAR } else { BAR };
+        // A highlighted bar has the same middle as the others.
+        let rect = Rect::new(from + SEAM / 2.0, (BAR - height) / 2.0, width, height);
+        let at = Point::new(rect.x.min(plot.right() - text.size.width), BAR + BAR_GAP);
+        Bar { rect, text, at }
+    };
+    let mut rows: Vec<Vec<(Bar, Dates)>> = Vec::new();
+    for (node, dates) in periods {
+        let bar = bar(node, dates, DatePlace::After);
+        let (left, right) = bar.extent();
+        let is_free = |row: &&mut Vec<(Bar, Dates)>| {
+            row.iter().map(|(bar, _)| bar.extent()).all(|taken| right <= taken.0 || left >= taken.1)
         };
-        let is_free =
-            |row: &&mut Vec<(Bar, f64, f64)>| row.iter().all(|taken| placed.2 <= taken.1 || placed.1 >= taken.2);
         match rows.iter_mut().find(is_free) {
-            Some(row) => row.push(placed),
-            None => rows.push(vec![placed]),
+            Some(row) => row.push((bar, dates)),
+            None => rows.push(vec![(bar, dates)]),
         }
+    }
+    // The dates of a row are all on the same line.
+    for row in rows.iter_mut().filter(|row| row.iter().any(|(bar, _)| !bar.text.is_after)) {
+        row.iter_mut().for_each(|(known, dates)| *known = bar(known.text.node, *dates, DatePlace::Below));
     }
     let mut y = 0.0;
     let mut bars = Vec::new();
     for row in rows {
-        let height = row.iter().map(|(bar, ..)| bar.bottom()).fold(0.0, f64::max);
-        for (mut bar, ..) in row {
+        let height = row.iter().map(|(bar, _)| bar.bottom()).fold(0.0, f64::max);
+        for (mut bar, _) in row {
             bar.move_down(y);
             bars.push(bar);
         }
@@ -493,21 +525,29 @@ fn draw_axis(canvas: &mut Canvas, plot: &Plot, y: f64, height: f64) {
     let theme = canvas.theme;
     draw_line(canvas, plot, y);
     let ticks = plot.scale.ticks();
-    let contexts = plot.scale.contexts();
+    let contexts = &plot.contexts;
+    let has_instants = plot.scale.has_instants();
     let depth = |tick: &Tick| {
         let is_first = contexts.is_empty() || contexts.iter().any(|context| context.from == tick.from);
-        if is_first { height } else { 28.0 }
+        match (has_instants, is_first) {
+            (true, _) => INSTANT,
+            (false, true) => height,
+            (false, false) => 28.0,
+        }
     };
     let mark = |tick: &Tick| format!("M{} {y}v{}", num(plot.left + tick.from), num(depth(tick)));
     let marks: String = ticks.iter().map(mark).collect();
     canvas.path(&marks, "none", Some((&theme.frame, 1.5)));
+    // An instant is written under its graduation, a month after the graduation it starts with.
+    let gap = if has_instants { -canvas.fonts.width(&ticks[0].label, GRADUATION) / 2.0 } else { TICK_GAP };
     for (labels, style, color, baseline) in
-        [(&ticks, GRADUATION, &theme.secondary, 25.0), (&contexts, CONTEXT, &theme.ink, height - 10.0)]
+        [(&ticks, GRADUATION, &theme.secondary, 25.0), (contexts, CONTEXT, &theme.ink, height - 10.0)]
     {
         for tick in labels {
             // A label that does not fit belongs to a graduation the drawing cuts short.
-            if tick.from + TICK_GAP + canvas.fonts.width(&tick.label, style) <= tick.to.min(plot.scale.width()) {
-                let at = Point::new(plot.left + tick.from + TICK_GAP, y + baseline);
+            let start = (tick.from + gap).max(0.0);
+            if start + canvas.fonts.width(&tick.label, style) <= (tick.to + gap.min(0.0)).min(plot.scale.width()) {
+                let at = Point::new(plot.left + start, y + baseline + if has_instants { 2.0 } else { 0.0 });
                 canvas.text(&tick.label, at, style, color, Anchor::Start);
             }
         }
@@ -520,12 +560,8 @@ fn draw_axis(canvas: &mut Canvas, plot: &Plot, y: f64, height: f64) {
 
 /// The graduations behind a section, interrupted by its texts and its poles.
 fn draw_grid(canvas: &mut Canvas, plot: &Plot, part: &Part, top: f64) {
-    let bottom = part.area.bottom();
+    let bottom = part.bottom;
     let mut obstacles: Vec<Rect> = Vec::new();
-    if let Some(title) = part.title {
-        let width = canvas.fonts.width(title, GROUP_TITLE);
-        obstacles.push(Rect::new(plot.left, part.area.y + 14.0, width, 28.0));
-    }
     for flag in &part.flags {
         let line = part.line.unwrap_or_default();
         let base = line - flag.rise;
@@ -535,8 +571,8 @@ fn draw_grid(canvas: &mut Canvas, plot: &Plot, part: &Part, top: f64) {
             Rect::new(flag.x(), base - bottom - flag_height(text), flag_width(text), flag_height(text))
         }));
     }
-    let beside = part.bars.iter().filter(|bar| !bar.is_inside);
-    obstacles.extend(beside.map(|bar| Rect::new(bar.at.x, bar.at.y, bar.text.size.width, bar.text.size.height)));
+    let texts = part.bars.iter().map(|bar| (bar.at, bar.text.size));
+    obstacles.extend(texts.map(|(at, size)| Rect::new(at.x, at.y, size.width, size.height)));
 
     let mut data = String::new();
     for tick in plot.scale.ticks() {
@@ -547,7 +583,7 @@ fn draw_grid(canvas: &mut Canvas, plot: &Plot, part: &Part, top: f64) {
         hidden.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut from = top;
         for (start, stop) in hidden.into_iter().chain([(bottom, bottom)]) {
-            if start > from {
+            if start - from >= SHORTEST_GRID || from == top && start == bottom {
                 data.push_str(&format!("M{} {}V{}", num(x), num(from), num(start)));
             }
             from = from.max(stop);
@@ -587,15 +623,19 @@ fn draw_flag(canvas: &mut Canvas, flag: &Flag, line: f64) {
                 Some((&theme.canvas, 2.0)),
             );
         }
-        text.draw(canvas, corner, text.node.highlighted);
+        let colors = if text.node.highlighted {
+            [&theme.on_accent, &theme.on_accent_secondary, &theme.on_accent]
+        } else {
+            [&theme.ink, &theme.secondary, &theme.symbol]
+        };
+        text.draw(canvas, corner, colors.map(String::as_str));
     }
 }
 
 fn draw_bar(canvas: &mut Canvas, bar: &Bar) {
     let theme = canvas.theme;
     let is_highlighted = bar.text.node.highlighted;
-    let (fill, line) = if is_highlighted { (&theme.accent, &theme.accent) } else { (&theme.shape, &theme.outline) };
-    let radius = RADIUS.min(bar.rect.width / 2.0);
-    canvas.rect(bar.rect, radius, fill, Some((line, OUTLINE_WIDTH)));
-    bar.text.draw(canvas, bar.at, is_highlighted && bar.is_inside);
+    let (fill, ink) = if is_highlighted { (&theme.accent, &theme.accent) } else { (&theme.unchanged, &theme.ink) };
+    canvas.rect(bar.rect, BAR_RADIUS.min(bar.rect.width / 2.0), fill, None);
+    bar.text.draw(canvas, bar.at, [ink, &theme.secondary, &theme.symbol]);
 }

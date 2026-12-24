@@ -91,17 +91,16 @@ fn other_kinds_have_no_periods() {
 
 /// Left, top, right and bottom of every bar.
 fn areas(svg: &str) -> Vec<[f64; 4]> {
-    let value = |line: &str, name: &str| -> f64 {
-        line.split(&format!(" {name}=\"")).nth(1).unwrap().split('"').next().unwrap().parse().unwrap()
+    let value = |line: &str, name: &str| -> Option<f64> {
+        line.split(&format!(" {name}=\"")).nth(1)?.split('"').next()?.parse().ok()
     };
     let area = |line: &str| {
-        let (x, y) = (value(line, "x"), value(line, "y"));
-        [x, y, x + value(line, "width"), y + value(line, "height")]
+        let [x, y, width, height] = ["x", "y", "width", "height"].map(|name| value(line, name));
+        let (x, y, width, height) = (x?, y?, width?, height?);
+        // Nothing else is this thin.
+        [10.0, 14.0].contains(&height).then_some([x, y, x + width, y + height])
     };
-    svg.lines()
-        .filter(|line| line.starts_with("<rect x=") && line.contains("stroke-width=\"1.75\""))
-        .map(area)
-        .collect()
+    svg.lines().filter(|line| line.starts_with("<rect x=")).filter_map(area).collect()
 }
 
 fn bars(svg: &str) -> Vec<(f64, f64)> {
@@ -134,25 +133,46 @@ fn an_empty_stretch_is_cut_only_when_the_rest_cannot_be_read() {
 }
 
 #[test]
+fn every_period_has_its_text_under_its_bar() {
+    let source =
+        "timeline \"T\"\nperiod 2026-01..2026-12 \"Long\"\nperiod 2026-02-01..2026-02-03 \"A much longer text\"";
+    let svg = svg(source);
+    for (title, bar) in ["Long", "A much longer text"].iter().zip(areas(&svg)) {
+        let (_, texts) = boxes(&svg);
+        let text = texts.iter().find(|(text, _)| text == title).unwrap().1;
+        assert!((f64::from(text.left()) - bar[0]).abs() < 4.0 && f64::from(text.top()) > bar[3], "{title}");
+    }
+}
+
+#[test]
+fn a_year_is_not_repeated_after_the_title() {
+    let years = |title: &str| {
+        let svg = svg(&format!("timeline \"{title}\"\nevent 2026-02 \"a\"\nevent 2026-09 \"b\""));
+        svg.matches(">2026<").count()
+    };
+    assert_eq!((years("Roadmap"), years("Roadmap 2026")), (1, 0));
+}
+
+#[test]
 fn a_crowd_of_events_puts_its_dates_beside_the_titles() {
     let height = |svg: &str| boxes(svg).0.height();
-    let events = |count: usize| {
-        let event = |i: usize| format!("event 14:{:02} \"Storage node {i} down\"\n", 2 * i);
+    let events = |count: usize, minutes: usize| {
+        let event = |i: usize| format!("event 14:{:02} \"Storage node {i} down\"\n", minutes * i);
         format!("timeline \"T\"\n{}event 14:40 \"last\"", (0..count).map(event).collect::<String>())
     };
-    let baselines = |count: usize| {
-        let svg = svg(&events(count));
+    let baselines = |count: usize, minutes: usize| {
+        let svg = svg(&events(count, minutes));
         let baseline = |text: &str| {
             let line = svg.lines().find(|line| line.contains(text)).unwrap();
             line.split(" y=\"").nth(1).unwrap().split('"').next().unwrap().to_owned()
         };
-        (baseline(">14:02<"), baseline(">Storage node 1 down<"))
+        (baseline(&format!(">14:{minutes:02}<")), baseline(">Storage node 1 down<"))
     };
-    let (date, title) = baselines(4);
+    let (date, title) = baselines(2, 15);
     assert_ne!(date, title);
-    let (date, title) = baselines(9);
+    let (date, title) = baselines(9, 2);
     assert_eq!(date, title);
-    assert!(height(&svg(&events(9))) < 2.0 * height(&svg(&events(4))));
+    assert!(height(&svg(&events(9, 2))) < 2.0 * height(&svg(&events(4, 2))));
 }
 
 const TITLES: [&str; 7] = [
@@ -276,15 +296,11 @@ fn assert_clean(source: &str) {
                 && taken.top() < area.bottom();
             assert!(!overlap, "`{text}` touches `{other}`\n{source}");
         }
-        // The graduations go under the bars, which hide them.
         let sides = [area.left(), area.top(), area.right(), area.bottom()].map(f64::from);
         let touches =
             |bar: &&[f64; 4]| sides[0] < bar[2] && bar[0] < sides[2] && sides[1] < bar[3] && bar[1] < sides[3];
-        let contains =
-            |bar: &[f64; 4]| bar[0] <= sides[0] && bar[1] <= sides[1] && sides[2] <= bar[2] && sides[3] <= bar[3];
-        let bar = bars.iter().find(touches);
-        assert!(bar.is_none_or(contains), "`{text}` runs over the side of a bar\n{source}");
-        for &(x, top, bottom) in uprights.iter().filter(|_| bar.is_none()) {
+        assert!(!bars.iter().any(|bar| touches(&bar)), "`{text}` touches a bar\n{source}");
+        for &(x, top, bottom) in &uprights {
             let crossed = x > area.left() && x < area.right() && top < area.bottom() && bottom > area.top();
             assert!(!crossed, "a line at {x} crosses `{text}`\n{source}");
         }

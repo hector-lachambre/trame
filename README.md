@@ -405,7 +405,9 @@ A date is as precise as what the author knows: `2026`, `2026-03`, `2026-03-15` o
 When everything happens in one day, `14:30` alone is enough, in the whole source. A period includes its last day, month or year:
 `2026-01..2026-03` ends with March. An event known to the month stands in the middle of that month.
 
-`section "…" { … }` gathers entries in rows of their own, on the same scale.
+A period is drawn as a bar with its text underneath, so that a short one reads as well as a long one.
+
+`section "…" { … }` gathers entries in rows of their own, beside their title and on the same scale.
 
 The scale is always proportional to time, and its graduations, from one minute to a thousand years, follow the span. When everything
 that matters fits in a corner of it, the empty stretch that takes most of the room is cut: the line is open there, with the length
