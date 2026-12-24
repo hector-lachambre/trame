@@ -4,7 +4,7 @@ use crate::delta;
 use crate::geometry::{Point, Rect, Size};
 use crate::model::Edge;
 use crate::numbers;
-use crate::svg::Canvas;
+use crate::svg::{Anchor, Canvas};
 use crate::text::{Fonts, Style, label_height};
 
 /// Space between a number and the text after it.
@@ -51,6 +51,6 @@ pub fn write(canvas: &mut Canvas, edge: &Edge, lines: &[String], start: Point, s
     }
     for (row, line) in lines.iter().enumerate() {
         let at = Point::new(start.x + offset(edge), start.y + style.line_height * row as f64);
-        delta::write(canvas, line, edge.change, at, style, ink);
+        canvas.text(line, at, style, if edge.change.is_some() { &canvas.theme.ink } else { ink }, Anchor::Start);
     }
 }

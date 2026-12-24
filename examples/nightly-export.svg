@@ -60,9 +60,9 @@
 <path d="M669 778L284 778" fill="none" stroke="#3E536B" stroke-width="2.75" stroke-dasharray="9 8.09"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(273 778) rotate(180)" fill="#3E536B"/>
 <text x="471" y="764" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">status</text>
-<path d="M273 898L465 898A16 16 0 0 1 481 914L481 922A16 16 0 0 1 465 938L284 938" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M273 898L473 898A16 16 0 0 1 489 914L489 922A16 16 0 0 1 473 938L284 938" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(273 938) rotate(180)" fill="#3E536B"/>
-<text x="377" y="884" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">wait 30 seconds</text>
+<text x="381" y="884" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">wait 30 seconds</text>
 <path d="M273 1002L658 1002" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(669 1002) rotate(0)" fill="#3E536B"/>
 <text x="471" y="988" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">POST /orders</text>

@@ -181,7 +181,7 @@ pub fn attach(node: &Node, rect: Rect, side: Side, across: f64, has_head: bool) 
         Role::Entity => table::halo(node),
         Role::Start | Role::End => loops::disc_inset(rect, side, point),
         Role::Store if !side.is_horizontal() => lid_inset((point.x - rect.x) / rect.width),
-        _ => 0.0,
+        _ => corner_inset(rect, corner_radius(node.role, rect), side, point),
     };
     let inset = match (is_frameless(node), side) {
         // Without a description, the text stops earlier and the link comes closer.
@@ -255,6 +255,27 @@ fn diamond_edge(along: f64, axes: impl Fn(Point) -> (f64, f64)) -> f64 {
     between(start.1, end.1, (along - start.0) / (end.0 - start.0))
 }
 
+/// Radius of the corners of a shape.
+pub fn corner_radius(role: Role, rect: Rect) -> f64 {
+    match role {
+        Role::Event | Role::Period => rect.height / 2.0,
+        Role::Queue => 32.0,
+        Role::Store => 0.0,
+        _ => 20.0_f64.min(rect.width / 2.0),
+    }
+}
+
+/// Distance between a side and the rounded corner that a link meets when it comes near its end.
+fn corner_inset(rect: Rect, radius: f64, side: Side, point: Point) -> f64 {
+    let to_end = if side.is_horizontal() {
+        (point.y - rect.y).min(rect.bottom() - point.y)
+    } else {
+        (point.x - rect.x).min(rect.right() - point.x)
+    };
+    let past = (radius - to_end).clamp(0.0, radius);
+    radius - (radius * radius - past * past).sqrt()
+}
+
 /// Distance between the bounding box of a store and its lid, at a fraction of its width.
 fn lid_inset(fraction: f64) -> f64 {
     let (mut low, mut high) = (0.0, 1.0);
@@ -281,6 +302,19 @@ mod tests {
         let head = |side, x, y| diamond_inset(rect, side, Point::new(x, y), true);
         assert!(head(Side::Right, 336.0, 92.0).abs() < 1e-3);
         assert!(head(Side::Right, 336.0, 105.0) < 11.0);
+    }
+
+    #[test]
+    fn a_link_reaches_a_rounded_corner() {
+        let rect = Rect::new(0.0, 0.0, 200.0, 80.0);
+        let capsule = |side, x, y| corner_inset(rect, 40.0, side, Point::new(x, y));
+        assert!(capsule(Side::Right, 200.0, 40.0).abs() < 1e-9);
+        // 24 and 32 away from the centre of a circle of 40.
+        assert!((capsule(Side::Right, 200.0, 16.0) - 8.0).abs() < 1e-9);
+        assert!((capsule(Side::Left, 0.0, 72.0) - 16.0).abs() < 1e-9);
+        assert!((capsule(Side::Top, 16.0, 0.0) - 8.0).abs() < 1e-9);
+        assert!(capsule(Side::Bottom, 100.0, 80.0).abs() < 1e-9);
+        assert!(corner_inset(rect, 0.0, Side::Top, Point::new(0.0, 0.0)).abs() < 1e-9);
     }
 
     #[test]

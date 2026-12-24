@@ -172,7 +172,7 @@ const CURVE_RADIUS: f64 = 26.0;
 const NAME_REACH: f64 = 12.0;
 /// Between two things at the same height, and between two texts.
 const CLEARANCE: f64 = 12.0;
-const TEXT_CLEARANCE: f64 = 20.0;
+const TEXT_CLEARANCE: f64 = 28.0;
 const CURVE_CLEARANCE: f64 = 18.0;
 /// From a line to the texts above and below it.
 const TEXT_OFFSET: f64 = 18.0;

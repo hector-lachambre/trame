@@ -223,9 +223,6 @@ pub fn draw_label(
     let text = area.width - READING_MARK;
     let start = area.x + if is_marked && mark_first { READING_MARK } else { 0.0 };
     let at = Point::new(start, baseline);
-    if edge.change == Some(Change::Removed) {
-        delta::strike(canvas, label, at, style, &theme.removed, Anchor::Start);
-    }
     write(canvas, label, at, style, &theme.ink);
     if is_marked {
         let half = TRIANGLE / 2.0;

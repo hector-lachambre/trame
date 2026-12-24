@@ -24,6 +24,7 @@ const NARROWEST_LANE: f64 = 220.0;
 /// Wider than this, equal lanes would make the texts too small: each one takes the room it needs.
 const WIDEST_EQUAL: f64 = 1440.0;
 const NARROWEST_GAP: f64 = 150.0;
+const NARROWEST_LOOP: f64 = 96.0;
 const MESSAGE_STEP: f64 = 64.0;
 /// Added between the messages of the old version and those of the new one.
 const VERSION_GAP: f64 = 32.0;
@@ -79,6 +80,8 @@ struct Rows<'a> {
 struct Labels {
     style: Style,
     all: Vec<Label>,
+    /// Width of the messages of each lane to itself: the same for all of them.
+    loops: Vec<f64>,
 }
 
 /// The label of a message, broken into lines.
@@ -97,7 +100,13 @@ impl Labels {
             let lines = edge.label.as_ref().map(|label| fonts.wrap(label, style, limit)).unwrap_or_default();
             Label { lead: label::offset(edge), lines }
         };
-        Self { style, all: diagram.edges().map(wrap).collect() }
+        let all: Vec<Label> = diagram.edges().map(wrap).collect();
+        let mut loops = vec![NARROWEST_LOOP; diagram.nodes.len()];
+        for (edge, label) in diagram.edges().zip(&all).filter(|(edge, _)| edge.from == edge.to) {
+            let widest = &mut loops[lane(edge.from)];
+            *widest = widest.max(ceil8(label.lead + fonts.widest(&label.lines, style) + 48.0));
+        }
+        Self { style, all, loops }
     }
 
     fn width(&self, label: &Label, fonts: &Fonts) -> f64 {
@@ -111,7 +120,6 @@ impl Labels {
 }
 
 fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
-    let lanes = diagram.nodes.len();
     let (labels, mut centers, content) = lane_centers(diagram, fonts);
     // Fragments reach past the lifelines, so they can make the drawing wider.
     let sides = fragment_sides(&place_rows(diagram, &labels, 0.0), &centers, &labels, fonts);
@@ -182,7 +190,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
             Row::Message { edge, label, from, to, y } => {
                 let (a, b) = (centers[*from], centers[*to]);
                 let (corners, radius) = if from == to {
-                    let far = a + self_call_reach(&labels, label, *from, lanes, fonts);
+                    let far = a + loop_reach(&labels, *from);
                     let low = y + SELF_CALL_DEPTH;
                     (vec![(a, *y), (far, *y), (far, low), (a, low)], SELF_CALL_RADIUS)
                 } else {
@@ -275,9 +283,9 @@ fn fragment_sides(placed: &Rows, centers: &[f64], labels: &Labels, fonts: &Fonts
     for (index, fragment) in placed.fragments.iter().enumerate().rev() {
         let (mut left, mut right) = sides[index];
         for &row in &fragment.messages {
-            let Row::Message { label, from, to, .. } = &placed.rows[row] else { continue };
+            let Row::Message { from, to, .. } = &placed.rows[row] else { continue };
             let (a, b) = (centers[*from], centers[*to]);
-            let far = if from == to { a + self_call_reach(labels, label, *from, centers.len(), fonts) } else { b };
+            let far = if from == to { a + loop_reach(labels, *from) } else { b };
             (left, right) = (left.min(a.min(far) - FRAGMENT_REACH), right.max(a.max(far) + FRAGMENT_REACH));
         }
         for (case, (_, condition)) in fragment.cases.iter().enumerate() {
@@ -358,14 +366,9 @@ fn lane(endpoint: Endpoint) -> NodeId {
     }
 }
 
-/// Width of the loop of a message to itself.
-fn self_call_width(labels: &Labels, label: &Label, fonts: &Fonts) -> f64 {
-    ceil8(labels.width(label, fonts) + 48.0).max(96.0)
-}
-
-/// Same, negative when the loop goes to the left of the last lane.
-fn self_call_reach(labels: &Labels, label: &Label, lane: usize, lanes: usize, fonts: &Fonts) -> f64 {
-    let width = self_call_width(labels, label, fonts);
+/// How far the messages of a lane to itself go, negative when they go to the left of the last one.
+fn loop_reach(labels: &Labels, lane: usize) -> f64 {
+    let (width, lanes) = (labels.loops[lane], labels.loops.len());
     if lane + 1 == lanes && lanes > 1 { -width } else { width }
 }
 
@@ -389,7 +392,7 @@ fn lane_centers(diagram: &Diagram, fonts: &Fonts) -> (Labels, Vec<f64>, f64) {
                 (from, to) if from == to => {
                     // The last lane has its own on the left.
                     let is_between = from + 1 == lane || (from == lane && lane + 1 == lanes);
-                    is_between.then(|| centers[lane - 1] + self_call_width(&labels, label, fonts) + 24.0)
+                    is_between.then(|| centers[lane - 1] + labels.loops[from] + 24.0)
                 }
                 (from, to) => (to == lane).then(|| centers[from] + labels.width(label, fonts) + 48.0),
             }
@@ -413,7 +416,7 @@ fn lane_pitch(diagram: &Diagram, labels: &Labels, fonts: &Fonts) -> f64 {
     let shares = if diagram.nodes.len() == 1 { 2.0 } else { 1.0 };
     let messages =
         diagram.edges().zip(&labels.all).map(|(edge, label)| match lane(edge.from).abs_diff(lane(edge.to)) {
-            0 => shares * (self_call_width(labels, label, fonts) + 24.0),
+            0 => shares * (labels.loops[lane(edge.from)] + 24.0),
             lanes => (labels.width(label, fonts) + 48.0) / lanes as f64,
         });
     ceil8(names.chain(messages).fold(NARROWEST_LANE, f64::max))

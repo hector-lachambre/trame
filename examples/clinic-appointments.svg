@@ -5,10 +5,10 @@
 <rect width="100%" height="100%" fill="#FFFFFF"/>
 <text x="48" y="76" font-size="38" font-weight="600" fill="#15253B">Clinic appointments</text>
 <text x="48" y="112" font-size="20" font-weight="400" fill="#394E64">From the booking to the prescription</text>
-<path d="M429 536L480 536A32 32 0 0 1 512 568L512 816A32 32 0 0 0 544 848L595 848" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M429 536L480 536A32 32 0 0 1 512 568L512 804A32 32 0 0 0 544 836L595 836" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M439 528L439 544M446 528L446 544" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<rect x="568" y="842" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M580 848L595 857M580 848L595 839" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<rect x="568" y="830" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M580 836L595 845M580 836L595 827" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M1328 333L1328 451" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M1336 343L1320 343M1336 350L1320 350" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <rect x="1322" y="424" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
@@ -21,11 +21,11 @@
 <path d="M983 864L983 880M990 864L990 880" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <rect x="1111" y="866" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M1129 880L1129 864" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M429 880L595 880" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<rect x="445" y="874" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M439 872L439 888" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<rect x="568" y="874" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M580 880L595 889M580 880L595 871" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M429 884L595 884" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<rect x="445" y="878" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M439 876L439 892" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<rect x="568" y="878" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M580 884L595 893M580 884L595 875" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M784 621L784 739" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M792 631L776 631M792 638L776 638" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <rect x="778" y="712" width="12" height="12" rx="6" fill="#FFFFFF" stroke="#3E536B" stroke-width="2.75"/>
@@ -162,8 +162,8 @@
 <text x="1227" y="314.5" font-size="19" font-weight="400" fill="#15253B">form</text>
 <text x="1382" y="314.5" font-size="19" font-weight="400" fill="#394E64">text</text>
 <text x="255" y="380.5" font-size="18" font-weight="500" fill="#15253B">covers</text>
-<text x="527" y="694.51" font-size="18" font-weight="500" fill="#15253B">books</text>
+<text x="527" y="690.5" font-size="18" font-weight="500" fill="#15253B">books</text>
 <text x="799" y="684.5" font-size="18" font-weight="500" fill="#15253B">receives</text>
-<text x="488.47" y="903" font-size="18" font-weight="500" fill="#15253B">hosts</text>
+<text x="488.47" y="870" font-size="18" font-weight="500" fill="#15253B">hosts</text>
 <text x="1016.83" y="858" font-size="18" font-weight="500" fill="#15253B">results in</text>
 </svg>

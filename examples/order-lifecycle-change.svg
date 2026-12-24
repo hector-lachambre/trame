@@ -83,7 +83,6 @@
 <text x="511.32" y="598.48" font-size="18" font-weight="500" fill="#15253B">private carrier</text>
 <rect x="663" y="738" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M668 748L678 748" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M688 749.26L744.16 749.26" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="690" y="754.48" font-size="18" font-weight="500" fill="#15253B">return</text>
 <rect x="663" y="919" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M668 929L678 929" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>

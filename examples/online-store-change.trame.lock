@@ -2,7 +2,7 @@
 # `trame build --recompose` looks for a new one.
 structure 480d24f31be22109
 grid {
-  customer  address
-  order     payment
-  voucher   .
+  customer  payment
+  address   order
+  .         voucher
 }

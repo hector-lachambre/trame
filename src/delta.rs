@@ -303,21 +303,15 @@ pub fn draw_label_sign(canvas: &mut Canvas, edge: &Edge, area: Rect) -> Rect {
     Rect { x: area.x + start, width: area.width - start, ..area }
 }
 
-/// Writes a text from `at` on the baseline, in `ink` unless it changes.
-pub fn write(canvas: &mut Canvas, text: &str, change: Option<Change>, at: Point, style: Style, ink: &str) {
-    let theme = canvas.theme;
-    let ink = if change.is_some() { &theme.ink } else { ink };
-    if change == Some(Change::Removed) {
-        strike(canvas, text, at, style, &theme.removed, Anchor::Start);
-    }
-    canvas.text(text, at, style, ink, Anchor::Start);
-}
-
 /// Writes the title of a group after its sign, from `at` on the baseline.
 pub fn draw_title(canvas: &mut Canvas, title: &str, change: Change, at: Point, style: Style) {
     let center = Point::new(at.x + TITLE_SIGN, at.y - 0.36 * style.size);
     draw_sign(canvas, change, center, TITLE_SIGN);
-    write(canvas, title, Some(change), Point::new(at.x + sign_room(TITLE_SIGN), at.y), style, &canvas.theme.ink);
+    let at = Point::new(at.x + sign_room(TITLE_SIGN), at.y);
+    if change == Change::Removed {
+        strike(canvas, title, at, style, &canvas.theme.removed, Anchor::Start);
+    }
+    canvas.text(title, at, style, &canvas.theme.ink, Anchor::Start);
 }
 
 /// Draws the line that crosses out a text written at `at`. The text comes after, so that its letters stay whole.
