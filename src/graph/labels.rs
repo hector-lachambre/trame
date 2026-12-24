@@ -74,29 +74,29 @@ pub fn place(
     obstacles: &Obstacles,
     strict: bool,
 ) -> Result<Vec<Option<Rect>>, Vec<usize>> {
-    let sampled: Vec<Vec<Point>> = links.iter().map(|link| resample(link, SAMPLING)).collect();
     let lines: Vec<Line> = links.iter().map(|link| Line::new(link)).collect();
-    let mut choices: Vec<(usize, Vec<(f64, Rect)>)> = sizes
-        .iter()
-        .enumerate()
-        .filter_map(|(link, size)| {
-            size.map(|size| {
-                (link, {
-                    let mut found = candidates(link, size, false, conditions[link], &lines, &sampled, obstacles);
-                    if let Some(size) = narrow[link] {
-                        found.extend(candidates(link, size, true, conditions[link], &lines, &sampled, obstacles));
-                        found.sort_by(|a, b| a.0.total_cmp(&b.0));
-                    }
-                    found.retain(|choice| !(strict && is_ambiguous(choice.1, link, &lines)));
-                    found
-                })
-            })
+    let spaces: Vec<(usize, Vec<Space>)> = (0..links.len())
+        .filter_map(|link| {
+            let wide = Space::new(link, sizes[link]?, false, &lines, obstacles);
+            let narrow = narrow[link].map(|size| Space::new(link, size, true, &lines, obstacles));
+            Some((link, std::iter::once(wide).chain(narrow).collect()))
         })
         .collect();
-    let stuck: Vec<usize> = choices.iter().filter(|(_, c)| c.is_empty()).map(|(link, _)| *link).collect();
+    // Most calls end here, so nothing is compared before every label is known to have a position.
+    let is_stuck = |spaces: &[Space]| spaces.iter().all(|space| space.positions(strict).next().is_none());
+    let stuck: Vec<usize> = spaces.iter().filter(|(_, spaces)| is_stuck(spaces)).map(|(link, _)| *link).collect();
     if !stuck.is_empty() {
         return Err(stuck);
     }
+    let mut choices: Vec<(usize, Vec<(f64, Rect)>)> = spaces
+        .iter()
+        .map(|(link, spaces)| {
+            let ranked = |space: &Space| space.ranked(conditions[*link], strict, obstacles);
+            let mut found: Vec<(f64, Rect)> = spaces.iter().flat_map(ranked).collect();
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+            (*link, found)
+        })
+        .collect();
     // The label with the fewest options chooses first.
     choices.sort_by_key(|(link, candidates)| (candidates.len(), *link));
     let mut placed: Vec<Option<Rect>> = vec![None; links.len()];
@@ -120,58 +120,136 @@ pub fn place(
     if failed.is_empty() { Ok(placed) } else { Err(failed) }
 }
 
-/// Valid positions, best first. A narrow label is on two lines to fit beside its link, where nothing is comfortable.
-fn candidates(
+/// The surroundings of a link, where its label looks for a position.
+struct Space<'a> {
     link: usize,
     size: Size,
+    /// A narrow label is on two lines to fit beside its link, where nothing is comfortable.
     is_narrow: bool,
-    is_condition: bool,
-    links: &[Line],
-    sampled: &[Vec<Point>],
-    obstacles: &Obstacles,
-) -> Vec<(f64, Rect)> {
-    let line = &sampled[link];
-    let mut found = Vec::new();
-    let steps = line.len() - 1;
-    let stride = line.windows(2).map(|pair| pair[0].distance(pair[1])).fold(1.0, f64::max);
-    for (i, &anchor) in line.iter().enumerate() {
-        let t = i as f64 / steps as f64;
-        if anchor.distance(line[0]) < END || anchor.distance(line[steps]) < END {
-            continue;
+    sampled: Vec<Point>,
+    /// What stands close enough to the link to touch its label.
+    nodes: Vec<Rect>,
+    titles: Vec<Rect>,
+    symbols: Vec<Rect>,
+    frames: Vec<Rect>,
+    own: &'a Line<'a>,
+    others: Vec<&'a Line<'a>>,
+}
+
+/// A place where a label touches nothing.
+struct Position {
+    /// Index of the point of the line that the label sits next to.
+    anchor: usize,
+    rect: Rect,
+    penalty: f64,
+    detachment: f64,
+    is_ambiguous: bool,
+}
+
+impl<'a> Space<'a> {
+    fn new(link: usize, size: Size, is_narrow: bool, lines: &'a [Line<'a>], obstacles: &Obstacles) -> Self {
+        let own = &lines[link];
+        let reach = own.bounds.inflate(size.width.max(size.height) + SIDE_GAP + 2.0 * STRANGER_CLEARANCE);
+        let near = |rects: &[Rect]| rects.iter().copied().filter(|rect| rect.overlaps(reach)).collect::<Vec<_>>();
+        let others = lines.iter().enumerate().filter(|(other, line)| *other != link && line.bounds.overlaps(reach));
+        Self {
+            link,
+            size,
+            is_narrow,
+            sampled: resample(own.points, SAMPLING),
+            nodes: near(obstacles.nodes),
+            titles: near(obstacles.titles),
+            symbols: near(obstacles.symbols),
+            frames: near(obstacles.frames),
+            own,
+            others: others.map(|(_, line)| line).collect(),
         }
-        for (penalty, rect) in around(anchor, size, line, stride).into_iter().skip(if is_narrow { 2 } else { 0 }) {
-            // A label far from the point it annotates reads as someone else's.
-            let detachment = distance_to(rect, anchor) - GAP;
-            if detachment > 12.0 || !is_free(rect, links, obstacles) {
-                continue;
-            }
-            // Between two links, a narrow label would be halfway.
-            if is_narrow && is_ambiguous(rect.inflate(STRANGER_CLEARANCE), link, links) {
-                continue;
-            }
-            let cramped = match is_narrow {
+    }
+
+    /// The valid positions along the link. When `strict`, none of them is close to another link.
+    fn positions(&self, strict: bool) -> impl Iterator<Item = Position> {
+        let line = &self.sampled;
+        let (start, end) = (line[0], line[line.len() - 1]);
+        let stride = line.windows(2).map(|pair| pair[0].distance(pair[1])).fold(1.0, f64::max);
+        let inner = move |(_, anchor): &(usize, &Point)| anchor.distance(start) >= END && anchor.distance(end) >= END;
+        line.iter().enumerate().filter(inner).flat_map(move |(i, &anchor)| {
+            let ways = around(anchor, self.size, line, stride).into_iter().skip(if self.is_narrow { 2 } else { 0 });
+            ways.filter_map(move |(penalty, rect)| {
+                // A label far from the point it annotates reads as someone else's.
+                let detachment = distance_to(rect, anchor) - GAP;
+                if detachment > 12.0 || !self.is_free(rect) {
+                    return None;
+                }
+                // Between two links, a narrow label would be halfway.
+                if self.is_narrow && self.is_ambiguous(rect.inflate(STRANGER_CLEARANCE)) {
+                    return None;
+                }
+                let is_ambiguous = self.is_ambiguous(rect);
+                (!(strict && is_ambiguous)).then_some(Position { anchor: i, rect, penalty, detachment, is_ambiguous })
+            })
+        })
+    }
+
+    /// The valid positions with their costs.
+    fn ranked(&self, is_condition: bool, strict: bool, obstacles: &Obstacles) -> Vec<(f64, Rect)> {
+        let steps = self.sampled.len() - 1;
+        let cost = |position: &Position| {
+            let Position { anchor, rect, penalty, detachment, is_ambiguous } = *position;
+            let t = anchor as f64 / steps as f64;
+            let cramped = match self.is_narrow {
                 true => BROKEN,
-                false if is_cramped(rect, obstacles) => 24.0,
+                false if self.is_cramped(rect) => 24.0,
                 false => 0.0,
             };
-            let ambiguous = if is_ambiguous(rect, link, links) { 45.0 } else { 0.0 };
+            let ambiguous = if is_ambiguous { 45.0 } else { 0.0 };
             // Inside a group that the link only goes through, the label seems to belong to it.
-            let strays = obstacles.foreign[link].iter().any(|&frame| obstacles.frames[frame].overlaps(rect));
+            let strays = obstacles.foreign[self.link].iter().any(|&frame| obstacles.frames[frame].overlaps(rect));
             let astray = if strays { 45.0 } else { 0.0 };
             // A label outside makes the whole drawing larger.
             let outside = if inside(obstacles.bounds, rect) { 0.0 } else { 40.0 };
             // The outcome of a decision is written where the link leaves it.
-            let travelled = i as f64 * SAMPLING;
+            let travelled = anchor as f64 * SAMPLING;
             let away = if is_condition {
                 (travelled - CONDITION_REACH).max(0.0) / 4.0 + 10.0 * (t - 0.5).abs()
             } else {
                 60.0 * (t - 0.5).abs()
             };
-            found.push((away + penalty + cramped + ambiguous + astray + outside + 1.5 * detachment.max(0.0), rect));
-        }
+            away + penalty + cramped + ambiguous + astray + outside + 1.5 * detachment.max(0.0)
+        };
+        self.positions(strict).map(|position| (cost(&position), position.rect)).collect()
     }
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found
+
+    fn is_free(&self, rect: Rect) -> bool {
+        let near_node = rect.inflate(NODE_CLEARANCE);
+        if self.nodes.iter().chain(&self.titles).any(|node| node.overlaps(near_node)) {
+            return false;
+        }
+        if self.symbols.iter().any(|symbol| symbol.overlaps(rect.inflate(SYMBOL_CLEARANCE))) {
+            return false;
+        }
+        let near_line = rect.inflate(LINK_CLEARANCE);
+        if self.own.hits(near_line) || self.others.iter().any(|link| link.hits(near_line)) {
+            return false;
+        }
+        !self.touches_frame(rect.inflate(FRAME_CLEARANCE))
+    }
+
+    /// Whether another link passes close enough to claim the label.
+    fn is_ambiguous(&self, rect: Rect) -> bool {
+        let around = rect.inflate(STRANGER_CLEARANCE);
+        self.others.iter().any(|line| line.hits(around))
+    }
+
+    fn is_cramped(&self, rect: Rect) -> bool {
+        let around = rect.inflate(COMFORT);
+        self.nodes.iter().any(|node| node.overlaps(around)) || self.touches_frame(around)
+    }
+
+    fn touches_frame(&self, rect: Rect) -> bool {
+        // Most labels are well inside a frame, or well outside.
+        let is_near = |frame: &Rect| frame.inflate(1.0).overlaps(rect) && !inside(frame.inflate(-1.0), rect);
+        self.frames.iter().any(|frame| is_near(frame) && rect.hit_by_line(&outline(*frame)))
+    }
 }
 
 /// The four ways to sit next to a point of the line without touching the line: above, below, then on each side.
@@ -214,34 +292,6 @@ fn distance_to(rect: Rect, point: Point) -> f64 {
 
 fn inside(bounds: Rect, rect: Rect) -> bool {
     rect.x >= bounds.x && rect.y >= bounds.y && rect.right() <= bounds.right() && rect.bottom() <= bounds.bottom()
-}
-
-fn is_free(rect: Rect, links: &[Line], obstacles: &Obstacles) -> bool {
-    let near_node = rect.inflate(NODE_CLEARANCE);
-    if obstacles.nodes.iter().chain(obstacles.titles).any(|node| node.overlaps(near_node)) {
-        return false;
-    }
-    if obstacles.symbols.iter().any(|symbol| symbol.overlaps(rect.inflate(SYMBOL_CLEARANCE))) {
-        return false;
-    }
-    let near_line = rect.inflate(LINK_CLEARANCE);
-    if links.iter().any(|link| link.hits(near_line)) {
-        return false;
-    }
-    let near_frame = rect.inflate(FRAME_CLEARANCE);
-    obstacles.frames.iter().all(|frame| !near_frame.hit_by_line(&outline(*frame)))
-}
-
-/// Whether another link passes close enough to claim the label.
-fn is_ambiguous(rect: Rect, own: usize, links: &[Line]) -> bool {
-    let around = rect.inflate(STRANGER_CLEARANCE);
-    links.iter().enumerate().any(|(link, line)| link != own && line.hits(around))
-}
-
-fn is_cramped(rect: Rect, obstacles: &Obstacles) -> bool {
-    let around = rect.inflate(COMFORT);
-    obstacles.nodes.iter().any(|node| node.overlaps(around))
-        || obstacles.frames.iter().any(|frame| around.hit_by_line(&outline(*frame)))
 }
 
 pub fn outline(rect: Rect) -> [Point; 5] {
