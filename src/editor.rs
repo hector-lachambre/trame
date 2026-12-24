@@ -1,0 +1,429 @@
+//! What an editor asks about a source: what can be written here, where a name comes from, what the diagram holds.
+//!
+//! The answers come from the words of the source and not from the diagram, since it rarely compiles while someone is
+//! writing it.
+
+use crate::diagnostic::Span;
+use crate::grammar::{self, Grammar, Keyword, Meaning};
+use crate::icons;
+use crate::kinds::{self, Kind};
+use crate::parser::CHANGES;
+use crate::source::{self, Choice, Spanned, Token, Value};
+
+/// A place between two characters. Lines and columns start at 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub line: usize,
+    pub column: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completion {
+    pub label: String,
+    pub detail: String,
+    pub category: Category,
+    /// What to write, with the tab stops of an LSP snippet.
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Category {
+    Kind,
+    Statement,
+    Name,
+    Option,
+    Value,
+}
+
+/// Something the diagram holds, for an outline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Symbol {
+    pub title: String,
+    /// The word that opens its statement.
+    pub word: String,
+    pub span: Span,
+    pub last_line: usize,
+    pub children: Vec<Symbol>,
+}
+
+/// A name, where it is declared or used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Occurrence {
+    pub span: Span,
+    pub is_declaration: bool,
+}
+
+/// What can be written at a place, whatever the letters already there. They start at the returned column.
+pub fn complete(source: &str, at: Position) -> (usize, Vec<Completion>) {
+    let nothing = (at.column, Vec::new());
+    let mut lines: Vec<&str> = source.lines().take(at.line).collect();
+    let line: Vec<char> =
+        if lines.len() == at.line { lines.pop().unwrap_or_default().chars().collect() } else { vec![] };
+    let before = &line[..line.len().min(at.column - 1)];
+    let start = before.iter().rposition(|&c| !source::is_word(c)).map_or(0, |last| last + 1);
+    let before: String = before[..start].iter().collect();
+    if is_in_text_or_comment(&before) {
+        return nothing;
+    }
+    lines.push(&before);
+    let tokens = tokens(&lines);
+    let Some(kind) = kind(&tokens) else {
+        // The kind is the first word: nothing can be before it.
+        return if tokens.is_empty() { (start + 1, kinds::ALL.map(kind_completion).to_vec()) } else { nothing };
+    };
+    // The line of the cursor is not over.
+    let context = Context::at_the_end_of(tokens.strip_suffix(&[newline(&tokens, at.line)]).unwrap_or(&tokens));
+    (start + 1, context.completions(&kind.grammar, source))
+}
+
+/// Every place where the name under the cursor is written, the first one first.
+pub fn occurrences(source: &str, at: Position) -> Vec<Occurrence> {
+    let names = names(source);
+    let is_under = |span: Span| span.line == at.line && (span.column..=span.column + span.length).contains(&at.column);
+    let Some((name, _)) = names.iter().find(|(_, occurrence)| is_under(occurrence.span)) else { return Vec::new() };
+    names.iter().filter(|(other, _)| other == name).map(|(_, occurrence)| *occurrence).collect()
+}
+
+/// The elements, the groups and the sections, as they hold each other.
+pub fn symbols(source: &str) -> Vec<Symbol> {
+    let lines: Vec<&str> = source.lines().collect();
+    let tokens = tokens(&lines);
+    let Some(kind) = kind(&tokens) else { return Vec::new() };
+    let mut roots = Vec::new();
+    // The statements that are still open, and whether they are worth showing.
+    let mut open: Vec<Option<Symbol>> = Vec::new();
+    let place = |open: &mut Vec<Option<Symbol>>, roots: &mut Vec<Symbol>, symbol: Symbol| {
+        open.iter_mut().rev().flatten().next().map_or(roots, |parent| &mut parent.children).push(symbol);
+    };
+    for piece in pieces(&tokens) {
+        let symbol = symbol(&piece, &kind.grammar).filter(|_| !piece.is_header);
+        match piece.end {
+            Some(Token::OpenBrace) => open.push(symbol),
+            end => {
+                if let Some(symbol) = symbol {
+                    place(&mut open, &mut roots, symbol);
+                }
+                if end == Some(&Token::CloseBrace)
+                    && let Some(Some(mut symbol)) = open.pop()
+                {
+                    symbol.last_line = piece.end_line;
+                    place(&mut open, &mut roots, symbol);
+                }
+            }
+        }
+    }
+    while let Some(symbol) = open.pop() {
+        if let Some(symbol) = symbol {
+            place(&mut open, &mut roots, symbol);
+        }
+    }
+    roots
+}
+
+fn symbol(piece: &Piece, grammar: &Grammar) -> Option<Symbol> {
+    let (word, _) = piece.word(0)?;
+    let keyword = grammar.keyword(word).filter(|keyword| !matches!(keyword.meaning, Meaning::Grid))?;
+    if keyword.refers || piece.is_link() {
+        return None;
+    }
+    let text = piece.tokens.iter().take_while(|(token, _)| *token != Token::OpenBracket).find_map(|(token, span)| {
+        let Token::Text(text) = token else { return None };
+        Some((text.as_str(), *span))
+    });
+    let (title, span) = text.or_else(|| piece.word(1))?;
+    let span = piece.word(1).map_or(span, |(_, span)| span);
+    Some(Symbol { title: title.to_owned(), word: word.to_owned(), span, last_line: span.line, children: Vec::new() })
+}
+
+fn kind_completion(kind: &Kind) -> Completion {
+    Completion {
+        label: kind.name.to_owned(),
+        detail: "kind of diagram".to_owned(),
+        category: Category::Kind,
+        snippet: format!("{} \"${{1:Title}}\"", kind.name),
+    }
+}
+
+/// Reads what can be read: a line with a mistake counts up to it.
+fn tokens(lines: &[&str]) -> Vec<Spanned> {
+    let mut tokens = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let known = tokens.len();
+        if source::tokenize(line, index + 1, &mut tokens).is_err() && tokens.len() > known {
+            tokens.push(newline(&tokens, index + 1));
+        }
+    }
+    tokens
+}
+
+/// The end of a line, as it is after its last token.
+fn newline(tokens: &[Spanned], line: usize) -> Spanned {
+    let last = tokens.iter().rev().find(|(token, span)| span.line == line && *token == Token::NewLine);
+    last.cloned().unwrap_or((Token::NewLine, Span { line, column: 1, length: 1 }))
+}
+
+fn kind(tokens: &[Spanned]) -> Option<&'static Kind> {
+    match tokens.first() {
+        Some((Token::Word(word), _)) => Kind::named(word),
+        _ => None,
+    }
+}
+
+fn is_in_text_or_comment(line: &str) -> bool {
+    let (mut is_text, mut is_escaped) = (false, false);
+    for c in line.chars() {
+        match c {
+            _ if is_escaped => is_escaped = false,
+            '\\' if is_text => is_escaped = true,
+            '"' => is_text = !is_text,
+            '#' if !is_text => return true,
+            _ => {}
+        }
+    }
+    is_text
+}
+
+/// A statement up to its block, or what follows a block on its line.
+struct Piece<'a> {
+    tokens: &'a [Spanned],
+    is_header: bool,
+    /// The words that open the blocks around it, from the outermost one.
+    around: Vec<&'a str>,
+    end: Option<&'a Token>,
+    end_line: usize,
+}
+
+impl<'a> Piece<'a> {
+    fn word(&self, at: usize) -> Option<(&'a str, Span)> {
+        match self.tokens.get(at) {
+            Some((Token::Word(word), span)) => Some((word, *span)),
+            _ => None,
+        }
+    }
+
+    /// The names and what joins them, before the text and the options.
+    fn words(&self) -> &'a [Spanned] {
+        let is_after = |(token, _): &Spanned| matches!(token, Token::Text(_) | Token::OpenBracket);
+        let end = self.tokens.iter().position(is_after).unwrap_or(self.tokens.len());
+        &self.tokens[..end]
+    }
+
+    fn is_link(&self) -> bool {
+        self.words().iter().any(|(token, _)| token.is_link()) || matches!(self.tokens.get(1), Some((Token::Comma, _)))
+    }
+
+    /// Whether it is a row of a grid.
+    fn is_row(&self, grammar: &Grammar) -> bool {
+        let opener = self.around.last().and_then(|word| grammar.keyword(word));
+        opener.is_some_and(|keyword| matches!(keyword.meaning, Meaning::Grid))
+    }
+
+    /// Whether it is a field of an element, whose words are free.
+    fn is_field(&self, grammar: &Grammar) -> bool {
+        let opener = self.around.last().and_then(|word| grammar.keyword(word));
+        !grammar.fields.is_empty() && opener.is_some_and(|keyword| matches!(keyword.meaning, Meaning::Own(_)))
+    }
+
+    /// The options it accepts, without those of a delta.
+    fn choices(&self, grammar: &Grammar) -> &'static [Choice] {
+        if self.is_header {
+            grammar.options
+        } else if self.is_field(grammar) {
+            grammar.fields
+        } else if self.is_link() {
+            grammar.link.map_or(&[], |(_, options)| options)
+        } else {
+            self.word(0).and_then(|(word, _)| grammar.keyword(word)).map_or(&[], |keyword| keyword.options)
+        }
+    }
+}
+
+fn pieces(tokens: &[Spanned]) -> Vec<Piece<'_>> {
+    let mut pieces = Vec::new();
+    let mut around = Vec::new();
+    let (mut start, mut is_bracket) = (0, false);
+    for (at, (token, span)) in tokens.iter().enumerate() {
+        match token {
+            Token::OpenBracket => is_bracket = true,
+            Token::CloseBracket => is_bracket = false,
+            Token::NewLine if is_bracket => {}
+            Token::NewLine | Token::OpenBrace | Token::CloseBrace => {
+                is_bracket = false;
+                let piece = Piece {
+                    tokens: &tokens[start..at],
+                    is_header: start == 0,
+                    around: around.clone(),
+                    end: Some(token),
+                    end_line: span.line,
+                };
+                match token {
+                    Token::OpenBrace => around.push(piece.word(0).map_or("", |(word, _)| word)),
+                    Token::CloseBrace => drop(around.pop()),
+                    _ => {}
+                }
+                pieces.push(piece);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    let end_line = tokens.last().map_or(1, |(_, span)| span.line);
+    pieces.push(Piece { tokens: &tokens[start..], is_header: start == 0, around, end: None, end_line });
+    pieces
+}
+
+/// The names of the elements and of the groups, everywhere they are written.
+fn names(source: &str) -> Vec<(String, Occurrence)> {
+    let lines: Vec<&str> = source.lines().collect();
+    let tokens = tokens(&lines);
+    let Some(kind) = kind(&tokens) else { return Vec::new() };
+    let grammar = &kind.grammar;
+    let mut names = Vec::new();
+    let mut add = |(name, span): (&str, Span), is_declaration: bool| {
+        names.push((name.to_owned(), Occurrence { span, is_declaration }));
+    };
+    let words = |tokens: &[Spanned]| -> Vec<(String, Span)> {
+        let word = |(token, span): &Spanned| match token {
+            Token::Word(word) if word != "." => Some((word.clone(), *span)),
+            _ => None,
+        };
+        tokens.iter().filter_map(word).collect()
+    };
+    for piece in pieces(&tokens).iter().filter(|piece| !piece.is_header) {
+        if piece.is_row(grammar) || piece.is_link() {
+            let known = |word: &str| grammar.disc(word).is_none();
+            words(piece.words()).iter().filter(|(word, _)| known(word)).for_each(|(word, at)| add((word, *at), false));
+        } else if !piece.is_field(grammar)
+            && let Some(keyword) = piece.word(0).and_then(|(word, _)| grammar.keyword(word))
+            && let Some(name) = piece.word(1).filter(|_| grammar.link.is_some())
+        {
+            add(name, !keyword.refers);
+        }
+        // `[ref: customer]`.
+        for (index, setting) in piece.tokens.windows(3).enumerate() {
+            let opens = |token: &Token| matches!(token, Token::OpenBracket | Token::Comma | Token::NewLine);
+            if let [(Token::Word(option), _), (Token::Colon, _), (Token::Word(name), span)] = setting
+                && index > 0
+                && opens(&piece.tokens[index - 1].0)
+                && piece
+                    .choices(grammar)
+                    .iter()
+                    .any(|choice| choice.name == option && matches!(choice.value, Value::Name(_)))
+            {
+                add((name, *span), false);
+            }
+        }
+    }
+    names
+}
+
+/// Where the cursor is.
+struct Context<'a> {
+    piece: Piece<'a>,
+    /// What is already between the brackets that are open.
+    settings: Option<&'a [Spanned]>,
+    is_delta: bool,
+}
+
+impl<'a> Context<'a> {
+    fn at_the_end_of(tokens: &'a [Spanned]) -> Self {
+        let mut pieces = pieces(tokens);
+        let is_delta = pieces[0].tokens.iter().any(|(token, _)| *token == Token::Word(grammar::DELTA.name.to_owned()));
+        let piece = pieces.pop().unwrap();
+        let bracket = |wanted: Token| piece.tokens.iter().rposition(|(token, _)| *token == wanted);
+        let open =
+            bracket(Token::OpenBracket).filter(|open| bracket(Token::CloseBracket).is_none_or(|close| close < *open));
+        Self { settings: open.map(|open| &piece.tokens[open + 1..]), piece, is_delta }
+    }
+
+    fn completions(&self, grammar: &'static Grammar, source: &str) -> Vec<Completion> {
+        if let Some(settings) = self.settings {
+            return self.in_brackets(settings, grammar, source);
+        }
+        let words = self.piece.tokens;
+        let names = || declared(source).into_iter().map(|name| completion(&name, "name", Category::Name, name.clone()));
+        let discs = || grammar.discs.iter().map(|(word, _)| completion(word, "", Category::Name, (*word).to_owned()));
+        if self.piece.is_header || self.piece.is_field(grammar) {
+            return Vec::new();
+        }
+        if self.piece.is_row(grammar) {
+            return names().collect();
+        }
+        let keyword = self.piece.word(0).and_then(|(word, _)| grammar.keyword(word));
+        match words.last() {
+            None => {
+                let ends = grammar.link.is_some().then(|| names().chain(discs()));
+                grammar.keywords().map(statement).chain(ends.into_iter().flatten()).collect()
+            }
+            Some(_) if words.len() == 1 && keyword.is_some_and(|keyword| keyword.refers) => names().collect(),
+            Some((token, _)) if token.is_link() || matches!(token, Token::Comma | Token::Count(_)) => {
+                names().chain(discs()).collect()
+            }
+            Some(_) => Vec::new(),
+        }
+    }
+
+    fn in_brackets(&self, settings: &[Spanned], grammar: &Grammar, source: &str) -> Vec<Completion> {
+        let is_separator = |(token, _): &Spanned| matches!(token, Token::Comma | Token::NewLine);
+        let start = settings.iter().rposition(is_separator).map_or(0, |last| last + 1);
+        let changes: &[Choice] = if self.is_delta && !self.piece.is_header { &CHANGES } else { &[] };
+        let choices = self.piece.choices(grammar).iter().chain(changes);
+        match &settings[start..] {
+            [] => {
+                let is_given = |choice: &Choice| {
+                    settings.iter().any(|(token, _)| matches!(token, Token::Word(word) if word == choice.name))
+                };
+                choices.filter(|choice| !is_given(choice)).map(option).collect()
+            }
+            [(Token::Word(name), _), (Token::Colon, _)] => {
+                let choice = choices.into_iter().find(|choice| choice.name == name);
+                choice.map_or(Vec::new(), |choice| values(choice, source))
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// The names that a link can use.
+fn declared(source: &str) -> Vec<String> {
+    names(source).into_iter().filter(|(_, occurrence)| occurrence.is_declaration).map(|(name, _)| name).collect()
+}
+
+fn completion(label: &str, detail: &str, category: Category, snippet: String) -> Completion {
+    Completion { label: label.to_owned(), detail: detail.to_owned(), category, snippet }
+}
+
+fn statement(keyword: &Keyword) -> Completion {
+    let word = keyword.word;
+    let (detail, snippet) = match keyword.meaning {
+        Meaning::Element(..) => ("element", format!("{word} ${{1:name}} \"${{2:Title}}\"")),
+        Meaning::Group(_) => ("group", format!("{word} ${{1:name}} \"${{2:Title}}\" {{\n  $0\n}}")),
+        Meaning::Grid => ("imposed composition", format!("{word} {{\n  $0\n}}")),
+        Meaning::Own(_) => ("statement", format!("{word} ")),
+    };
+    completion(word, detail, Category::Statement, snippet)
+}
+
+fn option(choice: &Choice) -> Completion {
+    let name = choice.name;
+    let snippet = match choice.value {
+        Value::None => name.to_owned(),
+        Value::Text => format!("{name}: \"$1\""),
+        _ => format!("{name}: "),
+    };
+    completion(name, "option", Category::Option, snippet)
+}
+
+fn values(choice: &Choice, source: &str) -> Vec<Completion> {
+    let values: Vec<String> = match choice.value {
+        Value::Name(_) => declared(source),
+        _ if *choice == grammar::ICON => {
+            let aws = icons::aws_matches("").into_iter().map(|name| format!("aws/{name}"));
+            icons::line_names().map(str::to_owned).chain(["none".to_owned()]).chain(aws).collect()
+        }
+        _ if *choice == grammar::THEME => ["light", "dark"].map(str::to_owned).to_vec(),
+        _ if *choice == grammar::LINKS => ["curved", "orthogonal"].map(str::to_owned).to_vec(),
+        _ => Vec::new(),
+    };
+    values.into_iter().map(|value| completion(&value, choice.name, Category::Value, value.clone())).collect()
+}

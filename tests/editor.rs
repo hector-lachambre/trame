@@ -1,0 +1,155 @@
+//! What the editor is told, on sources that are being written: `|` is the cursor.
+
+use trame::editor::{Category, Position, Symbol, complete, occurrences, symbols};
+
+fn cursor(marked: &str) -> (String, Position) {
+    let (before, after) = marked.split_once('|').expect("a cursor");
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().unwrap().chars().count() + 1;
+    (format!("{before}{after}"), Position { line, column })
+}
+
+fn labels(marked: &str) -> Vec<String> {
+    let (source, at) = cursor(marked);
+    complete(&source, at).1.into_iter().map(|completion| completion.label).collect()
+}
+
+#[track_caller]
+fn assert_proposes(marked: &str, wanted: &[&str], refused: &[&str]) {
+    let labels = labels(marked);
+    let has = |label: &&&str| labels.iter().any(|known| known == **label);
+    assert!(wanted.iter().all(|label| has(&label)), "{marked}\n{labels:?}");
+    assert!(!refused.iter().any(|label| has(&label)), "{marked}\n{labels:?}");
+}
+
+const SHOP: &str = "architecture \"Shop\"\nservice api \"API\"\ngroup data {\n  store orders\n}\n";
+
+#[test]
+fn the_first_word_is_a_kind() {
+    assert_proposes("|", &["architecture", "timeline", "git-graph"], &["service"]);
+    assert_proposes("arch|", &["architecture"], &[]);
+    assert_eq!(labels("architecture |"), Vec::<String>::new());
+}
+
+#[test]
+fn a_line_starts_with_a_statement_or_a_name() {
+    assert_proposes(&format!("{SHOP}|"), &["service", "group", "grid", "api", "data", "orders"], &["lane", "entity"]);
+    assert_proposes("swimlane \"T\"\n|", &["lane"], &["group"]);
+    assert_proposes("timeline \"T\"\n  |", &["event", "period", "section"], &["group"]);
+}
+
+#[test]
+fn a_link_goes_to_a_name() {
+    assert_proposes(&format!("{SHOP}api -> |"), &["orders", "data", "api"], &["service"]);
+    assert_proposes(&format!("{SHOP}api -> orders, |"), &["data"], &["service"]);
+    assert_proposes(&format!("api ..> or|\n{SHOP}"), &[], &["orders"]);
+    assert_proposes("states \"T\"\nstate draft\ndraft -> |", &["draft", "end"], &[]);
+    assert_proposes("git-graph \"T\"\nbranch main\ncommit |", &["main"], &["commit"]);
+    // Nothing to say about the text and what follows it.
+    assert_eq!(labels(&format!("{SHOP}api -> orders |")), Vec::<String>::new());
+}
+
+#[test]
+fn brackets_hold_the_options_that_are_left() {
+    assert_proposes(&format!("{SHOP}queue events [|"), &["description", "icon", "highlight"], &["added", "subtitle"]);
+    assert_proposes(&format!("{SHOP}queue events [highlight, |]"), &["description", "icon"], &["highlight"]);
+    assert_proposes("architecture \"T\" [\n  subtitle: \"x\"\n  |\n]\n", &["delta", "theme"], &["subtitle", "added"]);
+    assert_proposes("architecture \"T\" [delta]\nservice api [|", &["added", "removed", "changed", "icon"], &[]);
+    assert_proposes("entities \"T\"\nentity order {\n  id uuid [|", &["key", "null", "ref"], &["highlight"]);
+}
+
+#[test]
+fn an_option_proposes_its_values() {
+    assert_proposes(&format!("{SHOP}queue events [icon: |]"), &["browser", "none", "aws/lambda"], &["highlight"]);
+    assert_proposes("architecture \"T\" [theme: |", &["light", "dark"], &[]);
+    assert_proposes("architecture \"T\" [links: |", &["curved", "orthogonal"], &[]);
+    assert_proposes("entities \"T\"\nentity a\nentity b {\n  a_id uuid [ref: |]\n}", &["a", "b"], &[]);
+}
+
+#[test]
+fn texts_and_comments_are_free() {
+    assert_eq!(labels(&format!("{SHOP}service x \"an |")), Vec::<String>::new());
+    assert_eq!(labels(&format!("{SHOP}# the |")), Vec::<String>::new());
+}
+
+#[test]
+fn the_letters_already_there_are_replaced() {
+    let (source, at) = cursor(&format!("{SHOP}  queue events [ico|"));
+    let (start, completions) = complete(&source, at);
+    assert_eq!(start, 17);
+    let icon = completions.iter().find(|completion| completion.label == "icon").unwrap();
+    assert_eq!((icon.category, icon.snippet.as_str()), (Category::Option, "icon: "));
+}
+
+fn places(marked: &str) -> Vec<(usize, usize, bool)> {
+    let (source, at) = cursor(marked);
+    let found = occurrences(&source, at).into_iter();
+    found.map(|occurrence| (occurrence.span.line, occurrence.span.column, occurrence.is_declaration)).collect()
+}
+
+#[test]
+fn a_name_is_found_everywhere() {
+    let source =
+        "architecture \"api\"\nservice ap|i \"api\"\nstore orders\napi -> orders \"api\"\ngrid {\n  api orders\n}";
+    let everywhere = [(2, 9, true), (4, 1, false), (6, 3, false)];
+    assert_eq!(places(source), everywhere);
+    assert_eq!(places(&source.replace('|', "").replace("api -> ", "|api -> ")), everywhere);
+    assert_eq!(
+        places("entities \"T\"\nentity a|\nentity b {\n  a a [ref: a]\n}\na 1 -- * b"),
+        [(2, 8, true), (4, 13, false), (6, 1, false)]
+    );
+    assert_eq!(places("git-graph \"T\"\nbranch main\ncommit m|ain"), [(2, 8, true), (3, 8, false)]);
+    assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
+}
+
+fn titles(symbols: &[Symbol]) -> String {
+    let title = |symbol: &Symbol| match symbol.children.as_slice() {
+        [] => symbol.title.clone(),
+        children => format!("{} ({})", symbol.title, titles(children)),
+    };
+    symbols.iter().map(title).collect::<Vec<_>>().join(", ")
+}
+
+#[test]
+fn the_outline_follows_the_blocks() {
+    assert_eq!(titles(&symbols(SHOP)), "API, data (orders)");
+    let timeline =
+        "timeline \"T\"\nsection \"One\" {\n  event 2026 \"a\"\n  period 2026..2027 \"b\"\n}\nsection \"Two\" {";
+    assert_eq!(titles(&symbols(timeline)), "One (a, b), Two");
+    // A description is not a title.
+    assert_eq!(titles(&symbols("architecture \"T\"\nstore orders [description: \"PostgreSQL\"]")), "orders");
+    let group = &symbols(SHOP)[1];
+    assert_eq!((group.span.line, group.last_line), (3, 5));
+}
+
+/// An editor asks at any moment: no prefix of an example can make it fail.
+#[test]
+fn every_prefix_of_every_example_has_an_answer() {
+    for entry in std::fs::read_dir("examples").unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "trame") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (end, _) in source.char_indices().step_by(7) {
+            let start = &source[..end];
+            let at = Position {
+                line: start.matches('\n').count() + 1,
+                column: start.rsplit('\n').next().unwrap().chars().count() + 1,
+            };
+            for source in [start, &source] {
+                complete(source, at);
+                occurrences(source, at);
+                symbols(source);
+            }
+        }
+        // Every name leads to its declaration.
+        for (index, line) in source.lines().enumerate() {
+            let at = Position { line: index + 1, column: 1 };
+            let found = occurrences(&source, at);
+            let is_link = found.iter().any(|occurrence| occurrence.span.line == index + 1);
+            let is_known = found.iter().any(|occurrence| occurrence.is_declaration);
+            assert!(!is_link || is_known || line.starts_with("start"), "{}: {line}", path.display());
+        }
+    }
+}

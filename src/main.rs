@@ -1,3 +1,5 @@
+mod server;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc;
@@ -23,6 +25,8 @@ enum Command {
     Watch(Build),
     /// Report errors without writing anything.
     Check { sources: Vec<PathBuf> },
+    /// Answer an editor on the standard input and output, with the Language Server Protocol.
+    Lsp,
     /// List the icons, those of AWS with `aws`: `trame icons aws gateway`.
     Icons { words: Vec<String> },
     /// Print the composition the compiler chose, as a `grid` block to paste in the source.
@@ -57,6 +61,7 @@ fn main() -> ExitCode {
         Command::Check { sources } => each(&sources, |path, source| {
             compile(path, source, folder(path), &Options { theme: None, lock: read_lock(path) }).map(drop)
         }),
+        Command::Lsp => server::run().inspect_err(|error| eprintln!("error: {error}")).is_ok(),
         Command::Icons { words } => {
             let (aws, search) = match words.split_first() {
                 Some((first, rest)) if first == "aws" => (true, rest.join("-")),

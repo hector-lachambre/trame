@@ -1,0 +1,7 @@
+assets
+dist
+server
+node_modules
+*.vsix
+LICENSE
+NOTICE

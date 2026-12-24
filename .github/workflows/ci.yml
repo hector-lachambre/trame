@@ -35,6 +35,23 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
 
+  editor:
+    name: VS Code extension
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+
   test-build:
     name: Build the tests
     runs-on: ubuntu-24.04
@@ -102,12 +119,12 @@ jobs:
       matrix:
         include:
           # The oldest Linux image, so that the binary runs on older distributions too.
-          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
-          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
-          - { target: x86_64-apple-darwin, runner: macos-26-intel }
+          - { target: x86_64-unknown-linux-gnu, vscode: linux-x64, runner: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, vscode: linux-arm64, runner: ubuntu-22.04-arm }
+          - { target: x86_64-apple-darwin, vscode: darwin-x64, runner: macos-26-intel }
           # Built on Intel, since the ARM machines of GitHub can be hours away.
-          - { target: aarch64-apple-darwin, runner: macos-26-intel, cross: true }
-          - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
+          - { target: aarch64-apple-darwin, vscode: darwin-arm64, runner: macos-26-intel, cross: true }
+          - { target: x86_64-pc-windows-msvc, vscode: win32-x64, runner: windows-2025 }
     env:
       ARCHIVE: trame-${{ matrix.target }}
       BINARIES: target/${{ matrix.target }}/release
@@ -138,15 +155,25 @@ jobs:
           else
             tar czf "$ARCHIVE.tar.gz" "$ARCHIVE"
           fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Package the VS Code extension
+        run: |
+          npm ci --ignore-scripts --prefix editors/vscode
+          editors/vscode/package.sh ${{ matrix.vscode }} "$BINARIES/trame${{ runner.os == 'Windows' && '.exe' || '' }}"
+          mv editors/vscode/*.vsix .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARCHIVE }}
-          path: ${{ env.ARCHIVE }}.*
+          path: |
+            ${{ env.ARCHIVE }}.*
+            *.vsix
           if-no-files-found: error
 
   release:
     name: Release
-    needs: [lint, test, version, build]
+    needs: [lint, editor, test, version, build]
     if: needs.version.outputs.version
     runs-on: ubuntu-24.04
     permissions:

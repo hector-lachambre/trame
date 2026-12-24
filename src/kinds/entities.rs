@@ -12,7 +12,7 @@ use crate::table;
 const KEY: Choice = Choice::flag("key");
 const UNIQUE: Choice = Choice::flag("unique");
 const NULL: Choice = Choice::flag("null");
-const REF: Choice = Choice::word("ref", "customer");
+const REF: Choice = Choice::name("ref", "customer");
 const LABEL: Choice = Choice::text("label");
 
 pub static KIND: Kind = Kind {
@@ -40,6 +40,7 @@ const GRAMMAR: Grammar = Grammar {
     options: &[DELTA, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[own("entity", &[DESCRIPTION, HIGHLIGHT], entity), GROUP, GRID]],
     link: Some((relation, &[])),
+    fields: &[KEY, UNIQUE, NULL, REF, LABEL],
     check_link,
     ..Grammar::GRAPH
 };
@@ -95,7 +96,7 @@ fn field(builder: &Builder, statement: &mut Statement) -> Result<Field> {
     }
     statement.end()?;
     let options = &statement.options;
-    builder.check_options(options, "a field", &[KEY, UNIQUE, NULL, REF, LABEL])?;
+    builder.check_options(options, "a field", GRAMMAR.fields)?;
     let has = |choice: Choice| options.has(choice.name);
     if has(KEY) && has(NULL) {
         return Err(Diagnostic::at(statement.span, "a key is never null").help("remove `key` or `null`"));

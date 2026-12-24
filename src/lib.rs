@@ -6,6 +6,7 @@
 
 mod delta;
 pub mod diagnostic;
+pub mod editor;
 mod geometry;
 mod grammar;
 mod graph;
@@ -55,11 +56,7 @@ pub struct Compiled {
 
 /// Compiles a source to a standalone SVG. Theme files are looked up from `base`.
 pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled> {
-    let diagram = parser::parse(source)?;
-    let fonts = Fonts::new();
-    check_glyphs(&diagram, &fonts)?;
-    let name = options.theme.as_deref().or(diagram.theme.as_deref()).unwrap_or("light");
-    let theme = Theme::load(name, base)?;
+    let (diagram, theme, fonts) = read(source, base, options.theme.as_deref())?;
     let (svg, lock) = match diagram.kind.render {
         Some(render) => (render(&diagram, &theme, &fonts), None),
         None => {
@@ -67,7 +64,24 @@ pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled>
             (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
         }
     };
-    Ok(Compiled { svg, warnings: [(diagram.kind.warnings)(&diagram), delta::warnings(&diagram)].concat(), lock })
+    Ok(Compiled { svg, warnings: warnings(&diagram), lock })
+}
+
+/// What can be said about a source without composing it, which takes no time: everything but what a `grid` makes impossible.
+pub fn check(source: &str, base: &Path) -> Vec<Diagnostic> {
+    read(source, base, None).map_or_else(|error| vec![error], |(diagram, ..)| warnings(&diagram))
+}
+
+fn read(source: &str, base: &Path, theme: Option<&str>) -> Result<(Diagram, Theme, Fonts)> {
+    let diagram = parser::parse(source)?;
+    let fonts = Fonts::new();
+    check_glyphs(&diagram, &fonts)?;
+    let theme = Theme::load(theme.or(diagram.theme.as_deref()).unwrap_or("light"), base)?;
+    Ok((diagram, theme, fonts))
+}
+
+fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
+    [(diagram.kind.warnings)(diagram), delta::warnings(diagram)].concat()
 }
 
 /// Icon names: the built-in ones, or those of the AWS set that hold `search`.

@@ -1,0 +1,183 @@
+{
+  "name": "trame",
+  "displayName": "trame",
+  "description": "Diagrams as code: highlighting, completion, errors and a live preview for .trame files",
+  "version": "0.1.0",
+  "publisher": "hector-lachambre",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hector-lachambre/trame.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
+  "keywords": [
+    "diagram",
+    "diagrams as code",
+    "architecture",
+    "svg"
+  ],
+  "icon": "icon.png",
+  "main": "dist/extension.js",
+  "activationEvents": [
+    "onWebviewPanel:trame.preview"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "trame",
+        "aliases": [
+          "trame"
+        ],
+        "extensions": [
+          ".trame"
+        ],
+        "configuration": "language-configuration.json",
+        "icon": {
+          "light": "file.svg",
+          "dark": "file.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "trame",
+        "scopeName": "source.trame",
+        "path": "syntaxes/trame.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.trame.codeblock",
+        "path": "syntaxes/markdown.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.trame": "trame"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "trame.preview",
+        "category": "trame",
+        "title": "Open Preview to the Side",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "trame.build",
+        "category": "trame",
+        "title": "Build SVG"
+      },
+      {
+        "command": "trame.buildPng",
+        "category": "trame",
+        "title": "Build SVG and PNG"
+      },
+      {
+        "command": "trame.recompose",
+        "category": "trame",
+        "title": "Look for a New Composition"
+      },
+      {
+        "command": "trame.restart",
+        "category": "trame",
+        "title": "Restart Language Server"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "trame.preview",
+          "when": "editorLangId == trame",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "trame.preview",
+          "when": "editorLangId == trame"
+        },
+        {
+          "command": "trame.build",
+          "when": "editorLangId == trame"
+        },
+        {
+          "command": "trame.buildPng",
+          "when": "editorLangId == trame"
+        },
+        {
+          "command": "trame.recompose",
+          "when": "editorLangId == trame"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "trame.preview",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorLangId == trame"
+      }
+    ],
+    "configurationDefaults": {
+      "[trame]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.wordBasedSuggestions": "off"
+      }
+    },
+    "configuration": {
+      "title": "trame",
+      "properties": {
+        "trame.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path of the `trame` command. The one that comes with the extension is used when this is empty."
+        },
+        "trame.buildOnSave": {
+          "type": "string",
+          "enum": [
+            "off",
+            "svg",
+            "svg and png"
+          ],
+          "default": "off",
+          "description": "What to write next to a source each time it is saved."
+        }
+      }
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The path of the command is ignored until the workspace is trusted.",
+      "restrictedConfigurations": [
+        "trame.path"
+      ]
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "esbuild src/extension.ts --bundle --minify --platform=node --format=cjs --external:vscode --outfile=dist/extension.js",
+    "test": "vscode-tmgrammar-snap 'tests/*.trame'",
+    "vscode:prepublish": "npm run check && npm run build"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.91.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2",
+    "vscode-tmgrammar-test": "0.1.3"
+  }
+}

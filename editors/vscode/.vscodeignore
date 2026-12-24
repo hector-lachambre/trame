@@ -1,0 +1,13 @@
+**
+!dist/extension.js
+!server/**
+!media/**
+!syntaxes/**
+!language-configuration.json
+!file.svg
+!icon.png
+!package.json
+!README.md
+!LICENSE
+!NOTICE
+!assets/**

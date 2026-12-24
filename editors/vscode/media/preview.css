@@ -1,0 +1,83 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+#view {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  outline: none;
+}
+
+#view.is-dragged {
+  cursor: grabbing;
+}
+
+#drawing {
+  position: absolute;
+  /* The editor limits the images of a panel to its width. */
+  max-width: none;
+  max-height: none;
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+/* The last drawing stays while the source has a mistake. */
+.is-stale #drawing {
+  opacity: 0.45;
+}
+
+#state {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--vscode-editorWidget-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background);
+  color: var(--vscode-editorWidget-foreground);
+}
+
+#state:empty {
+  display: none;
+}
+
+#zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  border: 1px solid var(--vscode-editorWidget-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background);
+}
+
+#zoom button {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--vscode-editorWidget-foreground);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+#zoom #level {
+  min-width: 52px;
+}
+
+#zoom button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+#zoom button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}

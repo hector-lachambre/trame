@@ -25,6 +25,8 @@ pub struct Grammar {
     pub keywords: &'static [&'static [Keyword]],
     /// What reads a link, and its options. Nothing when the kind has no links.
     pub link: Option<(Read, &'static [Choice])>,
+    /// The options of a field, for a kind whose elements hold some between their braces.
+    pub fields: &'static [Choice],
     /// What to write instead of a statement that this kind does not have.
     pub hints: &'static [(&'static str, &'static str)],
     /// The words that stand for the start and the end in the links. Nothing declares them.
@@ -49,6 +51,8 @@ pub struct Keyword {
     pub word: &'static str,
     pub options: &'static [Choice],
     pub meaning: Meaning,
+    /// Whether its name is declared by another statement, as the branch of a commit is.
+    pub refers: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -82,11 +86,16 @@ pub enum OwnLink {
 const ELEMENT: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 
 pub const fn element(word: &'static str, role: Role, icon: Icon) -> Keyword {
-    Keyword { word, options: ELEMENT, meaning: Meaning::Element(role, icon) }
+    Keyword { word, options: ELEMENT, meaning: Meaning::Element(role, icon), refers: false }
 }
 
 pub const fn own(word: &'static str, options: &'static [Choice], read: Read) -> Keyword {
-    Keyword { word, options, meaning: Meaning::Own(read) }
+    Keyword { word, options, meaning: Meaning::Own(read), refers: false }
+}
+
+/// A statement about an element that another one declares.
+pub const fn about(word: &'static str, options: &'static [Choice], read: Read) -> Keyword {
+    Keyword { refers: true, ..own(word, options, read) }
 }
 
 pub const SERVICE: Keyword = element("service", Role::Service, Icon::Default("service"));
@@ -99,8 +108,8 @@ pub const STEP: Keyword = element("step", Role::Step, Icon::None);
 pub const DECISION: Keyword = element("decision", Role::Decision, Icon::None);
 pub const EVENT: Keyword = element("event", Role::Event, Icon::None);
 
-pub const GROUP: Keyword = Keyword { word: "group", options: &[], meaning: Meaning::Group(None) };
-pub const GRID: Keyword = Keyword { word: "grid", options: &[], meaning: Meaning::Grid };
+pub const GROUP: Keyword = Keyword { word: "group", options: &[], meaning: Meaning::Group(None), refers: false };
+pub const GRID: Keyword = Keyword { word: "grid", options: &[], meaning: Meaning::Grid, refers: false };
 
 impl Grammar {
     /// Elements in groups and links between them, on which a kind builds its own.
@@ -108,6 +117,7 @@ impl Grammar {
         options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
         keywords: &[],
         link: Some((parser::link, &[])),
+        fields: &[],
         hints: &[],
         discs: &[],
         own_link: OwnLink::Refused,

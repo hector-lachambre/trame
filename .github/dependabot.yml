@@ -23,3 +23,15 @@ updates:
       # Version 10 needs a newer changelog writer than the one of semantic-release 25.
       - dependency-name: conventional-changelog-conventionalcommits
         update-types: [version-update:semver-major]
+  - package-ecosystem: npm
+    directory: /editors/vscode
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+    groups:
+      extension:
+        patterns: ["*"]
+    ignore:
+      # The oldest version of VS Code that the extension supports.
+      - dependency-name: "@types/vscode"

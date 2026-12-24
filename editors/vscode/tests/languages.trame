@@ -1,0 +1,29 @@
+architecture "Order \"processing\"" [
+  delta,
+  subtitle: "From the cart to the parcel"  # a comment
+]
+
+service api "Order API" [description: "Checks # and reserves", icon: aws/lambda, highlight]
+group data "Data" {
+  store orders
+}
+api, web -> orders "writes" [added]
+api <-> web
+grid {
+  api .
+  orders web
+}
+event 2026-03-01 "Launch"
+period 2026-03..2026-05 "Pilot"
+entity order "Order" {
+  id uuid [key]
+  total decimal(10,2)
+  tags text[] [null]
+  customer_id uuid [ref: customer, label: "places"]
+}
+customer 1 -- * order "places"
+alt "In stock" {
+  api ->> web
+} else "Out of stock" {
+  api ..> web
+}

@@ -7,12 +7,12 @@ use crate::grammar::*;
 use crate::parser::Builder;
 use crate::source::{Choice, Statement, Word, Words};
 
-const FROM: Choice = Choice::word("from", "main");
+const FROM: Choice = Choice::name("from", "main");
 const TAG: Choice = Choice::text("tag");
 
 pub const GRAMMAR: Grammar = Grammar {
     options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
-    keywords: &[&[own("branch", &[HIGHLIGHT, FROM], branch), own("commit", &[TAG], commit)]],
+    keywords: &[&[own("branch", &[HIGHLIGHT, FROM], branch), about("commit", &[TAG], commit)]],
     link: Some((merge, &[TAG])),
     hints: &[
         ("merge", "a merge is a link between two branches: `develop -> main`"),

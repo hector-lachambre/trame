@@ -13,7 +13,7 @@ use crate::model::*;
 use crate::source::{self, Choice, Options, Statement, Token, Word};
 
 /// The options of what changes between two versions.
-const CHANGES: [Choice; 3] = [Choice::flag("added"), Choice::flag("removed"), Choice::flag("changed")];
+pub const CHANGES: [Choice; 3] = [Choice::flag("added"), Choice::flag("removed"), Choice::flag("changed")];
 
 /// A link whose ends are still names.
 struct PendingEdge {

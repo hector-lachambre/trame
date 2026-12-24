@@ -1,0 +1,108 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "trame",
+  "scopeName": "source.trame",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#fields" },
+    { "include": "#grid" },
+    { "include": "#link" },
+    { "include": "#statement" },
+    { "include": "#parts" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.trame",
+      "match": "#.*$"
+    },
+    "text": {
+      "name": "string.quoted.double.trame",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.trame", "match": "\\\\[\"\\\\]" }]
+    },
+    "arrow": {
+      "name": "keyword.operator.link.trame",
+      "match": "<\\.\\.>|<->|\\.\\.>|->>|->|(?<=\\s)--(?=\\s)"
+    },
+    "count": {
+      "name": "constant.numeric.trame",
+      "match": "(?<=\\s|^)(0\\.\\.1|1\\.\\.\\*|\\*|1)(?=\\s)"
+    },
+    "options": {
+      "begin": "\\[(?!\\])",
+      "beginCaptures": { "0": { "name": "punctuation.section.brackets.begin.trame" } },
+      "end": "\\]",
+      "endCaptures": { "0": { "name": "punctuation.section.brackets.end.trame" } },
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#text" },
+        {
+          "match": "([a-z][a-z-]*)\\s*(:)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.trame" },
+            "2": { "name": "punctuation.separator.key-value.trame" }
+          }
+        },
+        { "name": "constant.other.trame", "match": "(?<=:|:\\s)[^\\s,\\]\"]+" },
+        { "name": "storage.modifier.trame", "match": "[a-z][a-z-]*" }
+      ]
+    },
+    "parts": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#text" },
+        { "include": "#options" },
+        { "include": "#arrow" },
+        { "include": "#count" },
+        { "name": "punctuation.section.block.trame", "match": "[{}]" },
+        { "name": "constant.numeric.date.trame", "match": "\\b\\d[\\d:T-]*(\\.\\.\\d[\\d:T-]*)?" },
+        { "name": "variable.other.trame", "match": "[A-Za-z_][A-Za-z0-9_/-]*" }
+      ]
+    },
+    "link": {
+      "comment": "A line that joins names has no keyword.",
+      "begin": "^\\s*(?=[a-z][^\"\\[#]*\\s(<\\.\\.>|<->|\\.\\.>|->>|->|--)\\s)",
+      "end": "$",
+      "patterns": [{ "include": "#parts" }]
+    },
+    "statement": {
+      "match": "(?:^|(?<=\\}))\\s*([a-z][a-z-]*)(?=\\s|$)",
+      "captures": { "1": { "name": "keyword.control.trame" } }
+    },
+    "grid": {
+      "begin": "^\\s*(grid)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.trame" },
+        "2": { "name": "punctuation.section.block.trame" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.trame" } },
+      "patterns": [{ "include": "#parts" }]
+    },
+    "fields": {
+      "comment": "The lines of an entity are fields: a name, then a type.",
+      "begin": "^\\s*(entity)\\s+([a-z][a-z0-9-]*)([^{#]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.trame" },
+        "2": { "name": "variable.other.trame" },
+        "3": { "patterns": [{ "include": "#parts" }] },
+        "4": { "name": "punctuation.section.block.trame" }
+      },
+      "end": "^\\s*(\\})",
+      "endCaptures": { "1": { "name": "punctuation.section.block.trame" } },
+      "patterns": [
+        { "include": "#comment" },
+        {
+          "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)(?:\\s+([A-Za-z][A-Za-z0-9_]*(?:\\([^)]*\\)|\\[\\d*\\])?))?",
+          "captures": {
+            "1": { "name": "variable.other.property.trame" },
+            "2": { "name": "support.type.trame" }
+          }
+        },
+        { "include": "#options" },
+        { "include": "#text" }
+      ]
+    }
+  }
+}

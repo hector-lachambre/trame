@@ -28,6 +28,17 @@ trame grid diagram.trame             # print the chosen composition as a grid bl
 
 `--out` sets the output folder, `--scale` the resolution of the PNG, `--theme` the theme.
 
+### VS Code
+
+The extension in [editors/vscode/](editors/vscode/README.md) shows the diagram beside its source while you type, with highlighting,
+completion, errors and renaming. Each release has one file per system, with the compiler inside:
+
+```sh
+code --install-extension trame-vscode-linux-x64.vsix
+```
+
+For another editor, `trame lsp` is a language server on the standard input and output.
+
 ### Lock file
 
 The first compilation writes the composition it found in `diagram.trame.lock`, next to the source. Commit it: the next
@@ -559,6 +570,10 @@ add it to `ALL`, and give it an example here.
 Every push to `main` that adds a feature, fixes a bug or breaks something makes a release: once the tests pass, the
 [workflow](.github/workflows/ci.yml) reads the [Conventional Commits](https://www.conventionalcommits.org), sets the version, writes
 [CHANGELOG.md](CHANGELOG.md) and publishes the binaries. A `docs`, `refactor` or `chore` commit waits for the next one.
+
+The VS Code extension is a thin client: what it says about a source comes from [src/editor.rs](src/editor.rs), which reads the
+same grammars, so a new kind has its completions without a change there. `editors/vscode/package.sh linux-x64 target/release/trame`
+packages it.
 
 The visual direction and its reference drawings are in [design/](design/tokens.md). Where they differ, the code is right.
 

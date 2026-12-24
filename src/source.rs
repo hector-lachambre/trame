@@ -30,7 +30,7 @@ pub enum Token {
     NewLine,
 }
 
-type Spanned = (Token, Span);
+pub type Spanned = (Token, Span);
 /// A word, and where it is written.
 pub type Word = (String, Span);
 
@@ -78,6 +78,8 @@ pub enum Value {
     None,
     Text,
     Word(&'static str),
+    /// The name of an element, declared elsewhere.
+    Name(&'static str),
     WordOrText(&'static str),
 }
 
@@ -94,11 +96,17 @@ impl Choice {
         Self { name, value: Value::Word(example) }
     }
 
+    pub const fn name(name: &'static str, example: &'static str) -> Self {
+        Self { name, value: Value::Name(example) }
+    }
+
     fn example(&self) -> String {
         match self.value {
             Value::None => self.name.to_owned(),
             Value::Text => format!("{}: \"…\"", self.name),
-            Value::Word(example) | Value::WordOrText(example) => format!("{}: {example}", self.name),
+            Value::Word(example) | Value::Name(example) | Value::WordOrText(example) => {
+                format!("{}: {example}", self.name)
+            }
         }
     }
 }
@@ -117,7 +125,8 @@ pub fn read(source: &str) -> Result<Vec<Statement>> {
     }
 }
 
-fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<()> {
+/// Adds the tokens of a line. Those that come before a mistake are added too.
+pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<()> {
     let chars: Vec<char> = line.chars().collect();
     let first = tokens.len();
     let span = |start: usize, length: usize| Span { line: number, column: start + 1, length };
@@ -248,7 +257,7 @@ fn parameters(chars: &[char]) -> usize {
     end.map(|end| end + 1).filter(|&end| chars[end] == close).map_or(0, |end| end + 1)
 }
 
-fn is_word(c: char) -> bool {
+pub fn is_word(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-' | '/')
 }
 
@@ -551,7 +560,7 @@ impl Options {
             match (choice.value, value) {
                 (Value::None, None)
                 | (Value::Text, Some((Token::Text(_), _)))
-                | (Value::Word(_), Some((Token::Word(_), _)))
+                | (Value::Word(_) | Value::Name(_), Some((Token::Word(_), _)))
                 | (Value::WordOrText(_), Some(_)) => {}
                 (Value::None, Some((_, at))) => {
                     return Err(Diagnostic::at(*at, format!("`{name}` has no value")).help(example()));
