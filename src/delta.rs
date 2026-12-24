@@ -62,12 +62,15 @@ pub fn check(diagram: &Diagram, header: Span) -> Result<()> {
         }
     }
     let edges: Vec<&Edge> = links(diagram).collect();
+    // Two fields can hold the same relation, each with its own change.
+    let fields: Vec<usize> = diagram.nodes.iter().flat_map(|node| &node.fields).map(|field| field.span.line).collect();
     for (index, edge) in edges.iter().enumerate() {
         check_link(diagram, edge)?;
         let is_same = |other: &&&Edge| {
             let content =
                 |edge: &Edge| (edge.from, edge.to, edge.dashed, edge.both_ways, edge.relation, edge.label.clone());
-            other.change != edge.change && content(other) == content(edge)
+            let is_held = [edge, other].iter().any(|edge| fields.contains(&edge.span.line));
+            other.change != edge.change && !is_held && content(other) == content(edge)
         };
         let before = if diagram.kind.grammar.is_ordered { &[] } else { &edges[..index] };
         if let Some(other) = before.iter().find(is_same) {

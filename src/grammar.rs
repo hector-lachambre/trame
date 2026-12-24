@@ -8,6 +8,8 @@ use crate::source::{Choice, Statement, Value};
 pub const DESCRIPTION: Choice = Choice::text("description");
 pub const ICON: Choice = Choice::word("icon", "browser");
 pub const HIGHLIGHT: Choice = Choice::flag("highlight");
+/// The element that a field points to, which draws a link.
+pub const REF: Choice = Choice::name("ref", "customer");
 
 pub const SUBTITLE: Choice = Choice::text("subtitle");
 pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };

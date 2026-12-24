@@ -6,6 +6,7 @@
 
 mod delta;
 pub mod diagnostic;
+mod diff;
 pub mod editor;
 mod geometry;
 mod grammar;
@@ -31,6 +32,7 @@ mod theme;
 use std::path::Path;
 
 pub use diagnostic::{Diagnostic, Result};
+pub use diff::{Difference, Version, diff};
 pub use png::to_png;
 
 use geometry::Size;

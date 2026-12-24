@@ -12,7 +12,6 @@ use crate::table;
 const KEY: Choice = Choice::flag("key");
 const UNIQUE: Choice = Choice::flag("unique");
 const NULL: Choice = Choice::flag("null");
-const REF: Choice = Choice::name("ref", "customer");
 const LABEL: Choice = Choice::text("label");
 
 pub static KIND: Kind = Kind {
@@ -58,7 +57,12 @@ fn entity(builder: &mut Builder, mut statement: Statement) -> Result<()> {
     let mut fields: Vec<(Field, Statement)> = Vec::new();
     for mut statement in block {
         let field = field(builder, &mut statement)?;
-        if fields.iter().any(|(other, _)| other.name == field.name) {
+        // Each version of the table can have its own.
+        let is_met = |other: &Field| {
+            let changes = [field.change, other.change];
+            !(changes.contains(&Some(Change::Added)) && changes.contains(&Some(Change::Removed)))
+        };
+        if fields.iter().any(|(other, _)| other.name == field.name && is_met(other)) {
             let message = format!("`{name}` already has a field `{}`", field.name);
             return Err(Diagnostic::at(statement.span, message));
         }

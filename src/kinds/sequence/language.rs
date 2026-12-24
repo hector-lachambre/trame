@@ -4,7 +4,7 @@ use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::*;
 use crate::model::{Edge, Operator, Role, Step};
 use crate::parser::{self, Builder};
-use crate::source::{ELSE, Statement, Token, Word};
+use crate::source::{ELSE, SECTION, Statement, Token, Word};
 
 pub const GRAMMAR: Grammar = Grammar {
     options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
@@ -15,7 +15,7 @@ pub const GRAMMAR: Grammar = Grammar {
         QUEUE,
         PERSON,
         EXTERNAL,
-        own("section", &[], section),
+        own(SECTION, &[], section),
         own("alt", &[], |builder, statement| fragment(builder, Operator::Alt, statement)),
         own("opt", &[], |builder, statement| fragment(builder, Operator::Opt, statement)),
         own("loop", &[], |builder, statement| fragment(builder, Operator::Loop, statement)),

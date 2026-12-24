@@ -42,6 +42,8 @@ const REFUSED_ARROWS: [(&str, &str); 3] = [("<-->", "<..>"), ("-->", "..>"), ("<
 
 /// Separates the cases of a block: `alt "…" { … } else "…" { … }`.
 pub const ELSE: &str = "else";
+/// Opens a part of a diagram that is read in order.
+pub const SECTION: &str = "section";
 
 #[derive(Debug, Clone)]
 pub struct Statement {
@@ -499,6 +501,25 @@ impl Token {
         matches!(self, Token::Arrow { .. } | Token::Send | Token::Relation)
     }
 
+    /// How the token is written in a source.
+    fn source(&self) -> String {
+        match self {
+            Token::Text(text) => quoted(text),
+            &Token::Arrow { dashed, both_ways } => {
+                let symbol = ARROWS.iter().find(|(_, dash, both)| (*dash, *both) == (dashed, both_ways));
+                symbol.map_or("->", |(symbol, ..)| symbol).to_owned()
+            }
+            // `*` rather than `0..*`.
+            Token::Count(count) => {
+                let symbols = Count::ALL.into_iter().filter(|(_, other)| other == count).map(|(symbol, _)| symbol);
+                symbols.min_by_key(|symbol| symbol.len()).unwrap_or_default().to_owned()
+            }
+            Token::Send => "->>".to_owned(),
+            Token::Relation => "--".to_owned(),
+            other => other.written().unwrap_or_default().to_owned(),
+        }
+    }
+
     /// The characters of a word or of a count.
     fn written(&self) -> Option<&str> {
         match self {
@@ -507,6 +528,11 @@ impl Token {
             _ => None,
         }
     }
+}
+
+/// A text between its double quotes.
+pub fn quoted(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 impl Statement {
@@ -579,6 +605,14 @@ impl Options {
             }
         }
         Ok(())
+    }
+
+    /// Each option as it is written, with its name.
+    pub fn sources(&self) -> impl Iterator<Item = (&str, String)> {
+        self.0.iter().map(|Setting { name, value, .. }| match value {
+            Some((value, _)) => (name.as_str(), format!("{name}: {}", value.source())),
+            None => (name.as_str(), name.clone()),
+        })
     }
 
     fn find(&self, name: &str) -> Option<&Setting> {
@@ -670,6 +704,15 @@ impl Words {
             names.push(self.expect("another element after the comma")?);
         }
         Ok(names)
+    }
+
+    /// Everything between two names, as it is written: `->`, `1 -- *`.
+    pub fn symbol(&mut self) -> String {
+        let rest = self.tokens[self.position..].iter().map(|(token, _)| token);
+        let symbol: Vec<String> =
+            rest.take_while(|token| !matches!(token, Token::Word(_))).map(Token::source).collect();
+        self.position += symbol.len();
+        symbol.join(" ")
     }
 
     pub fn expect(&mut self, what: &str) -> Result<Word> {

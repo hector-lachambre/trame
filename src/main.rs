@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use notify::{RecursiveMode, Watcher};
-use trame::{Compiled, Diagnostic, Options};
+use trame::{Compiled, Diagnostic, Difference, Options, Version};
 
 /// Compiles text into finished diagrams.
 #[derive(Parser)]
@@ -23,6 +23,8 @@ enum Command {
     Build(Build),
     /// Compile again each time a source changes.
     Watch(Build),
+    /// Compile the drawing of what changes between two versions of a source, next to the second one.
+    Diff(Diff),
     /// Report errors without writing anything.
     Check { sources: Vec<PathBuf> },
     /// Answer an editor on the standard input and output, with the Language Server Protocol.
@@ -37,6 +39,26 @@ enum Command {
 struct Build {
     #[arg(required = true)]
     sources: Vec<PathBuf>,
+    #[command(flatten)]
+    output: Output,
+    /// Look for a new composition instead of reusing the one of the `.trame.lock` file.
+    #[arg(long)]
+    recompose: bool,
+}
+
+#[derive(Args)]
+struct Diff {
+    before: PathBuf,
+    after: PathBuf,
+    #[command(flatten)]
+    output: Output,
+    /// Print the source of the drawing instead of compiling it.
+    #[arg(long)]
+    source: bool,
+}
+
+#[derive(Args)]
+struct Output {
     /// Folder for the results.
     #[arg(short, long)]
     out: Option<PathBuf>,
@@ -49,15 +71,13 @@ struct Build {
     /// `light`, `dark` or a theme file. Wins over the theme of the source.
     #[arg(long)]
     theme: Option<String>,
-    /// Look for a new composition instead of reusing the one of the `.trame.lock` file.
-    #[arg(long)]
-    recompose: bool,
 }
 
 fn main() -> ExitCode {
     let succeeded = match Cli::parse().command {
         Command::Build(build) => build.run(),
         Command::Watch(build) => watch(&build),
+        Command::Diff(diff) => diff.run(),
         Command::Check { sources } => each(&sources, |path, source| {
             compile(path, source, folder(path), &Options { theme: None, lock: read_lock(path) }).map(drop)
         }),
@@ -84,9 +104,48 @@ impl Build {
     }
 
     fn compile(&self, path: &Path, source: &str) -> trame::Result<()> {
+        let lock = if self.recompose { None } else { read_lock(path) };
+        let lock = self.output.compile(path, source, lock)?;
+        lock.map_or(Ok(()), |lock| write(&lock_path(path), lock.as_bytes()))
+    }
+}
+
+impl Diff {
+    fn run(&self) -> bool {
+        let (Some(before), Some(after)) = (read(&self.before), read(&self.after)) else { return false };
+        let Difference { source, warnings } = match trame::diff(&before, &after) {
+            Ok(Some(difference)) => difference,
+            Ok(None) => {
+                eprintln!("nothing changes between {} and {}", self.before.display(), self.after.display());
+                return true;
+            }
+            Err((version, error)) => {
+                let (path, source) = match version {
+                    Version::Before => (&self.before, &before),
+                    Version::After => (&self.after, &after),
+                };
+                eprint!("{}", error.render(&path.display().to_string(), source));
+                return false;
+            }
+        };
+        for warning in warnings {
+            eprint!("{}", warning.render(&self.before.display().to_string(), &before));
+        }
+        if self.source {
+            print!("{source}");
+            return true;
+        }
+        // `order.diff.svg` for `order.trame`, which has its own drawing.
+        let path = self.after.with_extension("diff.trame");
+        handle(&path, &source, |source| self.output.compile(&path, source, None).map(drop))
+    }
+}
+
+impl Output {
+    /// Writes the drawing of a source, next to `path` or in the folder that was asked for. Returns its lock.
+    fn compile(&self, path: &Path, source: &str, lock: Option<String>) -> trame::Result<Option<String>> {
         // A theme given on the command line is relative to the current folder.
         let base = if self.theme.is_some() { Path::new("") } else { folder(path) };
-        let lock = if self.recompose { None } else { read_lock(path) };
         let Compiled { svg, lock, .. } = compile(path, source, base, &Options { theme: self.theme.clone(), lock })?;
         let target = match &self.out {
             Some(out) => out.join(path.file_name().unwrap_or_default()),
@@ -96,7 +155,7 @@ impl Build {
             write(&target.with_extension("png"), &trame::to_png(&svg, self.scale)?)?;
         }
         write(&target.with_extension("svg"), svg.as_bytes())?;
-        lock.map_or(Ok(()), |lock| write(&lock_path(path), lock.as_bytes()))
+        Ok(lock)
     }
 }
 
@@ -138,20 +197,20 @@ fn each(sources: &[PathBuf], action: impl Fn(&Path, &str) -> trame::Result<()>) 
 
 /// Reads a source, hands it over, and prints the diagnostic if there is one.
 fn report(path: &Path, action: impl FnOnce(&str) -> trame::Result<()>) -> bool {
-    let source = match std::fs::read_to_string(path) {
-        Ok(source) => source,
-        Err(error) => {
-            eprintln!("error: cannot read {}: {error}", path.display());
-            return false;
-        }
-    };
-    match action(&source) {
-        Ok(()) => true,
-        Err(diagnostic) => {
-            eprint!("{}", diagnostic.render(&path.display().to_string(), &source));
-            false
-        }
+    read(path).is_some_and(|source| handle(path, &source, action))
+}
+
+fn read(path: &Path) -> Option<String> {
+    let source = std::fs::read_to_string(path);
+    source.map_err(|error| eprintln!("error: cannot read {}: {error}", path.display())).ok()
+}
+
+fn handle(path: &Path, source: &str, action: impl FnOnce(&str) -> trame::Result<()>) -> bool {
+    let result = action(source);
+    if let Err(diagnostic) = &result {
+        eprint!("{}", diagnostic.render(&path.display().to_string(), source));
     }
+    result.is_ok()
 }
 
 fn watch(build: &Build) -> bool {

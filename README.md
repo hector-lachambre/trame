@@ -22,6 +22,7 @@ cargo install --locked --git https://github.com/hector-lachambre/trame
 ```sh
 trame build diagram.trame --png      # diagram.svg and diagram.png, next to the source
 trame watch diagram.trame            # compile again on each save
+trame diff v1.trame v2.trame         # draw what changes between two versions, in v2.diff.svg
 trame check docs/*.trame             # report errors only, for CI
 trame grid diagram.trame             # print the chosen composition as a grid block
 ```
@@ -542,11 +543,42 @@ entity order {
 }
 ```
 
+A field whose `ref` points to another entity is written twice under the same name, `removed` then `added`.
+
 The other kinds have an example too: [flowchart](examples/release-process-change.svg), [swimlane](examples/expense-claim-change.svg),
 [states](examples/order-lifecycle-change.svg), [aws](examples/order-pipeline-change.svg) and
 [sequence](examples/sign-in-change.svg).
 
 Changing only these options keeps the composition of the lock file.
+
+## Comparing two sources
+
+`trame diff` writes these options itself, from the two versions of a source:
+
+```sh
+git show main:order.trame > /tmp/order.trame
+trame diff /tmp/order.trame order.trame --png      # order.diff.svg and order.diff.png, next to order.trame
+trame diff /tmp/order.trame order.trame --source   # print the source of the drawing instead
+```
+
+It takes `--out`, `--scale` and `--theme` like `build`, and writes no lock file. The printed source is an ordinary one, to edit or to
+commit.
+
+Elements, groups and fields are the same when they have the same name, so a new name is a removal and an addition. Links are the
+same when they join the same ends with the same arrow. The title, the theme and the highlight are those of the new version, and a
+`grid` is left out.
+
+- A new title, type, icon or description, or a move to another group, makes an element `changed`. Its description says how:
+  `PostgreSQL 14 to 17`, `was Billing`, `moved from Finance`. A text of more than three words is only given in its new version.
+  A group and a table have no description, so they only get the sign, with both titles when it changes.
+- A link is `changed` when its label is. A field is `changed` with its type or its options, and replaced when its `ref` points to
+  another entity.
+- Messages are compared in their order. One that moves, into an `alt` for example, is removed from its place and added to the new one.
+- A warning tells what the drawing cannot show: a group that went away while its elements stay, or a removed link that the new
+  version cannot hold, such as one between a group and an element that has joined it.
+
+When nothing changes, the command says so, writes nothing and succeeds. The order of the statements, a comment, a highlight or a
+`grid` is not a change.
 
 ## Spacing
 
