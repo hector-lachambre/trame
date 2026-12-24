@@ -8,11 +8,18 @@ Mermaid and D2 place elements with a single layout algorithm, and the result usu
 draws many compositions, scores the real drawings and keeps the best one. The same source and the same lock always give the
 same bytes.
 
+## Installation
+
+Each [release](https://github.com/hector-lachambre/trame/releases/latest) has a binary for Linux, macOS (Intel and Apple Silicon)
+and Windows, with nothing else to install. With a Rust toolchain, the latest sources compile with:
+
+```sh
+cargo install --locked --git https://github.com/hector-lachambre/trame
+```
+
 ## Usage
 
 ```sh
-cargo install --path .
-
 trame build diagram.trame --png      # diagram.svg and diagram.png, next to the source
 trame watch diagram.trame            # compile again on each save
 trame check docs/*.trame             # report errors only, for CI
@@ -548,6 +555,10 @@ cargo run -- build examples/*.trame   # after a deliberate change of the drawing
 Each kind is a module of [src/kinds/](src/kinds/mod.rs): its language (`Grammar`) and what the engine can do for it (`Traits`).
 The rest of the compiler reads both and never asks which kind it draws, which a test checks. To add a kind, write its module,
 add it to `ALL`, and give it an example here.
+
+Every push to `main` that adds a feature, fixes a bug or breaks something makes a release: once the tests pass, the
+[workflow](.github/workflows/ci.yml) reads the [Conventional Commits](https://www.conventionalcommits.org), sets the version, writes
+[CHANGELOG.md](CHANGELOG.md) and publishes the binaries. A `docs`, `refactor` or `chore` commit waits for the next one.
 
 The visual direction and its reference drawings are in [design/](design/tokens.md). Where they differ, the code is right.
 

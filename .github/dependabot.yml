@@ -1,0 +1,25 @@
+# The actions and the release tools are pinned: this keeps them up to date.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /.github/release
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      release-tools:
+        patterns: ["*"]
+    ignore:
+      # Version 10 needs a newer changelog writer than the one of semantic-release 25.
+      - dependency-name: conventional-changelog-conventionalcommits
+        update-types: [version-update:semver-major]

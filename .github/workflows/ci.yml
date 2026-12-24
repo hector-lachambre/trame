@@ -1,0 +1,171 @@
+# Checks every change. On main, a change that matters to the users of the tool then becomes a release:
+# version and changelog from the commits (.releaserc.yaml), binaries for every platform, tag and GitHub release.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A release is never interrupted halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  test-build:
+    name: Build the tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest archive --locked --release --archive-file tests.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests
+          path: tests.tar.zst
+          retention-days: 1
+
+  test:
+    name: Test ${{ matrix.part }}/8
+    needs: test-build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-nextest
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tests
+      - run: cargo nextest run --archive-file tests.tar.zst --extract-to . --extract-overwrite --no-fail-fast --partition slice:${{ matrix.part }}/8
+
+  version:
+    name: Next version
+    runs-on: ubuntu-24.04
+    permissions:
+      # semantic-release checks that it could push, even when it only computes the version.
+      contents: write
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: npm ci --ignore-scripts --prefix .github/release
+      - id: next
+        if: github.event_name == 'push'
+        run: .github/release/node_modules/.bin/semantic-release --dry-run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  build:
+    name: Build for ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          # The oldest Linux image, so that the binary runs on older distributions too.
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
+          - { target: x86_64-apple-darwin, runner: macos-26-intel }
+          # Built on Intel, since the ARM machines of GitHub can be hours away.
+          - { target: aarch64-apple-darwin, runner: macos-26-intel, cross: true }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
+    env:
+      ARCHIVE: trame-${{ matrix.target }}
+      BINARIES: target/${{ matrix.target }}/release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: needs.version.outputs.version
+        run: .github/set-version.sh ${{ needs.version.outputs.version }}
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Check that the drawings are the same on this platform
+        if: ${{ !matrix.cross }}
+        run: |
+          "$BINARIES/trame" build examples/*.trame > /dev/null
+          git diff --exit-code --stat -- examples
+      - name: Package
+        run: |
+          mkdir "$ARCHIVE"
+          cp "$BINARIES/trame" LICENSE NOTICE README.md "$ARCHIVE"
+          for licence in assets/aws/LICENSE assets/fonts/OFL.txt; do
+            mkdir -p "$ARCHIVE/$(dirname "$licence")"
+            cp "$licence" "$ARCHIVE/$licence"
+          done
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "$ARCHIVE.zip" "$ARCHIVE"
+          else
+            tar czf "$ARCHIVE.tar.gz" "$ARCHIVE"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: ${{ env.ARCHIVE }}.*
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: [lint, test, version, build]
+    if: needs.version.outputs.version
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: trame-*
+          path: archives
+          merge-multiple: true
+      - run: npm ci --ignore-scripts --prefix .github/release
+      - run: .github/release/node_modules/.bin/semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com

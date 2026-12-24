@@ -2,6 +2,8 @@
 name = "trame"
 version = "0.1.0"
 edition = "2024"
+description = "Diagrams as code, compiled to finished SVG and PNG"
+repository = "https://github.com/hector-lachambre/trame"
 license = "Apache-2.0 AND CC-BY-ND-2.0 AND OFL-1.1"
 
 [dependencies]

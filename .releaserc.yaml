@@ -1,0 +1,25 @@
+# Releases, made by .github/workflows/ci.yml with semantic-release.
+branches: [main]
+tagFormat: v${version}
+
+plugins:
+  - - "@semantic-release/commit-analyzer"
+    - preset: conventionalcommits
+      releaseRules:
+        # Until 1.0.0, a breaking change is a minor version. Remove this rule to reach 1.0.0.
+        - { breaking: true, release: minor }
+  - - "@semantic-release/release-notes-generator"
+    - preset: conventionalcommits
+  - - "@semantic-release/changelog"
+    - changelogTitle: "# Changelog"
+  - - "@semantic-release/exec"
+    - verifyReleaseCmd: echo "version=${nextRelease.version}" >> "$GITHUB_OUTPUT"
+      prepareCmd: .github/set-version.sh ${nextRelease.version}
+  - - "@semantic-release/git"
+    - assets: [Cargo.toml, Cargo.lock, CHANGELOG.md]
+      message: "chore(release): ${nextRelease.version} [skip ci]"
+  - - "@semantic-release/github"
+    - assets: archives/*
+      successComment: false
+      failComment: false
+      releasedLabels: false
