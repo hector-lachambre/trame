@@ -1,0 +1,35 @@
+flowchart "Life of a claim"
+highlight assess
+
+event received
+step register description "number and owner"
+decision complete title "File complete?"
+step ask title "Ask for documents"
+decision covered title "Covered by the contract?"
+step refuse description "with the reason"
+step assess description "expert visit"
+decision fraud title "Fraud suspected?"
+step investigate
+decision confirmed title "Fraud confirmed?"
+step offer description "amount and delay"
+decision accepted title "Accepted?"
+step pay
+event closed
+received -> register
+register -> complete
+complete -> ask "no"
+ask -> complete "documents received"
+complete -> covered "yes"
+covered -> refuse "no"
+covered -> assess "yes"
+assess -> fraud
+fraud -> investigate "yes"
+fraud -> offer "no"
+investigate -> confirmed
+confirmed -> refuse "yes"
+confirmed -> offer "no"
+offer -> accepted
+accepted -> pay "yes"
+accepted -> assess "no, new expert"
+pay -> closed
+refuse -> closed

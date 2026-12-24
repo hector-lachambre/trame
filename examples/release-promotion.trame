@@ -1,0 +1,16 @@
+flowchart "Release promotion"
+links orthogonal
+highlight main
+
+step develop title "develop" description "a snapshot on every push" icon repo
+step release title "release" description "a new candidate on every fix" icon repo
+decision passed title "Acceptance passed?"
+step main title "main" description "the stable version" icon repo
+
+develop ->  release "sprint end"
+release ->  passed
+passed  ->  main    "yes"
+passed  ->  release "no, fix"
+main    ..> develop "back-merge"
+
+legend dashed "Automatic"

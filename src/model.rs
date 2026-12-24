@@ -1,0 +1,235 @@
+//! The resolved diagram: what the author wrote, with every reference checked.
+
+use crate::aws::Frame;
+use crate::diagnostic::Span;
+
+pub type NodeId = usize;
+pub type GroupId = usize;
+
+/// What a diagram is about. Each kind has its vocabulary, its look and its idea of a good composition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagramKind {
+    Architecture,
+    Flowchart,
+    Aws,
+    Sequence,
+}
+
+impl DiagramKind {
+    pub const ALL: [(&'static str, DiagramKind); 4] = [
+        ("architecture", DiagramKind::Architecture),
+        ("flowchart", DiagramKind::Flowchart),
+        ("aws", DiagramKind::Aws),
+        ("sequence", DiagramKind::Sequence),
+    ];
+
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(name, _)| *name == word).map(|(_, kind)| *kind)
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(_, kind)| *kind == self).map_or("", |(name, _)| name)
+    }
+
+    /// The roles an element can have.
+    pub fn roles(self) -> &'static [Role] {
+        use Role::*;
+        match self {
+            Self::Architecture | Self::Sequence => &[Service, Store, Queue, Person, External],
+            Self::Flowchart => &[Step, Decision, Event, Store, Person, External],
+            Self::Aws => &[Service, Person, External],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LinkStyle {
+    /// Rounded right angles.
+    #[default]
+    Orthogonal,
+    /// Elastic curves relaxed between the obstacles.
+    Curved,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stroke {
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Service,
+    Step,
+    Store,
+    Queue,
+    Person,
+    External,
+    Decision,
+    Event,
+    /// Anything in an AWS diagram: an icon, with its name underneath.
+    Icon,
+}
+
+impl Role {
+    pub const ALL: [(&'static str, Role); 8] = [
+        ("service", Role::Service),
+        ("step", Role::Step),
+        ("store", Role::Store),
+        ("queue", Role::Queue),
+        ("person", Role::Person),
+        ("external", Role::External),
+        ("decision", Role::Decision),
+        ("event", Role::Event),
+    ];
+
+    pub fn parse(word: &str) -> Option<Role> {
+        Self::ALL.iter().find(|(name, _)| *name == word).map(|(_, role)| *role)
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(_, role)| *role == self).map_or("", |(name, _)| name)
+    }
+
+    /// The icon a role carries when the author names none.
+    pub fn default_icon(self) -> Option<&'static str> {
+        match self {
+            Role::Service => Some("service"),
+            Role::Store => Some("store"),
+            Role::Queue => Some("queue"),
+            Role::Person => Some("person"),
+            Role::External => Some("external"),
+            Role::Step | Role::Decision | Role::Event | Role::Icon => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Node {
+    pub name: String,
+    pub role: Role,
+    pub title: String,
+    pub description: Option<String>,
+    pub icon: Option<String>,
+    pub highlighted: bool,
+    pub parent: Option<GroupId>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct Group {
+    pub name: String,
+    pub title: String,
+    /// The preset it follows, in an AWS diagram.
+    pub frame: Option<&'static Frame>,
+    pub parent: Option<GroupId>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Endpoint {
+    Node(NodeId),
+    Group(GroupId),
+}
+
+#[derive(Debug, Clone)]
+pub struct Edge {
+    pub from: Endpoint,
+    pub to: Endpoint,
+    pub label: Option<String>,
+    pub dashed: bool,
+    pub both_ways: bool,
+    pub span: Span,
+}
+
+/// One row of a sequence diagram.
+#[derive(Debug, Clone)]
+pub enum Step {
+    Message(Edge),
+    Section(String),
+}
+
+/// Cells covered by a node, both bounds included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Cells {
+    pub left: usize,
+    pub right: usize,
+    pub top: usize,
+    pub bottom: usize,
+}
+
+impl Cells {
+    pub fn single(column: usize, row: usize) -> Self {
+        Self { left: column, right: column, top: row, bottom: row }
+    }
+
+    pub fn union(self, other: Cells) -> Cells {
+        Cells {
+            left: self.left.min(other.left),
+            right: self.right.max(other.right),
+            top: self.top.min(other.top),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+
+    pub fn intersects(self, other: Cells) -> bool {
+        self.left <= other.right && other.left <= self.right && self.top <= other.bottom && other.top <= self.bottom
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Legend {
+    pub highlight: Option<String>,
+    pub dashed: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Diagram {
+    pub kind: DiagramKind,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub theme: Option<String>,
+    pub links: LinkStyle,
+    pub nodes: Vec<Node>,
+    pub groups: Vec<Group>,
+    pub steps: Vec<Step>,
+    pub legend: Legend,
+    /// Cells of each node, when the author wrote a `grid`.
+    pub grid: Option<Vec<Cells>>,
+}
+
+impl Diagram {
+    /// How scarce the room is: 0 up to 10 elements, 1 from 22 on.
+    pub fn crowding(&self) -> f64 {
+        ((self.nodes.len() as f64 - 10.0) / 12.0).clamp(0.0, 1.0)
+    }
+
+    pub fn edges(&self) -> impl Iterator<Item = &Edge> {
+        self.steps.iter().filter_map(|step| match step {
+            Step::Message(edge) => Some(edge),
+            Step::Section(_) => None,
+        })
+    }
+
+    /// Whether `group` holds the node, directly or through nested groups.
+    /// Levels of groups nested in a group: 0 for a group that only holds elements.
+    pub fn group_height(&self, group: GroupId) -> usize {
+        let depth = |group: GroupId| self.ancestors(Some(group)).count();
+        let nested = (0..self.groups.len()).filter(|&g| self.ancestors(Some(g)).any(|ancestor| ancestor == group));
+        nested.map(|g| depth(g) - depth(group)).max().unwrap_or(0)
+    }
+
+    pub fn group_contains(&self, group: GroupId, node: NodeId) -> bool {
+        self.ancestors(self.nodes[node].parent).any(|ancestor| ancestor == group)
+    }
+
+    /// The group itself, then each group around it.
+    pub fn ancestors(&self, group: Option<GroupId>) -> impl Iterator<Item = GroupId> + '_ {
+        std::iter::successors(group, |&g| self.groups[g].parent)
+    }
+
+    pub fn group_depth(&self, group: GroupId) -> usize {
+        self.ancestors(Some(group)).count() - 1
+    }
+}

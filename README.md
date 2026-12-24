@@ -1,0 +1,176 @@
+# trame
+
+A deterministic diagram compiler written in Rust: a text file goes in, a finished SVG and PNG come out.
+
+![Data platform](examples/data-platform.svg)
+
+Mermaid and D2 place elements with a single layout algorithm, and the result usually needs a second pass by hand. `trame`
+draws many compositions, scores the real drawings and keeps the best one. The same source and the same lock always give the
+same bytes.
+
+## Usage
+
+```sh
+cargo install --path .
+
+trame build diagram.trame --png      # diagram.svg and diagram.png, next to the source
+trame watch diagram.trame            # compile again on each save
+trame check docs/*.trame             # report errors only, for CI
+trame grid diagram.trame             # print the chosen composition as a grid block
+```
+
+`--out` sets the output folder, `--scale` the resolution of the PNG, `--theme` the theme.
+
+### Lock file
+
+The first compilation writes the composition it found in `diagram.trame.lock`, next to the source. Commit it: the next
+compilations reuse it, which takes a few milliseconds, and the drawing stays the same on every machine and after an update of
+`trame`.
+
+A new title, icon, highlight or theme keeps the composition. A new element, group or link makes the compiler look for another
+one, as does `trame build --recompose`. A source with a `grid` needs no lock.
+
+## Language
+
+One statement per line. A source starts with the kind of diagram and a title. Names can be used before they are declared,
+and the fields of an element come in any order.
+
+```
+architecture "Order processing"
+subtitle "From the shop to the carrier"
+highlight api
+
+person web title "Web shop" description "Next.js"
+
+group platform title "Commerce platform" {
+  service api title "Order API" description "validates and prices"
+  store orders description "PostgreSQL"
+  queue events
+}
+
+web -> api     "POST /orders"
+api -> orders  "writes"
+api ..> events
+
+legend dashed "Asynchronous"
+```
+
+| Statement | Meaning |
+|---|---|
+| `<role> <name> [title "…"] [description "…"] [icon …]` | An element. Without a title, `order-events` reads `Order events` |
+| `group <name> [title "…"] {` ... `}` | A frame around elements, can be nested |
+| `a -> b ["Label"]` | A link. `..>` is dashed, `<->` and `<..>` go both ways |
+| `a -> b, c` | One link to each target |
+| `highlight <name>` | The one element the reader should see first |
+| `legend dashed "…"`, `legend highlight "…"` | What the dashed links or the highlight mean |
+| `subtitle "…"` | A line under the title |
+| `links orthogonal`, `links curved` | Right angles (default) or curves |
+| `theme light`, `theme dark`, `theme "path.toml"` | The colours |
+| `grid {` ... `}` | An imposed composition, see below |
+| `section "…"` | A divider, in a sequence |
+
+Names are in lower case, with hyphens between words.
+
+### Kinds
+
+The kind decides which roles exist and how the drawing is composed.
+
+| Kind | Roles | Composition |
+|---|---|---|
+| `architecture` | `service`, `store`, `queue`, `person`, `external` | Groups as bands, wide elements above what they lead to |
+| `flowchart` | `step`, `decision`, `event`, `store`, `person`, `external` | A main path that goes down or folds, and never climbs |
+| `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
+| `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source |
+
+### AWS diagrams
+
+In an `aws` diagram each service is its official icon with its name underneath, and the groups have their official frames:
+`cloud`, `account`, `region`, `zone`, `vpc`, `public-subnet`, `private-subnet`, `security-group`, `auto-scaling-group`,
+`instance`, `data-center`, `server`, plus `group` for anything else.
+
+```
+aws "Orders API"
+
+person client icon aws/mobile-client
+
+region paris title "Region eu-west-3" {
+  service api title "API Gateway" icon aws/api-gateway
+  service orders title "DynamoDB" icon aws/dynamodb
+}
+
+client -> api     "HTTPS"
+api    -> orders
+```
+
+### Icons
+
+`icon browser` takes an icon of the built-in line set, `icon aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
+`trame icons` lists the first ones, and `trame icons aws gateway` searches the second ones.
+
+The AWS icons come from the [official package](https://aws.amazon.com/architecture/icons/) of July 2026, converted by
+[assets/aws/import.py](assets/aws/import.py). Their drawing is never changed: a dark background gets the version that AWS made
+for it. They stay the property of AWS and are not covered by the licence of the code, see [Licence](#licence).
+
+### Grid
+
+Without a `grid`, the compiler composes. With one, the author decides which cell each element sits in, as with
+`grid-template-areas` in CSS. `.` is an empty cell, and a repeated name stretches the element.
+
+```
+grid {
+  web  api  orders
+  .    api  events
+}
+```
+
+`trame grid` prints the composition the compiler chose, which is the easiest starting point.
+
+## Spacing
+
+Distance says what belongs together. The compiler deduces families from the links (parallel branches, an element that only
+serves another one, siblings, steps of a chain) and sizes each gap from them: 40 between siblings, 112 between strangers. Each
+level of nested groups also has more air than the groups it holds, inside and around its frame.
+
+## How it works
+
+1. **Composition** (`graph/place.rs`, `graph/profile.rs`): simulated annealing from fixed seeds explores hundreds of thousands
+   of placements against an estimate of the final quality, with the weights of the kind of diagram.
+2. **Routing** (`graph/route.rs`): each link takes the cheapest path through the lanes between cells. Nothing has a size yet.
+3. **Dimensions** (`graph/layout.rs`, `graph/families.rs`, `graph/labels.rs`): gaps follow the families, lanes get the room
+   their links need, and grow until every label fits.
+4. **Choice** (`graph/mod.rs`): the drawings are scored on crossings, bends, parallel links, links through foreign groups,
+   length, proportions, width and empty areas. The best ones are then modified and drawn again, as long as the score improves.
+5. **Relaxation** (`graph/relax.rs`): curved links become elastic ropes, pushed away by elements and by each other.
+6. **Audit** (`graph/audit.rs`): a drawing where a link runs over an element, or where a label touches anything, is refused.
+
+Steps 1 and 2 to 4 use every core. The results are compared in a fixed order, so the number of cores changes nothing.
+
+Text is measured with the embedded Inter fonts, which are also written in the SVG. A glyph they lack is an error.
+
+## Themes
+
+A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). A text colour under a contrast of 4.5:1 is refused.
+
+## Limits
+
+- Outside sequences, an element has no link to itself.
+- Up to about 17 elements, the texts stay readable on a page of 1200 pixels. With 28, the page has to be 1600 pixels wide, or
+  the diagram split in two.
+- The first compilation of a small diagram takes less than a second, one of 28 elements about 12 seconds. With its lock
+  file, any of them takes less than 50 milliseconds.
+- Layer stacks, state machines, timelines and entity models are not covered yet.
+
+## Development
+
+```sh
+cargo test --release   # unit tests, language, reference drawings, large diagrams, 120 random graphs
+cargo run -- build examples/*.trame   # after a deliberate change of the drawing
+```
+
+The visual direction and its reference drawings are in [design/](design/tokens.md). Where they differ, the code is right.
+
+## Licence
+
+The code is under the [Apache License 2.0](LICENSE). The AWS Architecture Icons and the Inter fonts are not covered by it:
+the icons belong to Amazon Web Services and are published under [CC BY-ND 2.0](assets/aws/LICENSE), the fonts are under the
+[SIL Open Font License](assets/fonts/OFL.txt). Details are in [NOTICE](NOTICE).

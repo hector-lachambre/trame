@@ -1,0 +1,8 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 1afc6a3db88aeb42
+grid {
+  client   api             intake  .
+  .        .               orders  archive
+  carrier  queue-shipping  events  invoices
+}

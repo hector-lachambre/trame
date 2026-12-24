@@ -1,0 +1,25 @@
+architecture "Deployment of a merge request"
+
+person dev title "Developer"
+service repo title "Repository" description "merge request" icon repo
+
+group cluster title "Kubernetes cluster" {
+  service runner description "ephemeral pod" icon pipeline
+  group preview title "Preview namespace" {
+    service web description "nginx" icon browser
+    service api title "API" description "3 replicas"
+    store db title "Database" description "seeded copy"
+  }
+}
+store registry title "Image registry" description "signed images" icon package
+
+dev    ->  repo     "push"
+repo   ->  runner   "job"
+runner ->  registry "push image"
+runner ->  preview  "helm upgrade"
+registry ..> preview "pull"
+web    ->  api      "/api"
+api    ->  db
+preview ..> repo    "URL of the preview"
+
+legend dashed "Runs once the image is ready"

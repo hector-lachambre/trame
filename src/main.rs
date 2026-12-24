@@ -1,0 +1,185 @@
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use clap::{Args, Parser, Subcommand};
+use notify::{RecursiveMode, Watcher};
+use trame::{Compiled, Diagnostic, Options};
+
+/// Compiles text into finished diagrams.
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compile sources to SVG, next to each source.
+    Build(Build),
+    /// Compile again each time a source changes.
+    Watch(Build),
+    /// Report errors without writing anything.
+    Check { sources: Vec<PathBuf> },
+    /// List the icons, those of AWS with `aws`: `trame icons aws gateway`.
+    Icons { words: Vec<String> },
+    /// Print the composition the compiler chose, as a `grid` block to paste in the source.
+    Grid { source: PathBuf },
+}
+
+#[derive(Args)]
+struct Build {
+    #[arg(required = true)]
+    sources: Vec<PathBuf>,
+    /// Folder for the results.
+    #[arg(short, long)]
+    out: Option<PathBuf>,
+    /// Also write a PNG.
+    #[arg(long)]
+    png: bool,
+    /// Pixels per unit in the PNG.
+    #[arg(long, default_value_t = 2.0)]
+    scale: f32,
+    /// `light`, `dark` or a theme file. Wins over the theme of the source.
+    #[arg(long)]
+    theme: Option<String>,
+    /// Look for a new composition instead of reusing the one of the `.trame.lock` file.
+    #[arg(long)]
+    recompose: bool,
+}
+
+fn main() -> ExitCode {
+    let succeeded = match Cli::parse().command {
+        Command::Build(build) => build.run(),
+        Command::Watch(build) => watch(&build),
+        Command::Check { sources } => each(&sources, |path, source| {
+            compile(path, source, folder(path), &Options { theme: None, lock: read_lock(path) }).map(drop)
+        }),
+        Command::Icons { words } => {
+            let (aws, search) = match words.split_first() {
+                Some((first, rest)) if first == "aws" => (true, rest.join("-")),
+                _ => (false, words.join("-")),
+            };
+            trame::icon_names(aws, &search).iter().for_each(|name| println!("{name}"));
+            true
+        }
+        Command::Grid { source } => {
+            let options = Options { theme: None, lock: read_lock(&source) };
+            report(&source, |text| trame::grid(text, &options).map(|grid| print!("{grid}")))
+        }
+    };
+    if succeeded { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+impl Build {
+    fn run(&self) -> bool {
+        each(&self.sources, |path, source| self.compile(path, source))
+    }
+
+    fn compile(&self, path: &Path, source: &str) -> trame::Result<()> {
+        // A theme given on the command line is relative to the current folder.
+        let base = if self.theme.is_some() { Path::new("") } else { folder(path) };
+        let lock = if self.recompose { None } else { read_lock(path) };
+        let Compiled { svg, lock, .. } = compile(path, source, base, &Options { theme: self.theme.clone(), lock })?;
+        let target = match &self.out {
+            Some(out) => out.join(path.file_name().unwrap_or_default()),
+            None => path.to_owned(),
+        };
+        if self.png {
+            write(&target.with_extension("png"), &trame::to_png(&svg, self.scale)?)?;
+        }
+        write(&target.with_extension("svg"), svg.as_bytes())?;
+        lock.map_or(Ok(()), |lock| write(&lock_path(path), lock.as_bytes()))
+    }
+}
+
+/// Compiles a source and prints its warnings.
+fn compile(path: &Path, source: &str, base: &Path, options: &Options) -> trame::Result<Compiled> {
+    let compiled = trame::compile(source, base, options)?;
+    for warning in &compiled.warnings {
+        eprint!("{}", warning.render(&path.display().to_string(), source));
+    }
+    Ok(compiled)
+}
+
+/// `diagram.trame.lock`, next to `diagram.trame`.
+fn lock_path(source: &Path) -> PathBuf {
+    let mut path = source.as_os_str().to_owned();
+    path.push(".lock");
+    path.into()
+}
+
+fn read_lock(source: &Path) -> Option<String> {
+    std::fs::read_to_string(lock_path(source)).ok()
+}
+
+fn folder(path: &Path) -> &Path {
+    path.parent().unwrap_or(Path::new(""))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> trame::Result<()> {
+    std::fs::write(path, bytes)
+        .map_err(|error| Diagnostic::new(format!("cannot write {}: {error}", path.display())))?;
+    println!("{}", path.display());
+    Ok(())
+}
+
+/// Handles every source, even after a failure. Tells whether all of them succeeded.
+fn each(sources: &[PathBuf], action: impl Fn(&Path, &str) -> trame::Result<()>) -> bool {
+    sources.iter().filter(|path| !report(path, |source| action(path, source))).count() == 0
+}
+
+/// Reads a source, hands it over, and prints the diagnostic if there is one.
+fn report(path: &Path, action: impl FnOnce(&str) -> trame::Result<()>) -> bool {
+    let source = match std::fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("error: cannot read {}: {error}", path.display());
+            return false;
+        }
+    };
+    match action(&source) {
+        Ok(()) => true,
+        Err(diagnostic) => {
+            eprint!("{}", diagnostic.render(&path.display().to_string(), &source));
+            false
+        }
+    }
+}
+
+fn watch(build: &Build) -> bool {
+    build.run();
+    let (sender, events) = mpsc::channel();
+    let watched = notify::recommended_watcher(sender).and_then(|mut watcher| {
+        for path in &build.sources {
+            // Editors replace the file when they save, so the folder is what must be watched.
+            let folder = if folder(path).as_os_str().is_empty() { Path::new(".") } else { folder(path) };
+            watcher.watch(folder, RecursiveMode::NonRecursive)?;
+        }
+        Ok(watcher)
+    });
+    let _watcher = match watched {
+        Ok(watcher) => watcher,
+        Err(error) => {
+            eprintln!("error: cannot watch the sources: {error}");
+            return false;
+        }
+    };
+    let is_source = |event: &notify::Event| {
+        !event.kind.is_access()
+            && event.paths.iter().any(|p| build.sources.iter().any(|s| s.file_name() == p.file_name()))
+    };
+    while let Ok(event) = events.recv() {
+        // One save sends several events: wait for them to settle.
+        let mut changed = event.is_ok_and(|event| is_source(&event));
+        while let Ok(event) = events.recv_timeout(Duration::from_millis(60)) {
+            changed |= event.is_ok_and(|event| is_source(&event));
+        }
+        if changed {
+            build.run();
+        }
+    }
+    true
+}

@@ -1,0 +1,17 @@
+trame
+Copyright 2026 Hector Lachambre
+
+The source code is licensed under the Apache License, Version 2.0 (see LICENSE).
+The files below are not covered by it and keep their own licence.
+
+AWS Architecture Icons (assets/aws/icons.svg)
+  Copyright Amazon Web Services, Inc. or its affiliates.
+  Source: https://aws.amazon.com/architecture/icons/
+  AWS publishes its icons under the Creative Commons Attribution-NoDerivs 2.0
+  licence in https://github.com/awslabs/aws-icons-for-plantuml. A copy of that
+  licence is in assets/aws/LICENSE.
+  The icons are gathered in a single file, their drawing is unchanged.
+  This project is not affiliated with, nor endorsed by, Amazon Web Services.
+
+Inter (assets/fonts)
+  Licensed under the SIL Open Font License 1.1 (see assets/fonts/OFL.txt).

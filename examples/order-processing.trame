@@ -1,0 +1,26 @@
+architecture "Order processing"
+highlight order
+
+person web title "Web shop" description "Next.js"
+
+group platform title "Commerce platform" {
+  service gateway title "API gateway" description "TLS, rate limits" icon gateway
+  service order title "Order service" description "validates and prices"
+  store orders description "PostgreSQL"
+  queue events title "Order events" description "Kafka topic"
+  service billing description "invoices and refunds"
+  service shipping description "labels and tracking"
+}
+
+external stripe description "card payments"
+external carrier title "Carrier API"
+
+web      ->  gateway           "HTTPS"
+gateway  ->  order             "POST /orders"
+order    ->  orders            "writes"
+order    ..> events            "order.created"
+events   ..> billing, shipping
+billing  ->  stripe            "charge"
+shipping ->  carrier           "book pickup"
+
+legend dashed "Asynchronous"

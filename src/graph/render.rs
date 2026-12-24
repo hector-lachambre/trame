@@ -1,0 +1,268 @@
+//! Paints a laid out graph.
+
+use super::{BEND_RADIUS, Drawing, Path, outline};
+use crate::geometry::{Point, Rect, Size, crossing};
+use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, Role};
+use crate::shapes::{Content, ICON, LID, is_frameless};
+use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
+use crate::text::{Fonts, GROUP_TITLE, LABEL, NAME};
+use crate::theme::Theme;
+
+const FRAME_RADIUS: f64 = 32.0;
+const FRAME_WIDTH: f64 = 1.5;
+/// The icon in the corner of an AWS group.
+pub const FRAME_ICON: f64 = 36.0;
+/// Opening of a frame where a link goes through.
+const DOORWAY: f64 = 24.0;
+/// Space left on each side of a link that passes over another.
+const BRIDGE: f64 = 8.0;
+/// Height of a capital letter of a name.
+const CAP_HEIGHT: f64 = 16.0;
+/// Space between the bottom of an icon and the baseline of the name.
+const ICON_LIFT: f64 = 30.0;
+/// Empty border of an icon, as a share of its size.
+const ICON_INSET: f64 = 0.12;
+/// Space between the baseline of a name and the one of its description.
+const DESCRIPTION_DROP: f64 = 27.0;
+
+pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme: &Theme, fonts: &Fonts) -> String {
+    let mut canvas = Canvas::new(theme, fonts);
+    let (width, top) = canvas.header(diagram, drawing.size.width);
+    let shift = Point::new(((width - drawing.size.width) / 2.0).round(), top);
+    let drawing = drawing.clone().translated(shift);
+    let edges: Vec<&Edge> = diagram.edges().collect();
+
+    for (group, frame) in drawing.groups.iter().enumerate() {
+        match diagram.groups[group].frame {
+            Some(preset) => canvas.frame(*frame, preset.color.unwrap_or(&theme.ink), preset.stroke),
+            None => {
+                let fill = theme.group(diagram.group_depth(group));
+                canvas.rect(*frame, FRAME_RADIUS, fill, Some((&theme.frame, FRAME_WIDTH)));
+            }
+        }
+    }
+    let backdrop = |point: Point| -> &str {
+        if diagram.kind == DiagramKind::Aws {
+            return &theme.canvas;
+        }
+        let mut around = drawing.groups.iter().enumerate().filter(|(_, frame)| frame.contains(point));
+        // Nested groups come after the group that holds them.
+        around.next_back().map_or(&theme.canvas, |(group, _)| theme.group(diagram.group_depth(group)))
+    };
+    open_doorways(&mut canvas, &drawing, &backdrop);
+
+    // The straightest links are painted last and pass over the others.
+    let mut order: Vec<usize> = (0..edges.len()).collect();
+    order.sort_by_key(|&link| (std::cmp::Reverse(winding(&drawing.links[link])), std::cmp::Reverse(link)));
+    for (rank, &link) in order.iter().enumerate() {
+        for &under in &order[..rank] {
+            bridge(&mut canvas, &drawing.links[link], &drawing.links[under], &backdrop);
+        }
+        let edge = edges[link];
+        canvas.link(&match &drawing.links[link] {
+            Path::Angular(corners) => Link::angular(corners, BEND_RADIUS, edge.dashed, edge.both_ways),
+            Path::Curve(points) => Link::curve(points, edge.dashed, edge.both_ways),
+        });
+    }
+
+    for (node, (rect, content)) in diagram.nodes.iter().zip(drawing.nodes.iter().zip(contents)) {
+        shape(&mut canvas, node, *rect);
+        if is_final(diagram, node) {
+            let inner = rect.inflate(-6.0);
+            let color = if node.highlighted { &theme.on_accent } else { &theme.outline };
+            canvas.rect(inner, inner.height / 2.0, "none", Some((color, OUTLINE_WIDTH)));
+        }
+        text(&mut canvas, node, *rect, content);
+    }
+    for (group, area) in diagram.groups.iter().zip(&drawing.titles) {
+        let Some(preset) = group.frame else {
+            let at = Point::new(area.x, area.bottom() - 7.0);
+            canvas.text(&group.title, at, GROUP_TITLE, &theme.symbol, Anchor::Start);
+            continue;
+        };
+        let mut at = Point::new(area.x + 16.0, area.bottom() - 11.0);
+        if let Some(icon) = preset.icon {
+            canvas.icon(icon, Point::new(area.x + FRAME_ICON / 2.0, area.y + FRAME_ICON / 2.0), FRAME_ICON, &theme.ink);
+            at.x = area.x + FRAME_ICON + 12.0;
+        }
+        canvas.text(&group.title, at, GROUP_TITLE, &theme.ink, Anchor::Start);
+    }
+    for (edge, area) in edges.iter().zip(&drawing.labels) {
+        if let (Some(label), Some(area)) = (&edge.label, area) {
+            let at = Point::new(area.x + area.width / 2.0, area.bottom() - 5.0);
+            canvas.text(label, at, LABEL, &theme.ink, Anchor::Middle);
+        }
+    }
+    canvas.finish(diagram, Size { width, height: top + drawing.size.height + MARGIN })
+}
+
+/// How far a link is from a straight line, in whole units so that ties fall back to source order.
+fn winding(path: &Path) -> i64 {
+    let points = path.points();
+    let direct = points[0].distance(points[points.len() - 1]);
+    (crate::geometry::length(points) - direct).round() as i64
+}
+
+fn meetings<'a>(a: &'a [Point], b: &'a [Point]) -> impl Iterator<Item = (Point, Point)> + 'a {
+    a.windows(2).flat_map(move |s| {
+        b.windows(2).filter_map(move |t| {
+            let point = crossing((s[0], s[1]), (t[0], t[1]))?;
+            let length = s[0].distance(s[1]);
+            Some((point, Point::new((s[1].x - s[0].x) / length, (s[1].y - s[0].y) / length)))
+        })
+    })
+}
+
+/// Opens each frame where a link crosses it.
+fn open_doorways<'t>(canvas: &mut Canvas, drawing: &Drawing, backdrop: &impl Fn(Point) -> &'t str) {
+    for path in &drawing.links {
+        for frame in &drawing.groups {
+            for (point, _) in meetings(path.points(), &outline(*frame)) {
+                let upright = (point.x - frame.x).abs() < 0.5 || (point.x - frame.right()).abs() < 0.5;
+                let (dx, dy) = if upright { (0.0, DOORWAY / 2.0) } else { (DOORWAY / 2.0, 0.0) };
+                let outside = Point::new(
+                    if upright { point.x + 2.0 * (point.x - frame.center().x).signum() } else { point.x },
+                    if upright { point.y } else { point.y + 2.0 * (point.y - frame.center().y).signum() },
+                );
+                let (a, b) = (Point::new(point.x - dx, point.y - dy), Point::new(point.x + dx, point.y + dy));
+                canvas.gap(a, b, backdrop(outside), 3.0);
+            }
+        }
+    }
+}
+
+/// Interrupts the link underneath on both sides of a crossing.
+fn bridge<'t>(canvas: &mut Canvas, over: &Path, under: &Path, backdrop: &impl Fn(Point) -> &'t str) {
+    for (point, direction) in meetings(over.points(), under.points()) {
+        let along = |distance: f64| Point::new(point.x + direction.x * distance, point.y + direction.y * distance);
+        canvas.gap(along(-4.0), along(4.0), backdrop(point), LINK_WIDTH + 2.0 * BRIDGE);
+    }
+}
+
+fn shape(canvas: &mut Canvas, node: &Node, rect: Rect) {
+    if is_frameless(node) {
+        return;
+    }
+    let theme = canvas.theme;
+    let base =
+        if matches!(node.role, Role::Store | Role::Queue | Role::Decision) { &theme.shape } else { &theme.surface };
+    let (fill, line, seam) = if node.highlighted {
+        (&theme.accent, &theme.accent, &theme.on_accent)
+    } else {
+        (base, &theme.outline, &theme.outline)
+    };
+    let stroke = Some((line.as_str(), OUTLINE_WIDTH));
+    let seam = Some((seam.as_str(), OUTLINE_WIDTH));
+    let Rect { x, y, width, height } = rect;
+    let (right, bottom) = (rect.right(), rect.bottom());
+    match node.role {
+        Role::Store => {
+            let (lid, low) = (y + LID, bottom - LID);
+            let body = format!(
+                "M{x} {lid}C{x} {} {right} {} {right} {lid}V{low}C{right} {} {x} {} {x} {low}Z",
+                y - 6.0,
+                y - 6.0,
+                bottom + 6.0,
+                bottom + 6.0
+            );
+            canvas.path(&body, fill, stroke);
+            canvas.path(&format!("M{x} {lid}C{x} {} {right} {} {right} {lid}", y + 42.0, y + 42.0), "none", seam);
+        }
+        Role::Queue => {
+            canvas.rect(rect, 32.0, fill, stroke);
+            let left = format!("M{} {y}C{} {y} {} {bottom} {} {bottom}", x + 34.0, x + 4.0, x + 4.0, x + 34.0);
+            let mirrored =
+                format!("M{} {y}C{} {y} {} {bottom} {} {bottom}", right - 34.0, right - 4.0, right - 4.0, right - 34.0);
+            canvas.path(&left, "none", seam);
+            canvas.path(&mirrored, "none", seam);
+        }
+        Role::Decision => canvas.path(&diamond(rect), fill, stroke),
+        Role::Event => canvas.rect(rect, height / 2.0, fill, stroke),
+        Role::Icon => {}
+        Role::Service | Role::Step | Role::Person | Role::External => {
+            canvas.rect(rect, 20.0_f64.min(width / 2.0), fill, stroke)
+        }
+    }
+}
+
+/// An event the flow ends on.
+fn is_final(diagram: &Diagram, node: &Node) -> bool {
+    let is_node = |end: Endpoint| matches!(end, Endpoint::Node(n) if diagram.nodes[n].name == node.name);
+    node.role == Role::Event
+        && diagram.edges().any(|edge| is_node(edge.to))
+        && !diagram.edges().any(|edge| is_node(edge.from))
+}
+
+/// A diamond with rounded corners, drawn from one quadrant mirrored three times.
+fn diamond(rect: Rect) -> String {
+    let center = rect.center();
+    let (sx, sy) = (rect.width / 336.0, rect.height / 184.0);
+    let at = |x: f64, y: f64, mx: f64, my: f64| {
+        format!("{} {}", num(center.x + mx * (x - 168.0) * sx), num(center.y + my * (y - 92.0) * sy))
+    };
+    let quadrant = |mx: f64, my: f64, clockwise: bool| {
+        let p = |x, y| at(x, y, mx, my);
+        if clockwise {
+            format!("Q{} {}L{}Q{} {}", p(174.658, 0.0), p(186.0, 6.0), p(324.0, 79.0), p(336.0, 85.348), p(336.0, 92.0))
+        } else {
+            format!("Q{} {}L{}Q{} {}", p(336.0, 85.348), p(324.0, 79.0), p(186.0, 6.0), p(174.658, 0.0), p(168.0, 0.0))
+        }
+    };
+    format!(
+        "M{}{}{}{}{}Z",
+        at(168.0, 0.0, 1.0, 1.0),
+        quadrant(1.0, 1.0, true),
+        quadrant(1.0, -1.0, false),
+        quadrant(-1.0, -1.0, true),
+        quadrant(-1.0, 1.0, false)
+    )
+}
+
+fn text(canvas: &mut Canvas, node: &Node, rect: Rect, content: &Content) {
+    let theme = canvas.theme;
+    let (ink, secondary, symbol) = if node.highlighted {
+        (&theme.on_accent, &theme.on_accent_secondary, &theme.on_accent)
+    } else {
+        (&theme.ink, &theme.secondary, &theme.symbol)
+    };
+    let center = rect.center();
+    if node.role == Role::Icon {
+        if let Some(icon) = &node.icon {
+            canvas.icon(icon, center, ICON, symbol);
+        }
+        let below = Point::new(center.x, center.y + ICON / 2.0 + 28.0);
+        let next = canvas.lines(&content.name, below, NAME, ink, Anchor::Middle);
+        canvas.lines(
+            &content.description,
+            Point::new(center.x, next - 2.0),
+            content.description_style,
+            secondary,
+            Anchor::Middle,
+        );
+        return;
+    }
+    let roomy = rect.height >= 160.0 && node.role != Role::Store;
+    let size = if is_frameless(node) || roomy { 40.0 } else { 32.0 };
+    // From the first baseline: up to the top of what is visible, then down to its bottom.
+    let above = if node.icon.is_some() { ICON_LIFT + size * (1.0 - ICON_INSET) } else { CAP_HEIGHT };
+    let names = NAME.line_height * (content.name.len() - 1) as f64;
+    let texts = match content.description.len() {
+        0 => 0.0,
+        lines => DESCRIPTION_DROP + content.description_style.line_height * (lines - 1) as f64,
+    };
+    let first = if is_frameless(node) {
+        // The links aim at the middle of the box, between the icon and the name.
+        center.y + 16.0 - (names + (texts - DESCRIPTION_DROP).max(0.0)) / 2.0
+    } else {
+        // The front of a store starts under its lid.
+        let middle = if node.role == Role::Store { center.y + LID } else { center.y };
+        middle + (above - names - texts) / 2.0
+    };
+    let first = first.round();
+    if let Some(icon) = &node.icon {
+        canvas.icon(icon, Point::new(center.x, first - ICON_LIFT - size / 2.0), size, symbol);
+    }
+    let last = canvas.lines(&content.name, Point::new(center.x, first), NAME, ink, Anchor::Middle);
+    let below = Point::new(center.x, last - NAME.line_height + DESCRIPTION_DROP);
+    canvas.lines(&content.description, below, content.description_style, secondary, Anchor::Middle);
+}

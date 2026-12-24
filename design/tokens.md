@@ -1,0 +1,131 @@
+# Trame visual specification
+
+The three reference SVGs use `light`. Switch to `dark` by token, keeping every coordinate. Units are SVG user units at 1 px per unit. The origin is at the top left. All strokes are centred, fully opaque, with round caps and joins unless specified. Coordinates in the typography rules are alphabetic baselines.
+
+## Colour
+
+| Token | light | dark |
+| --- | --- | --- |
+| `canvas` | `#FFFFFF` | `#101925` |
+| `surface` | `#FFFFFF` | `#1B2A3D` |
+| `shape` | `#E6EEF6` | `#24374D` |
+| `group.1` | `#F3F7FB` | `#162334` |
+| `group.2` | `#EAF1F8` | `#1C2C40` |
+| `group.3` | `#E1EAF4` | `#22354B` |
+| `group.4` | `#D9E5F0` | `#283E56` |
+| `frame` | `#C6D4E1` | `#485F79` |
+| `outline` | `#91A5BA` | `#8098B3` |
+| `ink` | `#15253B` | `#F2F6FC` |
+| `secondary` | `#394E64` | `#C2D1E2` |
+| `symbol` | `#304961` | `#D8E6F7` |
+| `link` | `#3E536B` | `#C2D1E2` |
+| `lifeline` | `#94A9BC` | `#7089A4` |
+| `accent` | `#244EDD` | `#99B6FF` |
+| `onAccent` | `#FFFFFF` | `#101F39` |
+| `onAccentSecondary` | `#F3F6FF` | `#1A2B4B` |
+| `sectionRule` | `#ACC0F8` | `#526CAA` |
+
+Use solid sRGB fills. The lowest text contrast across these pairings is 5.48:1 in light (`secondary` on `group.4`) and 6.10:1 in dark (`onAccentSecondary` on `accent`), rounded down. Use `accent` as text only on `canvas`. Reserve it for one focal node or, in a sequence without a focal participant, the first section divider.
+
+## Typography
+
+Use the bundled Inter Regular, Medium and SemiBold faces. Shape the complete run with kerning, normal tracking and no synthetic weights. Measure advances for layout and glyph bounds for collisions. Embed the three WOFF2 faces in browser SVGs and load the matching TTFs into the renderer.
+
+| Text | Size | Weight | Line height | Colour |
+| --- | ---: | ---: | ---: | --- |
+| Diagram title | 38 | 600 | 48 | ink |
+| Diagram subtitle | 20 | 400 | 28 | secondary |
+| Group title | 21 | 600 | 28 | symbol |
+| Node name, participant, decision | 22 | 600 | 28 | ink |
+| Node description | 18, up to 20 in a dense diagram | 400 | 24 | secondary |
+| Edge label, message, legend | 18 | 500 | 24 | ink |
+| Section title | 21 | 600 | 28 | accent or ink |
+
+Keep the supplied case. Break at spaces, prefer the fewest lines, then minimise the difference in line widths. Keep paths and event identifiers intact. Expand the grid for an unbreakable run. For small screens, provide a larger view if an 18 px label would fall below 14 display pixels.
+
+## Canvas and groups
+
+- Fill the whole viewBox with `canvas`. Reserve 48 on each side including the bottom. Align the first title baseline to (48, 76). The first available diagram row begins at y = 128. Centre the composition within the remaining space.
+- Put an optional subtitle at (48, 112) and move the diagram down 32. Each additional title or subtitle line adds its line height to everything below it. Omit empty fields.
+- Right-align the legend to width − 48, baseline 70. Its line sample is 54 long, centred at y = 64, tip 18 before the label. Use the actual shaft and head. Round the measured label width to the nearest 2 px. Separate entries by 32. If the title has less than 40 clearance, move the legend below the header, left-align its sample at 48 and allocate 40 more height. Explain only encodings supplied by the diagram.
+- Frame a group with a 1.5 `frame` stroke and radius 32. Starting at depth 1, use `group.1` through `group.4` and repeat `group.4` beyond depth 4. Inset content by 40 on the left, right and bottom and 80 at the top. Place the title at (40, 49) relative to the frame. Each additional title line adds 28 to the top inset.
+- At each boundary crossing, interrupt the frame for 24 centred on the route. Use a 3 wide stroke in the parent fill with butt caps, then draw the route. Keep the title and its 16 px clearance free of links.
+
+## Nodes
+
+Round width and height up to multiples of 8. Use the maximum width in each column and maximum height in each row. Expand the outline with its cell and centre the content again. All visible outlines and internal seams are 1.75 wide. In the table, `w` and `h` are the final dimensions. Padding is the minimum horizontal and vertical inset for the content.
+
+| Role | Fill | Stroke | Shape and radius | Minimum size | Padding x / y | Default icon |
+| --- | --- | --- | --- | --- | --- | --- |
+| service | surface | outline | Rectangle, 20 | 240 × 128 | 24 / 16 | service |
+| store | shape | outline | Cylinder, cap depth 18 | 240 × 128 | 24 / 12 below lid | none |
+| queue | shape | outline | Rectangle, 32, two curved seams | 240 × 128 | 40 / 16 | queue |
+| person | none | none | Open box, 0 | 136 × 128 | 8 / 8 | person |
+| external | none | none | Open box, 0 | 144 × 128 | 8 / 8 | external |
+| decision | shape | outline | Rounded diamond, offsets below | 336 × 184 | 16 / 12 inside sloping edges | none |
+| event | surface | outline | Stadium, h / 2 | 144 × 64 | 32 / 16 | none |
+
+### Content placement
+
+Use the centre of the node as (0, 0). Centre every line horizontally. The pictogram may be overridden independently of the role. The gateway uses `gateway` and the three branches use `repo`.
+
+- With an icon and description, set the name baseline at +16 and description at +43. The icon's bottom edge sits at −14. Add 28 for each extra name line and 24 for each extra description line, shifting the whole stack up by half the added height.
+- Use size 32 for enclosed nodes below 160 high, size 40 for taller ones and for open nodes. Centre the icon at (0, −14 − size / 2). Scale the 24 × 24 viewBox uniformly, including the 1.75 `currentColor` stroke. Resolve it to `symbol` before rasterisation.
+- If the entire row has no description, lower the icon and name by 14. If any sibling has a description, keep the name baselines aligned, as for Stripe and Carrier API. Text alone uses baseline +8, shifted up by 14 per additional name line.
+- A focal node keeps its geometry. Replace fill and outline with `accent`, name and icon with `onAccent`, description with `onAccentSecondary`. Draw seams in `onAccent`. An open focal node gains a radius 20 enclosure and service padding. Only the flagged node gets this treatment.
+
+### Shape construction
+
+Use local coordinates from the top left for these paths.
+
+- Start the **store** at (0, 18). Draw the top cubic to (w, 18) with controls (0, −6) and (w, −6). Continue vertically to (w, h − 18), then mirror the top curve across the horizontal centre and close. For the lid seam use controls (0, 42) and (w, 42) from (0, 18) to (w, 18). The name and description baselines are h / 2 + 10 and h / 2 + 37. With only a name use h / 2 + 22.
+- Draw the left **queue** seam from (34, 0) to (34, h) with cubic controls (4, 0) and (4, h). Reflect it across x = w / 2 for the right seam.
+- For a 336 × 184 **decision**, draw the top right quadrant with `M168 0 Q174.658 0 186 6 L324 79 Q336 85.348 336 92`. Reflect across both centrelines, join into one closed path and scale coordinates by w / 336 and h / 184. Keep stroke width constant. Centre the question on one or two lines, with baselines +8 or −6 and +22 relative to the centre. Grow until the padded text fits.
+- Centre the **event** name on baseline +8. Use a single outline for start and a second 1.75 outline inset 6 with radius h / 2 − 6 for end. Reserve 8 extra horizontal padding at each end for the double outline.
+
+## Links and labels
+
+Use a 2.75 `link` shaft, solid by default. Start and finish normal to the node boundary. Put each endpoint 1 outside the outline centreline, or exactly on the reserved box for an open node. Use the actual curve for cylinder and diamond intersections. There are no port marks.
+
+**Arrowhead**
+
+Fill with `link`, no stroke. The tip is (0, 0), pointing along +x. End the shaft 11 before the tip for a 1 px overlap at the notch. Rotate this path to the approach tangent and translate to the tip.
+
+```svg
+M0 0 L-13 6.5 Q-14.5 7 -14 5.5 L-12 0 L-14 -5.5 Q-14.5 -7 -13 -6.5 Z
+```
+
+**Dashes**
+
+Use a 9 dash and a nominal 8 gap, phase 0. Fit whole dashes to the shaft so both ends carry ink. For shaft arc length L ≥ 24, use `n = max(1, round((L - 9) / 17))` gaps and `gap = (L - 9 * (n + 1)) / n`. Round the gap to 0.001 for SVG. Reserve at least 35 from source to tip for a dashed link. The legend uses a shaft of 43 and three dashes.
+
+**Routing**
+
+- Keep 24 between unrelated centrelines and 20 between a centreline and any unrelated node. Reserve at least 32 between ports sharing a side and 16 from the end of a rounded corner. Prefer straight runs between aligned ports.
+- For organic links, fit cubic Béziers to the relaxed path. Constrain the first and last control vectors to the port normals, and keep tangents continuous through intermediate knots. For a clear S bend with parallel endpoint tangents, use source and destination control distances of 0.50 and 0.52 times the axial shaft span, rounded to the nearest pixel with halves rounded up. The two Kafka branches use 42 and 43 for an 83 span. Mirror paired branches about the source centreline.
+- For orthogonal links, replace each bend with a tangent quarter circle of radius `min(32, incoming / 2, outgoing / 2)`. Keep at least 16 straight before a head. The correction loop has two radius 32 bends. Its vertical run sits 128 to the right of the decision tip.
+- Avoid crossings. When unavoidable, route the straighter edge over the other. Break ties in source order, first on top. Omit 8 of the lower centreline on each side of the intersection, preserving the dash phase. No jump arc or junction dot. Keep crossings at least 24 from a head or bend.
+
+**Labels**
+
+Place text without a box. Centre a horizontal label between ports, baseline 14 above the run. For a vertical run set the baseline 6 below its midpoint, left edge 16 to its right. Mirror to the left with end alignment on a right-hand return. Keep at least 8 of clear space around glyphs, including heads, frames and other labels. Shift along the run first, then enlarge the gap in multiples of 8. When crossing a frame, centre the label on the clear side. On a curve use a horizontal tangent as the guide and allow 2 of optical adjustment.
+
+## Sequence diagrams
+
+- Divide the width inside the 48 margins into equal lanes. Participant centres are `48 + (i + 0.5) * pitch` for zero-based i. At 1200 with four participants the pitch is 276. Allow at least 20 on each side of an adjacent message and 24 on each side of a participant name. Widen all lanes equally if needed.
+- Leave participants unframed. Use a 40 icon centred at y = 148 and a name on baseline 203. The Browser actor uses the browser icon, Application uses service, Identity provider uses key and Directory uses store. For an explicit focal participant, set only its icon and name to `accent`.
+- Start lifelines at 228. Stroke 1.75 in `lifeline`, dash 5, gap 7. Draw behind messages. Extend to 24 after the final message, trimming to the last complete dash. At an intervening label, remove the dashes touching the region from 36 above the message to the message itself. Preserve the phase. The sign-in arrow crosses the Application lane with its lifeline interrupted between 377 and 420.
+- First message y = 288. Advance 64 per message plus 24 per extra label line. Use the standard shaft, head and label. Put the tip exactly on the receiving lifeline and start exactly on the sending lifeline. Dashed returns use the same fitted pattern. The source defines whether a message is dashed.
+- For a self-call, leave to the right, turn twice with radius 16 and return 40 below the start. Use total width `max(96, ceil8(label width + 48))`, where ceil8 rounds up to the next multiple of 8. Centre the label over the outgoing straight segment. Advance 64 from the return. Mirror for the last lane.
+- Place a section rule 40 below the preceding message. Left-align the title at x = 48, baseline rule y + 7. Begin the 2 wide rule 20 after the measured title, rounded to the nearest pixel, and end at width − 48. Use `accent` and `sectionRule` for the first section without a focal participant. Otherwise use `ink` and `frame`. End lifelines at the last full dash through the preceding message plus 1. Restart 32 below the rule. The next message sits 80 below the rule.
+- The eight message y coordinates are 288, 352, 416, 480, 544, 664, 728 and 832. The Session rule sits at 584 and the self-call returns at 768. These values assume one title line and no subtitle.
+
+## Reference dimensions
+
+| Target | Canvas | Column centres | Row centres | Cell sizes |
+| --- | --- | --- | --- | --- |
+| Order processing | 1264 × 872 | 116, 400, 792, 1144 | 272, 496, 720 | Widths 136, 240, 240, 144 and height 128 |
+| Release promotion | 1200 × 768 | 272, 816 | 232, 584 | 336 × 184 |
+| Sign in with an organisation account | 1200 × 904 | 186, 462, 738, 1014 | Message ordinates above | Lane pitch 276 |
+
+The Commerce platform frame begins at (240, 128) and measures 712 × 696. Its two queue exits start 64 left of the queue centre and arrive on the centre axes of Billing and Shipping. In Release promotion, the correction loop reaches x = 1112. All diagrams use the same typography at native size.

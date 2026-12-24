@@ -1,0 +1,40 @@
+flowchart "Delivery pipeline"
+highlight deploy-prd
+
+event commit
+step lint
+step unit-tests
+step build-image
+step scan-image description "vulnerabilities"
+step sign-image
+store registry description "signed images"
+step deploy-dev title "Deploy to dev"
+step end-to-end-tests title "End-to-end tests"
+step deploy-uat title "Deploy to uat"
+step load-tests
+decision approved title "Release approved?"
+step deploy-prd title "Deploy to production"
+step smoke-tests
+decision healthy title "Healthy?"
+step roll-back
+event done
+commit -> lint, unit-tests
+lint -> build-image
+unit-tests -> build-image
+build-image -> scan-image
+scan-image -> sign-image
+sign-image -> registry "push"
+registry -> deploy-dev
+deploy-dev -> end-to-end-tests
+end-to-end-tests -> deploy-uat
+deploy-uat -> load-tests
+load-tests -> approved
+approved -> deploy-prd "yes"
+approved -> commit "no, fix"
+registry ..> deploy-prd "pull"
+deploy-prd -> smoke-tests
+smoke-tests -> healthy
+healthy -> done "yes"
+healthy -> roll-back "no"
+roll-back -> done
+legend dashed "Reads the image"

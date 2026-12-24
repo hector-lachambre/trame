@@ -1,0 +1,68 @@
+architecture "Retail platform"
+subtitle "Production, two teams, one cluster"
+highlight gateway
+
+person shopper
+person agent title "Support agent"
+service cdn title "CDN" description "static assets" icon browser
+service waf title "WAF" description "rate limits" icon gateway
+
+group cluster title "Kubernetes cluster" {
+  group front {
+    service shop description "Next.js" icon browser
+    service back-office description "Angular" icon browser
+  }
+  service gateway title "API gateway" description "routing, tokens" icon gateway
+  group core title "Core services" {
+    service catalog
+    service cart
+    service orders
+    service payments
+    service stock
+    service customers
+  }
+  group async title "Asynchronous" {
+    queue bus title "Event bus" description "Kafka"
+    service mailer icon mail
+    service indexer
+    service billing
+  }
+}
+
+group data {
+  store catalog-database description "PostgreSQL"
+  store orders-database description "PostgreSQL"
+  store customers-database description "PostgreSQL"
+  store cache description "Redis"
+  store search title "Search index" description "OpenSearch"
+  store lake title "Data lake" description "object storage"
+}
+
+external stripe
+external carrier
+external smtp title "Mail relay"
+external sso title "Identity provider"
+
+shopper -> cdn
+cdn -> waf
+waf -> shop
+agent -> back-office
+shop, back-office -> gateway
+gateway -> sso "verify token"
+gateway -> catalog, cart, orders, customers
+catalog -> catalog-database
+cart -> cache "sessions"
+orders -> orders-database
+orders -> payments "authorise"
+orders -> stock "reserve"
+payments -> stripe
+stock -> carrier "book pickup"
+customers -> customers-database
+orders ..> bus "order.created"
+bus ..> mailer, indexer, billing
+mailer -> smtp
+indexer -> search
+billing -> lake "invoices"
+catalog -> search "query"
+
+legend dashed "Asynchronous"

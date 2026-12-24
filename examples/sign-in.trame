@@ -1,0 +1,17 @@
+sequence "Sign in with an organisation account"
+
+person browser icon browser
+service app title "Application"
+service provider title "Identity provider" icon key
+store directory
+
+browser   ->  app       "open /dashboard"
+app       ..> browser   "302 to the identity provider"
+browser   ->  provider  "sign in"
+provider  ->  directory "look up the account"
+directory ..> provider  "groups"
+
+section "Session"
+provider  ->  app       "authorization code"
+app       ->  app       "create the session"
+app       ..> browser   "dashboard"

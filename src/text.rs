@@ -1,0 +1,146 @@
+//! Text measurement with the embedded fonts, shaped the way a browser shapes it.
+
+use rustybuzz::{Face, UnicodeBuffer};
+
+use crate::diagnostic::{Diagnostic, Result};
+
+pub const FONT_FAMILY: &str = "Inter";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Weight {
+    Regular,
+    Medium,
+    SemiBold,
+}
+
+impl Weight {
+    pub const ALL: [Weight; 3] = [Weight::Regular, Weight::Medium, Weight::SemiBold];
+
+    pub fn css(self) -> u16 {
+        match self {
+            Weight::Regular => 400,
+            Weight::Medium => 500,
+            Weight::SemiBold => 600,
+        }
+    }
+
+    pub fn ttf(self) -> &'static [u8] {
+        match self {
+            Weight::Regular => include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+            Weight::Medium => include_bytes!("../assets/fonts/Inter-Medium.ttf"),
+            Weight::SemiBold => include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+        }
+    }
+
+    pub fn woff2(self) -> &'static [u8] {
+        match self {
+            Weight::Regular => include_bytes!("../assets/fonts/Inter-Regular.woff2"),
+            Weight::Medium => include_bytes!("../assets/fonts/Inter-Medium.woff2"),
+            Weight::SemiBold => include_bytes!("../assets/fonts/Inter-SemiBold.woff2"),
+        }
+    }
+}
+
+/// Size, weight and leading of a kind of text.
+#[derive(Debug, Clone, Copy)]
+pub struct Style {
+    pub size: f64,
+    pub weight: Weight,
+    pub line_height: f64,
+}
+
+pub const TITLE: Style = Style { size: 38.0, weight: Weight::SemiBold, line_height: 48.0 };
+pub const SUBTITLE: Style = Style { size: 20.0, weight: Weight::Regular, line_height: 28.0 };
+pub const GROUP_TITLE: Style = Style { size: 21.0, weight: Weight::SemiBold, line_height: 28.0 };
+pub const NAME: Style = Style { size: 22.0, weight: Weight::SemiBold, line_height: 28.0 };
+pub const DESCRIPTION: Style = Style { size: 18.0, weight: Weight::Regular, line_height: 24.0 };
+pub const LABEL: Style = Style { size: 18.0, weight: Weight::Medium, line_height: 24.0 };
+
+/// The descriptions of a graph. A page of 1200 pixels shrinks a large diagram, so they start from a larger size:
+/// 18 up to 10 elements, 20 from 16 on.
+pub fn description(crowding: f64) -> Style {
+    Style { size: 18.0 + (4.0 * crowding).min(2.0).round(), ..DESCRIPTION }
+}
+
+pub struct Fonts {
+    faces: [Face<'static>; 3],
+}
+
+impl Default for Fonts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Fonts {
+    pub fn new() -> Self {
+        Self {
+            faces: Weight::ALL.map(|weight| Face::from_slice(weight.ttf(), 0).expect("the embedded fonts are valid")),
+        }
+    }
+
+    pub fn width(&self, text: &str, style: Style) -> f64 {
+        let face = &self.faces[style.weight as usize];
+        let mut buffer = UnicodeBuffer::new();
+        buffer.push_str(text);
+        let advance: i32 = rustybuzz::shape(face, &[], buffer).glyph_positions().iter().map(|p| p.x_advance).sum();
+        f64::from(advance) * style.size / f64::from(face.units_per_em())
+    }
+
+    pub fn widest(&self, lines: &[String], style: Style) -> f64 {
+        lines.iter().map(|line| self.width(line, style)).fold(0.0, f64::max)
+    }
+
+    /// Breaks a text at its spaces: as few lines as possible, then lines as even as possible.
+    pub fn wrap(&self, text: &str, style: Style, limit: f64) -> Vec<String> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let greedy = |limit: f64| {
+            let mut lines: Vec<String> = Vec::new();
+            for word in &words {
+                match lines.last_mut() {
+                    Some(line) if self.width(&format!("{line} {word}"), style) <= limit => {
+                        line.push(' ');
+                        line.push_str(word);
+                    }
+                    _ => lines.push((*word).to_owned()),
+                }
+            }
+            lines
+        };
+        let lines = greedy(limit);
+        // The narrowest limit that keeps the same number of lines gives the most even ones.
+        let (mut low, mut high) = (0.0, limit);
+        for _ in 0..12 {
+            let middle = f64::midpoint(low, high);
+            if greedy(middle).len() > lines.len() { low = middle } else { high = middle }
+        }
+        greedy(high)
+    }
+
+    /// Refuses a text the embedded fonts cannot draw, rather than leaving it to a fallback font.
+    pub fn check(&self, text: &str) -> Result<()> {
+        match text.chars().find(|&c| self.faces[0].glyph_index(c).is_none()) {
+            None => Ok(()),
+            Some(missing) => Err(Diagnostic::new(format!("the embedded font has no `{missing}` ({text:?})"))
+                .help("Latin letters, punctuation, arrows and common signs are available")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrapping_balances_the_lines() {
+        let lines = Fonts::new().wrap("a new candidate on every single fix", DESCRIPTION, 240.0);
+        assert_eq!(lines, ["a new candidate", "on every single fix"]);
+    }
+
+    #[test]
+    fn unknown_glyphs_are_refused() {
+        let fonts = Fonts::new();
+        assert!(fonts.check("Café → 100 %").is_ok());
+        assert!(fonts.check("漢字").is_err());
+    }
+}

@@ -1,0 +1,14 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure e481a94631cc0fbf
+grid {
+  shopper  cdn       waf      agent        .
+  .        .         shop     back-office  .
+  .        .         gateway  gateway      sso
+  .        .         .        cart         cache
+  carrier  stock     .        customers    customers-database
+  .        orders    orders   catalog      catalog-database
+  stripe   payments  .        .            orders-database
+  .        bus       bus      indexer      search
+  smtp     mailer    billing  .            lake
+}

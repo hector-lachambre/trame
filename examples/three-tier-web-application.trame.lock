@@ -1,0 +1,8 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 4220742a6eb2cf49
+grid {
+  dns    visitor   cdn    .
+  web-a  balancer  web-b  files
+  db-a   .         db-b   .
+}

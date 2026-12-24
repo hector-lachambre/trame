@@ -1,0 +1,9 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 07706d39a3644b77
+grid {
+  events  apis        crm         crm    .
+  bus     connectors  connectors  sync   .
+  raw     raw         models      marts  bi
+  .       .           checks      .      .
+}

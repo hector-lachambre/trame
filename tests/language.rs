@@ -1,0 +1,155 @@
+//! What the author sees: errors that point at the right place, and stable results.
+
+use std::path::Path;
+
+use trame::{Compiled, Diagnostic, Options, compile, grid};
+
+fn error(source: &str) -> Diagnostic {
+    compile(source, Path::new("."), &Options::default()).expect_err("the source is wrong")
+}
+
+fn assert_error(source: &str, line: usize, message: &str, help: &str) {
+    let error = error(source);
+    assert_eq!(error.span.map(|span| span.line), Some(line), "{error:?}");
+    assert!(error.message.contains(message), "{error:?}");
+    assert!(error.help.as_deref().unwrap_or_default().contains(help), "{error:?}");
+}
+
+#[test]
+fn a_typo_is_suggested() {
+    let start = "architecture \"T\"\n";
+    assert_error(&format!("{start}service gateway\ngatway -> gateway"), 3, "`gatway` is not declared", "`gateway`");
+    assert_error(&format!("{start}servise api"), 2, "`servise` is not a statement", "`service`");
+    assert_error(&format!("{start}service api titel \"API\""), 2, "unknown field `titel`", "`title`");
+    assert_error(&format!("{start}service api icon browzer"), 2, "unknown icon", "`icon browser`");
+    assert_error(&format!("{start}service api icon aws/lamda"), 2, "unknown icon", "aws/lambda");
+}
+
+#[test]
+fn structural_mistakes_are_refused() {
+    let start = "architecture \"T\"\n";
+    assert_error("service api", 1, "not a kind of diagram", "`flowchart`");
+    assert_error(&format!("{start}service a\nservice a"), 3, "declared twice", "own name");
+    assert_error(&format!("{start}group g {{\nservice a"), 2, "never closed", "}");
+    assert_error(&format!("{start}highlight a\nservice a\nhighlight a"), 4, "given twice", "keep one");
+    assert_error(&format!("{start}service a\na -> a"), 3, "to itself", "description");
+    assert_error(&format!("{start}group g {{\nservice a\n}}\na -> g"), 5, "something it contains", "elements");
+    assert_error(&format!("{start}service a\nlegend dashed \"Later\""), 3, "never uses", "remove");
+}
+
+#[test]
+fn a_text_without_a_name_is_refused() {
+    assert_error("architecture \"T\"\nservice a \"A\"", 2, "has no name", "`title");
+    assert_error("architecture \"T\"\ngroup g \"G\" {\nservice a\n}", 2, "has no name", "`title");
+}
+
+#[test]
+fn names_follow_one_convention() {
+    assert_error("architecture \"T\"\nservice Order_API", 2, "not a valid name", "`order-api`");
+    assert_error("architecture \"T\"\nservice title", 2, "word of the language", "`main-title`");
+}
+
+#[test]
+fn arrows_of_other_languages_are_explained() {
+    let source = "architecture \"T\"\nservice a\nservice b\na --> b";
+    assert_error(source, 4, "`-->` is not a link", "`..>`");
+}
+
+#[test]
+fn each_kind_has_its_vocabulary() {
+    assert_error("architecture \"T\"\ndecision ok", 2, "does not belong in `architecture`", "`flowchart`");
+    assert_error("architecture \"T\"\nvpc main {\nservice a\n}", 2, "only exists in an AWS diagram", "`aws`");
+    assert_error("aws \"T\"\nstore orders", 2, "does not belong in `aws`", "aws/dynamodb");
+    assert_error("aws \"T\"\nservice orders", 2, "has no icon", "aws/lambda");
+}
+
+#[test]
+fn fields_come_in_any_order_and_titles_have_a_default() {
+    let one = "architecture \"T\"\nservice order-api description \"validates\" icon browser";
+    let other = "architecture \"T\"\nservice order-api icon browser title \"Order api\" description \"validates\"";
+    let svg = |source| compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    assert_eq!(svg(one), svg(other));
+}
+
+#[test]
+fn an_unexplained_dashed_link_is_a_warning() {
+    let warnings = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().warnings;
+    let source = "architecture \"T\"\nservice a\nservice b\na ..> b";
+    assert_eq!(warnings(source).len(), 1);
+    assert!(warnings(source)[0].render("t.trame", source).starts_with("warning: "));
+    assert!(warnings(&format!("{source}\nlegend dashed \"Later\"")).is_empty());
+}
+
+#[test]
+fn grid_mistakes_are_refused() {
+    let nodes = "architecture \"T\"\nservice a\nservice b\n";
+    assert_error(&format!("{nodes}grid {{\na\n}}"), 3, "no cell", "row");
+    assert_error(&format!("{nodes}grid {{\na b\na\n}}"), 6, "1 cells", "`.`");
+    assert_error(&format!("{nodes}grid {{\na b\n. a\n}}"), 5, "rectangle", "adjacent");
+}
+
+#[test]
+fn a_diagnostic_underlines_the_mistake() {
+    let source = "architecture \"T\"\nservice api\napi -> dbb";
+    let rendered = error(source).render("t.trame", source);
+    assert!(rendered.contains("--> t.trame:3:8"), "{rendered}");
+    assert!(rendered.contains("3 | api -> dbb\n  |        ^^^"), "{rendered}");
+}
+
+#[test]
+fn the_grid_of_the_source_is_respected() {
+    let source = "architecture \"T\"\nservice a\nservice b\nservice c\na -> b, c\ngrid {\n  a  b\n  a  c\n}";
+    assert_eq!(grid(source, &Options::default()).unwrap(), "grid {\n  a  b\n  a  c\n}\n");
+}
+
+fn with_lock(source: &str, lock: &str) -> Compiled {
+    let options = Options { lock: Some(lock.to_owned()), ..Options::default() };
+    compile(source, Path::new("examples"), &options).unwrap()
+}
+
+#[test]
+fn a_lock_survives_a_new_wording_and_not_a_new_structure() {
+    let source = "architecture \"T\"\nservice a\nservice b\nservice c\na -> b, c";
+    let found = compile(source, Path::new("."), &Options::default()).unwrap().lock.unwrap();
+    let (header, _) = found.split_once("grid").unwrap();
+    let lock = format!("{header}grid {{\n  c  a  b\n}}\n");
+    let composition = |source: &str, lock: &str| {
+        grid(source, &Options { lock: Some(lock.to_owned()), ..Options::default() }).unwrap()
+    };
+    let kept = "grid {\n  c  a  b\n}\n";
+    assert_eq!(composition(source, &lock), kept);
+    assert_eq!(composition(&source.replace("service b", "service b title \"Billing\" icon browser"), &lock), kept);
+    assert_eq!(composition(&format!("{source}\nhighlight a\nlinks curved"), &lock), kept);
+
+    let recomposed = |source: &str, lock: &str| with_lock(source, lock).lock.is_some();
+    assert!(!recomposed(source, &lock));
+    assert!(recomposed(&format!("{source}\nb -> c"), &lock));
+    assert!(recomposed(source, &lock.replace("c  a  b", "c  a")), "a damaged lock is replaced");
+    assert!(recomposed(source, "<<<<<<< HEAD"));
+    assert!(!recomposed(&format!("{source}\ngrid {{\na b c\n}}"), &lock), "the grid of the author wins");
+}
+
+/// The examples are compiled again and compared byte for byte with the committed files.
+/// After a deliberate change of the drawing: `cargo run --release -- build --recompose examples/*.trame`.
+#[test]
+fn examples_are_up_to_date() {
+    let mut count = 0;
+    for entry in std::fs::read_dir("examples").unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "trame") {
+            let source = std::fs::read_to_string(&path).unwrap();
+            let expected = std::fs::read_to_string(path.with_extension("svg")).unwrap();
+            let found = compile(&source, Path::new("examples"), &Options::default()).unwrap();
+            assert!(found.svg == expected, "{} has changed", path.display());
+            if let Some(lock) = found.lock {
+                let committed = std::fs::read_to_string(path.with_extension("trame.lock")).unwrap();
+                assert!(lock == committed, "the lock of {} has changed", path.display());
+                let kept = with_lock(&source, &lock);
+                assert!(kept.svg == expected, "the lock of {} gives another drawing", path.display());
+                assert!(kept.lock.is_none());
+            }
+            count += 1;
+        }
+    }
+    assert!(count > 0);
+}
