@@ -31,6 +31,8 @@ pub struct Obstacles<'a> {
     pub nodes: &'a [Rect],
     pub titles: &'a [Rect],
     pub frames: &'a [Rect],
+    /// The labels that already have a place.
+    pub labels: &'a [Rect],
     /// The symbols at the ends of the links.
     pub symbols: &'a [Rect],
     /// For each link, the frames that hold neither of its ends.
@@ -64,7 +66,7 @@ impl<'a> Line<'a> {
 
 /// Places every label, or returns the links whose label has no valid position.
 ///
-/// When `strict`, a position that another link could claim is not valid either.
+/// When `strict`, a position that another link could claim is not valid either, nor one right under another label.
 pub fn place(
     links: &[Vec<Point>],
     [sizes, narrow]: [&[Option<Size>]; 2],
@@ -103,10 +105,14 @@ pub fn place(
         let find = |Size { width, height }: Size| {
             let around =
                 |rect: Rect| Rect::centered(rect.center(), rect.width + 2.0 * width, rect.height + 2.0 * height);
-            let is_free = |rect: &Rect| placed.iter().flatten().all(|other| !around(*other).overlaps(*rect));
+            let others = || placed.iter().flatten().chain(obstacles.labels);
+            let is_free = |rect: &Rect| others().all(|other| !around(*other).overlaps(*rect));
             candidates.iter().map(|(_, rect)| *rect).find(is_free)
         };
-        match find(obstacles.between_labels).or_else(|| find(LABEL_CLEARANCE)) {
+        // Two labels side by side can do with less, but one under the other they would read as a single text.
+        let stacked = Size { height: obstacles.between_labels.height, ..LABEL_CLEARANCE };
+        let least = if strict { stacked } else { LABEL_CLEARANCE };
+        match find(obstacles.between_labels).or_else(|| find(least)) {
             Some(rect) => placed[link] = Some(rect),
             None => failed.push(link),
         }

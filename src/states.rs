@@ -170,6 +170,7 @@ pub fn narrow_label(kind: DiagramKind, label: &str, fonts: &Fonts) -> Option<Vec
     (kind == DiagramKind::States && label_lines(kind, label, fonts).len() == 1 && lines.len() == 2).then_some(lines)
 }
 
+/// Lines of at most `limit`, unless a single word is longer.
 fn broken(label: &str, limit: f64, fonts: &Fonts) -> Vec<String> {
     let mut breaks: Vec<usize> = [" [", " / "].iter().flat_map(|mark| label.match_indices(mark)).map(|m| m.0).collect();
     breaks.extend([0, label.len()]);

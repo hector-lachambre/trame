@@ -899,17 +899,29 @@ impl<'a> Problem<'a> {
             let is_rival =
                 |&link: &usize| link != after && self.links[link].0 == self.links[after].0 && step(link) == into;
             // The arrow at the edge of the group points at the disc, not at an element in front of it.
-            let outer = self.links[if is_start { before } else { after }];
-            let hides = |(from, to): (NodeId, NodeId)| {
-                (0..spots.len())
-                    .filter(|&node| node != from && node != to && spots[node].is_between(spots[from], spots[to]))
-                    .count()
+            let (from, to) = self.links[if is_start { before } else { after }];
+            let is_hidden = (0..spots.len())
+                .any(|node| node != from && node != to && spots[node].is_between(spots[from], spots[to]));
+            let rivals = (0..self.links.len()).filter(is_rival).count();
+            let misleading = usize::from(turns_back) + usize::from(is_hidden) + rivals;
+            // Another way in leads to the same disc, and not to the element that its arrow would point at.
+            let disc = self.links[after].0;
+            let group = self.diagram.nodes[disc].parent.expect("a passage goes through the disc of a group");
+            let faces = |from: NodeId, node: NodeId| {
+                let aligned = steps(spots[from].x, spots[node].x) == 0 || steps(spots[from].y, spots[node].y) == 0;
+                node != disc && aligned && self.diagram.group_contains(group, node)
             };
-            let misleading =
-                usize::from(turns_back) + (0..self.links.len()).filter(is_rival).count() + hides(outer).min(1);
+            let strays = (0..self.links.len())
+                .filter(|&link| {
+                    is_start && link != before && self.links[link].1 == disc && {
+                        let [x, y] = step(link);
+                        x != 0 && y != 0 && (0..spots.len()).any(|node| faces(self.links[link].0, node))
+                    }
+                })
+                .count();
             // The arrow of the disc itself is the shortest one, and has no reason to turn.
             let own = if is_start { out } else { into };
-            2 * (misleading + usize::from(is_askew(own))) + usize::from(is_askew(into) || is_askew(out))
+            2 * (misleading + usize::from(is_askew(own))) + strays + usize::from(is_askew(into) || is_askew(out))
         };
         MISREAD * self.passages.iter().map(misread).sum::<usize>() as f64
     }

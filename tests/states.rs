@@ -187,6 +187,21 @@ fn random_states(seed: u64) -> String {
 }
 
 #[test]
+fn a_lock_survives_a_new_wording_and_not_a_new_transition() {
+    let source =
+        "states \"T\"\nstate a\nstart -> a\ngroup g {\nstate b\nstart -> b\nb -> end\n}\na -> g \"go\"\ng -> end";
+    let with = |source: &str, lock: Option<String>| {
+        compile(source, Path::new("."), &Options { lock, ..Options::default() }).unwrap()
+    };
+    let first = with(source, None);
+    let kept = with(source, first.lock.clone());
+    assert!(kept.lock.is_none());
+    assert_eq!(kept.svg, first.svg);
+    assert!(with(&source.replace("go", "submit"), first.lock.clone()).lock.is_none());
+    assert!(with(&format!("{source}\ng -> a"), first.lock).lock.is_some());
+}
+
+#[test]
 fn random_states_compile() {
     let next = AtomicU64::new(0);
     let check = || {

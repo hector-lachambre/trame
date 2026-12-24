@@ -502,6 +502,7 @@ fn place_labels(
         if needs.symbol > 0.0 { links.iter().flat_map(|link| symbols(link)).collect() } else { Vec::new() };
     symbols.extend(loops.iter().flat_map(Loop::areas).map(|area| area.inflate(LOOP_CLEARANCE)));
     let obstacles = labels::Obstacles {
+        labels: &loops.iter().map(|own| own.label).collect::<Vec<_>>(),
         symbols: &symbols,
         nodes: &layout.nodes,
         titles: &titles,
