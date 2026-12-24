@@ -1,0 +1,63 @@
+//! Reads the finished drawings as a browser does, without any help from the compiler: every word can be read.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use trame::{Options, compile};
+
+fn sources(folder: &str) -> Vec<PathBuf> {
+    let files = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path());
+    let mut sources: Vec<PathBuf> = files.filter(|path| path.extension().is_some_and(|e| e == "trame")).collect();
+    sources.sort();
+    sources
+}
+
+fn check(theme: &str) {
+    let mut found = Vec::new();
+    for path in sources("examples") {
+        let source = std::fs::read_to_string(&path).unwrap();
+        let lock = std::fs::read_to_string(path.with_extension("trame.lock")).ok();
+        let options = Options { theme: Some(theme.to_owned()), lock };
+        let svg = compile(&source, Path::new("examples"), &options).unwrap().svg;
+        let problems = common::unreadable(&svg, source.contains("delta"));
+        found.extend(problems.into_iter().map(|problem| format!("{}: {problem}", path.display())));
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn the_examples_can_be_read() {
+    check("light");
+}
+
+#[test]
+fn the_examples_can_be_read_in_the_dark() {
+    check("dark");
+}
+
+/// The reader itself has to see what is wrong.
+#[test]
+fn an_unreadable_drawing_is_noticed() {
+    let page = |content: &str| {
+        let style = "font-family=\"Inter\" font-size=\"20\" font-weight=\"400\"";
+        let content = content.replace("<text", &format!("<text {style}"));
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\" width=\"200\" height=\"100\">\
+             <rect width=\"200\" height=\"100\" fill=\"#FFFFFF\"/>{content}</svg>"
+        )
+    };
+    let word = "<text x=\"40\" y=\"50\" fill=\"#15253B\">orders</text>";
+    let problems = |content: &str, is_comparison| common::unreadable(&page(content), is_comparison);
+    assert_eq!(problems(word, false), Vec::<String>::new());
+
+    let through = "<path d=\"M20 44L180 44\" stroke=\"#B4281E\" stroke-width=\"2\"/>";
+    assert!(problems(&format!("{through}{word}"), false)[0].contains("behind"));
+    assert!(problems(&format!("{through}{word}"), true).is_empty());
+    let across = "<path d=\"M60 20L60 80\" stroke=\"#B4281E\" stroke-width=\"2\"/>";
+    assert!(problems(&format!("{across}{word}"), true)[0].contains("behind"));
+
+    assert!(problems(&word.replace("40", "160"), false)[0].contains("leaves the page"));
+    assert!(problems(&format!("{word}{}", word.replace("50", "56")), false)[0].contains("touches"));
+    assert!(problems(&word.replace("#15253B", "#9AA5B1"), false)[0].contains("contrast"));
+}

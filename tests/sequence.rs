@@ -1,5 +1,7 @@
 //! Sequence diagrams: asynchronous messages, replies and fragments.
 
+mod common;
+
 use std::fmt::Write;
 use std::path::Path;
 
@@ -98,11 +100,8 @@ fn fragments_show_their_condition() {
 
 #[test]
 fn random_sequences() {
-    let mut state = 11_u64;
-    let mut below = |bound: usize| {
-        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((state >> 33) % bound as u64) as usize
-    };
+    let mut random = common::Random(11);
+    let mut below = |bound: usize| random.below(bound);
     for seed in 0..200 {
         let lanes = 1 + below(9);
         let mut source = format!("sequence \"Random {seed}\"\n");
@@ -132,7 +131,21 @@ fn random_sequences() {
             writeln!(source, "n{} {arrow} n{} \"{label}\"", below(lanes), below(lanes)).unwrap();
         }
         (0..open.len() + usize::from(in_section)).for_each(|_| source.push_str("}\n"));
-        let result = compile(&source, Path::new("."), &Options::default());
-        assert!(result.is_ok(), "{}\n{source}", result.unwrap_err().render("random.trame", &source));
+        common::drawn(&source).unwrap_or_else(|problem| panic!("{problem}"));
     }
+}
+
+#[test]
+fn a_call_to_itself_stays_on_the_page() {
+    let label = "a message long enough to need a second line in a dense drawing";
+    let alone = format!("sequence \"T\"\nservice api\napi -> api \"{label}\"");
+    common::drawn(&alone).unwrap_or_else(|problem| panic!("{problem}"));
+    // The last participant of a crowded exchange calls itself on the left, where its neighbour stands.
+    let lanes: Vec<String> = (0..9).map(|lane| format!("service n{lane} \"Participant {lane}\"")).collect();
+    let crowded = common::drawn(&format!("sequence \"T\"\n{}\nn8 -> n8 \"{label}\"", lanes.join("\n"))).unwrap();
+    let (_, texts) = common::texts(&crowded);
+    let neighbour = texts.iter().find(|text| text.content == "Participant 7").unwrap().area;
+    let message = texts.iter().filter(|text| label.contains(&text.content)).map(|text| text.area.left());
+    let middle = f32::midpoint(neighbour.left(), neighbour.right());
+    assert!(message.fold(f32::MAX, f32::min) > middle, "the message covers the lifeline of its neighbour");
 }

@@ -1,9 +1,12 @@
 //! Swimlanes: the mistakes of the author, what the drawing guarantees, and random processes.
 
+mod common;
+
 use std::fmt::Write;
 use std::ops::Range;
 use std::path::Path;
 
+use common::Random;
 use trame::{Compiled, Options, compile, grid};
 
 const CLAIM: &str = "swimlane \"Expense claim\"
@@ -302,19 +305,6 @@ const TITLES: [&str; 8] = [
 ];
 const TEAMS: [&str; 5] = ["Customer", "Support desk", "Finance team", "Regional inspection office", "Legal"];
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.below(from.len())]
-    }
-}
-
 /// A process through one to five lanes, with branches, loops and parallel steps.
 fn random_process(seed: u64) -> String {
     let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 3);
@@ -347,13 +337,7 @@ fn random_process(seed: u64) -> String {
 
 /// The compiler audits its own drawings, so a success means that nothing overlaps.
 fn compile_seeds(seeds: Range<u64>) {
-    let failures: Vec<String> = seeds
-        .filter_map(|seed| {
-            let source = random_process(seed);
-            let error = compile(&source, Path::new("."), &Options::default()).err()?;
-            Some(format!("{}\n{source}", error.render("random.trame", &source)))
-        })
-        .collect();
+    let failures: Vec<String> = seeds.filter_map(|seed| common::drawn(&random_process(seed)).err()).collect();
     assert!(failures.is_empty(), "{} processes failed\n{}", failures.len(), failures.join("\n"));
 }
 

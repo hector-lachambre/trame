@@ -1,8 +1,11 @@
 //! Timelines: what their author sees when a date is wrong, and what every drawing guarantees.
 
+mod common;
+
 use std::fmt::Write;
 use std::path::Path;
 
+use common::{Random, drawn};
 use resvg::usvg::{self, FontdbResolver, Group, Node, Resolvers, Tree, fontdb::Database};
 use trame::{Options, compile, grid};
 
@@ -187,15 +190,6 @@ const TITLES: [&str; 7] = [
 const DESCRIPTIONS: [&str; 5] =
     ["", "", "6 hotels", "decided by the incident lead", "connection pool exhausted, no data lost"];
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-}
-
 /// Entries at every precision, over a span that goes from an hour to a century.
 fn random_timeline(seed: u64) -> String {
     let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 3);
@@ -282,7 +276,7 @@ fn uprights(svg: &str) -> Vec<(f32, f32, f32)> {
 }
 
 fn assert_clean(source: &str) {
-    let svg = svg(source);
+    let svg = drawn(source).unwrap_or_else(|problem| panic!("{problem}"));
     let (size, texts) = boxes(&svg);
     let uprights = uprights(&svg);
     let bars = areas(&svg);

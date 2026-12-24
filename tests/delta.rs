@@ -1,8 +1,11 @@
 //! Two versions of a diagram: what is refused, what the drawing guarantees, and random sources.
 
+mod common;
+
 use std::fmt::Write;
 use std::path::Path;
 
+use common::Random;
 use trame::{Compiled, Diagnostic, Options, compile};
 
 fn compiled(source: &str) -> Compiled {
@@ -236,19 +239,6 @@ fn dashed_lengths(svg: &str) -> Vec<f64> {
     ends.filter_map(|(from, to)| point(from).zip(point(to))).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).collect()
 }
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        ((self.0 >> 33) % bound as u64) as usize
-    }
-
-    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
-        from[self.below(from.len())]
-    }
-}
-
 /// The options that are not empty, between their brackets.
 fn options(options: &[&str]) -> String {
     let options: Vec<&str> = options.iter().copied().filter(|option| !option.is_empty()).collect();
@@ -363,6 +353,7 @@ fn compile_seeds(words: &Words, seeds: std::ops::Range<u64>) {
     for seed in seeds {
         let source = random_delta(words, seed);
         let first = compiled(&source);
+        assert_eq!(common::unreadable(&first.svg, true), Vec::<String>::new(), "seed {seed}\n{source}");
         // Three dashes of 9 and the two spaces between them, or the link reads as a broken line.
         let shortest = dashed_lengths(&first.svg).into_iter().fold(f64::INFINITY, f64::min);
         assert!(shortest >= 3.0 * 9.0 + 2.0 * 7.0, "seed {seed} has a dashed link of {shortest}\n{source}");
