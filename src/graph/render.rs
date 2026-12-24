@@ -9,7 +9,7 @@ use crate::model::{Change, Diagram, Edge, Endpoint, Node, Role};
 use crate::numbers;
 use crate::phases::Brackets;
 use crate::pool;
-use crate::shapes::{Content, ICON, LID, Paint, is_frameless};
+use crate::shapes::{Content, DIAMOND_BOX, DIAMOND_CORNERS, ICON, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::table;
 use crate::text::{self, Fonts, GROUP_TITLE, LABEL, NAME, label_lines, narrow_label};
@@ -321,21 +321,19 @@ fn is_final(diagram: &Diagram, node: &Node) -> bool {
 /// A diamond with rounded corners, drawn from one quadrant mirrored three times.
 fn diamond(rect: Rect) -> String {
     let center = rect.center();
-    let (sx, sy) = (rect.width / 336.0, rect.height / 184.0);
-    let at = |x: f64, y: f64, mx: f64, my: f64| {
-        format!("{} {}", num(center.x + mx * (x - 168.0) * sx), num(center.y + my * (y - 92.0) * sy))
+    let middle = Point::new(DIAMOND_BOX.width / 2.0, DIAMOND_BOX.height / 2.0);
+    let (sx, sy) = (rect.width / DIAMOND_BOX.width, rect.height / DIAMOND_BOX.height);
+    let at = |point: Point, mx: f64, my: f64| {
+        let (x, y) = (center.x + mx * (point.x - middle.x) * sx, center.y + my * (point.y - middle.y) * sy);
+        format!("{} {}", num(x), num(y))
     };
     let quadrant = |mx: f64, my: f64, clockwise: bool| {
-        let p = |x, y| at(x, y, mx, my);
-        if clockwise {
-            format!("Q{} {}L{}Q{} {}", p(174.658, 0.0), p(186.0, 6.0), p(324.0, 79.0), p(336.0, 85.348), p(336.0, 92.0))
-        } else {
-            format!("Q{} {}L{}Q{} {}", p(336.0, 85.348), p(324.0, 79.0), p(186.0, 6.0), p(174.658, 0.0), p(168.0, 0.0))
-        }
+        let [[start, a, b], [c, d, end]] = DIAMOND_CORNERS.map(|corner| corner.map(|point| at(point, mx, my)));
+        if clockwise { format!("Q{a} {b}L{c}Q{d} {end}") } else { format!("Q{d} {c}L{b}Q{a} {start}") }
     };
     format!(
         "M{}{}{}{}{}Z",
-        at(168.0, 0.0, 1.0, 1.0),
+        at(DIAMOND_CORNERS[0][0], 1.0, 1.0),
         quadrant(1.0, 1.0, true),
         quadrant(1.0, -1.0, false),
         quadrant(-1.0, -1.0, true),

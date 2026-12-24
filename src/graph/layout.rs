@@ -422,9 +422,9 @@ impl<'a> Dimensioner<'a> {
             }
         };
         let edges: Vec<_> = self.diagram.edges().collect();
-        let boundary = |endpoint: Endpoint, side: Side, across: f64| match endpoint {
+        let boundary = |endpoint: Endpoint, side: Side, across: f64, has_head: bool| match endpoint {
             Endpoint::Group(group) => shapes::on_side(groups[group], side, across),
-            Endpoint::Node(node) => shapes::attach(&self.diagram.nodes[node], nodes[node], side, across),
+            Endpoint::Node(node) => shapes::attach(&self.diagram.nodes[node], nodes[node], side, across, has_head),
         };
         let links: Vec<Vec<Point>> = self
             .chains
@@ -432,12 +432,13 @@ impl<'a> Dimensioner<'a> {
             .enumerate()
             .map(|(link, chain)| {
                 let route = &self.routes[link];
-                let mut points = vec![boundary(edges[link].from, route.exit(), position(chain[0]))];
+                let mut points =
+                    vec![boundary(edges[link].from, route.exit(), position(chain[0]), edges[link].both_ways)];
                 for pair in chain.windows(2) {
                     let (a, b) = (position(pair[0]), position(pair[1]));
                     points.push(if self.segments[pair[0]].horizontal { Point::new(b, a) } else { Point::new(a, b) });
                 }
-                points.push(boundary(edges[link].to, route.entry(), position(chain[chain.len() - 1])));
+                points.push(boundary(edges[link].to, route.entry(), position(chain[chain.len() - 1]), true));
                 points
             })
             .collect();

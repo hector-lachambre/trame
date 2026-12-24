@@ -3,7 +3,7 @@
 use crate::geometry::{Point, Rect, Side, Size};
 use crate::loops;
 use crate::model::{Diagram, Endpoint, Node, Role};
-use crate::svg::OUTLINE_WIDTH;
+use crate::svg::{HEAD_LENGTH, OUTLINE_WIDTH};
 use crate::table;
 use crate::text::{self, Fonts, NAME, Style};
 use crate::theme::Theme;
@@ -12,6 +12,8 @@ use crate::theme::Theme;
 pub const LID: f64 = 18.0;
 /// Space between the outline of an element and the tip of a link.
 const TOUCH: f64 = 1.0;
+/// Between the side of an arrowhead and the slope of a diamond.
+const HEAD_CLEARANCE: f64 = 2.5;
 /// Smallest decision.
 const DIAMOND: Size = Size { width: 272.0, height: 136.0 };
 const TEXT_LIMIT: f64 = 288.0;
@@ -166,11 +168,11 @@ pub fn is_decision(diagram: &Diagram, endpoint: Endpoint) -> bool {
     matches!(endpoint, Endpoint::Node(node) if diagram.nodes[node].role == Role::Decision)
 }
 
-/// The point where a link touches a side of an element, at `across` along that side.
-pub fn attach(node: &Node, rect: Rect, side: Side, across: f64) -> Point {
+/// The point where a link touches a side of an element, at `across` along that side, with an arrowhead or not.
+pub fn attach(node: &Node, rect: Rect, side: Side, across: f64, has_head: bool) -> Point {
     let point = on_side(rect, side, across);
     let inset = match node.role {
-        Role::Decision => diamond_inset(rect, side, point),
+        Role::Decision => diamond_inset(rect, side, point, has_head),
         Role::Icon => match side {
             Side::Bottom => -ICON_GAP,
             Side::Top => (rect.height - ICON) / 2.0 - ICON_GAP,
@@ -200,14 +202,57 @@ pub fn on_side(rect: Rect, side: Side, across: f64) -> Point {
     }
 }
 
-/// Distance between the bounding box of a diamond and its edge.
-fn diamond_inset(rect: Rect, side: Side, point: Point) -> f64 {
+/// A quarter of a diamond on a box of 336 by 184: from its top to its right, two rounded corners and an edge between
+/// them. Each corner has a start, a control point and an end.
+pub const DIAMOND_BOX: Size = Size { width: 336.0, height: 184.0 };
+pub const DIAMOND_CORNERS: [[Point; 3]; 2] = [
+    [Point::new(168.0, 0.0), Point::new(174.658, 0.0), Point::new(186.0, 6.0)],
+    [Point::new(324.0, 79.0), Point::new(336.0, 85.348), Point::new(336.0, 92.0)],
+];
+
+/// Distance between the bounding box of a diamond and its edge. An arrowhead stops earlier, for the slope of the diamond
+/// not to cover it.
+fn diamond_inset(rect: Rect, side: Side, point: Point, has_head: bool) -> f64 {
     let center = rect.center();
+    let shift = if side.is_horizontal() { point.y - center.y } else { point.x - center.x }.abs();
+    // Half the width of an arrowhead is half the distance to its tip.
+    let head = if has_head { HEAD_LENGTH } else { 0 };
+    let reach = |back: f64| {
+        let side_of_head = if back > 0.0 { back / 2.0 + HEAD_CLEARANCE } else { 0.0 };
+        diamond_depth(rect, side, (shift - side_of_head).max(0.0)) + back
+    };
+    (0..=head).map(|back| reach(f64::from(back))).fold(f64::INFINITY, f64::min)
+}
+
+/// Distance between the bounding box of a diamond and its edge, at `shift` from the middle of a side.
+fn diamond_depth(rect: Rect, side: Side, shift: f64) -> f64 {
     if side.is_horizontal() {
-        (point.y - center.y).abs() / rect.height * rect.width
+        let y = DIAMOND_BOX.height / 2.0 - shift / rect.height * DIAMOND_BOX.height;
+        (DIAMOND_BOX.width - diamond_edge(y, |point| (point.y, point.x))) / DIAMOND_BOX.width * rect.width
     } else {
-        (point.x - center.x).abs() / rect.width * rect.height
+        let x = DIAMOND_BOX.width / 2.0 + shift / rect.width * DIAMOND_BOX.width;
+        diamond_edge(x, |point| (point.x, point.y)) / DIAMOND_BOX.height * rect.height
     }
+}
+
+/// The other coordinate of the edge at `along`. `axes` gives both coordinates of a point, the known one first.
+fn diamond_edge(along: f64, axes: impl Fn(Point) -> (f64, f64)) -> f64 {
+    let between = |a: f64, b: f64, t: f64| a + (b - a) * t;
+    let [top, right] = DIAMOND_CORNERS.map(|corner| corner.map(&axes));
+    let (start, end) = (top[2], right[0]);
+    if along < start.0 || along > end.0 {
+        let [a, b, c] = if along < start.0 { top } else { right };
+        let at = |t: f64, axis: fn((f64, f64)) -> f64| {
+            between(between(axis(a), axis(b), t), between(axis(b), axis(c), t), t)
+        };
+        let (mut low, mut high) = (0.0, 1.0);
+        for _ in 0..24 {
+            let t = f64::midpoint(low, high);
+            if at(t, |axes| axes.0) < along { low = t } else { high = t }
+        }
+        return at(low, |axes| axes.1);
+    }
+    between(start.1, end.1, (along - start.0) / (end.0 - start.0))
 }
 
 /// Distance between the bounding box of a store and its lid, at a fraction of its width.
@@ -223,6 +268,20 @@ fn lid_inset(fraction: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_diamond_is_cut_where_it_is_drawn() {
+        let rect = Rect::new(0.0, 0.0, DIAMOND_BOX.width, DIAMOND_BOX.height);
+        let inset = |side, x, y| diamond_inset(rect, side, Point::new(x, y), false);
+        assert!(inset(Side::Top, 168.0, 0.0).abs() < 1e-3);
+        assert!(inset(Side::Left, 0.0, 92.0).abs() < 1e-3);
+        assert!((inset(Side::Top, 186.0, 0.0) - 6.0).abs() < 1e-3);
+        assert!((inset(Side::Bottom, 150.0, 184.0) - 6.0).abs() < 1e-3);
+        assert!((inset(Side::Right, 336.0, 105.0) - 12.0).abs() < 1e-3);
+        let head = |side, x, y| diamond_inset(rect, side, Point::new(x, y), true);
+        assert!(head(Side::Right, 336.0, 92.0).abs() < 1e-3);
+        assert!(head(Side::Right, 336.0, 105.0) < 11.0);
+    }
 
     #[test]
     fn the_lid_is_highest_in_the_middle() {

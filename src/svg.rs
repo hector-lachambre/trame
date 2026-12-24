@@ -17,6 +17,7 @@ use crate::theme::{Theme, is_light};
 pub const MARGIN: f64 = 48.0;
 pub const OUTLINE_WIDTH: f64 = 1.75;
 pub const LINK_WIDTH: f64 = 2.75;
+pub const HEAD_LENGTH: u32 = 14;
 /// The shaft stops under the arrowhead.
 pub const HEAD_NOTCH: f64 = 11.0;
 /// Straight run between a corner and the end of a shaft.
