@@ -19,6 +19,7 @@ mod shapes;
 mod svg;
 mod text;
 mod theme;
+mod timeline;
 
 use std::path::Path;
 
@@ -56,11 +57,13 @@ pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled>
     check_glyphs(&diagram, &fonts)?;
     let name = options.theme.as_deref().or(diagram.theme.as_deref()).unwrap_or("light");
     let theme = Theme::load(name, base)?;
-    let (svg, lock) = if diagram.kind == DiagramKind::Sequence {
-        (sequence::render(&diagram, &theme, &fonts), None)
-    } else {
-        let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
-        (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
+    let (svg, lock) = match diagram.kind {
+        DiagramKind::Sequence => (sequence::render(&diagram, &theme, &fonts), None),
+        DiagramKind::Timeline => (timeline::render(&diagram, &theme, &fonts), None),
+        _ => {
+            let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
+            (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
+        }
     };
     Ok(Compiled { svg, warnings: warnings(&diagram), lock })
 }
@@ -92,6 +95,9 @@ pub fn grid(source: &str, options: &Options) -> Result<String> {
     let diagram = parser::parse(source)?;
     if diagram.kind == DiagramKind::Sequence {
         return Err(Diagnostic::new("a sequence diagram has no grid"));
+    }
+    if diagram.kind == DiagramKind::Timeline {
+        return Err(Diagnostic::new("a timeline has no grid").help("the dates decide where everything goes"));
     }
     let composition = compose(source, &diagram, &Fonts::new(), options)?;
     Ok(write_grid(&diagram, &composition.drawing))
@@ -190,6 +196,9 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
     }
     for group in &diagram.groups {
         fonts.check(&group.title).map_err(at(group.span))?;
+    }
+    for section in &diagram.sections {
+        section.title.as_deref().map_or(Ok(()), |title| fonts.check(title)).map_err(at(section.span))?;
     }
     for edge in diagram.edges() {
         edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;

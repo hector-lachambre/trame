@@ -1,0 +1,14 @@
+timeline "History of the Lantern project"
+highlight foundation
+
+event first-commit 2009-11 title "First commit"
+event first-release 2011-04 title "Version 1.0" description "command line only"
+event plugins 2013-09 title "Plugin system" description "version 2.0"
+event foundation 2016-02 title "Independent foundation" description "12 founding members"
+event rewrite 2019-06 title "Version 4.0" description "engine rewritten in Rust"
+event web 2021-10 title "Web interface"
+event million 2024-03 title "One million downloads a month"
+
+period perl 2009 to 2012 title "Perl engine"
+period c 2012 to 2019 title "C engine"
+period rust 2018 to 2026 title "Rust engine"

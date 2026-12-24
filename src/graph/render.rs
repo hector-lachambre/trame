@@ -219,7 +219,7 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect) {
             canvas.path(&mirrored, "none", seam);
         }
         Role::Decision => canvas.path(&diamond(rect), fill, stroke),
-        Role::Event => canvas.rect(rect, height / 2.0, fill, stroke),
+        Role::Event | Role::Period => canvas.rect(rect, height / 2.0, fill, stroke),
         Role::Icon => {}
         Role::Service | Role::Step | Role::Person | Role::External | Role::Entity => {
             canvas.rect(rect, 20.0_f64.min(width / 2.0), fill, stroke)

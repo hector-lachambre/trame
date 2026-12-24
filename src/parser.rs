@@ -9,6 +9,7 @@ use crate::aws::{self, Frame};
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::icons;
 use crate::model::*;
+use crate::timeline::calendar::{Date, Dates};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
@@ -112,8 +113,13 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                     Token::Word(".".to_owned())
                 } else {
                     let span = Span { line: number, column: start + 1, length: 1 };
-                    return Err(Diagnostic::at(span, "this is not a link")
-                        .help("links are written `->`, `..>` (dashed), `<->` or `<..>`"));
+                    let follows_a_date = matches!(tokens.last(), Some((Token::Word(word), _)) if word.starts_with(|c: char| c.is_ascii_digit()));
+                    return Err(if follows_a_date {
+                        Diagnostic::at(span, "this does not join two dates").help("write `2026-01 to 2026-03`")
+                    } else {
+                        Diagnostic::at(span, "this is not a link")
+                            .help("links are written `->`, `..>` (dashed), `<->` or `<..>`")
+                    });
                 }
             }
             c if is_word(c) => {
@@ -121,7 +127,9 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                     .iter()
                     .enumerate()
                     .take_while(|(k, c)| {
-                        is_word(**c) && !starts_with(&rest[*k..], "->") && !starts_with(&rest[*k..], "-->")
+                        (is_word(**c) || is_time(rest, *k))
+                            && !starts_with(&rest[*k..], "->")
+                            && !starts_with(&rest[*k..], "-->")
                     })
                     .count();
                 let length = length + parameters(&rest[length..]);
@@ -160,6 +168,12 @@ fn parameters(chars: &[char]) -> usize {
 
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-' | '/')
+}
+
+/// Whether this is the colon of `14:30`.
+fn is_time(chars: &[char], at: usize) -> bool {
+    let is_digit = |at: usize| chars.get(at).is_some_and(char::is_ascii_digit);
+    chars[at] == ':' && at > 0 && is_digit(at - 1) && is_digit(at + 1)
 }
 
 /// A link whose ends are still names.
@@ -229,6 +243,7 @@ impl Parser {
                 nodes: Vec::new(),
                 groups: Vec::new(),
                 steps: Vec::new(),
+                sections: Vec::new(),
                 legend: Legend::default(),
                 grid: None,
             },
@@ -297,6 +312,9 @@ impl Parser {
                 if self.diagram.kind == DiagramKind::Entities {
                     return Err(Diagnostic::at(span, "the relations between entities always have right angles"));
                 }
+                if self.diagram.kind == DiagramKind::Timeline {
+                    return Err(no_link_in_a_timeline(span));
+                }
                 let (style, at) = line.expect_word("`curved` or `orthogonal`")?;
                 let style = match style.as_str() {
                     "curved" => LinkStyle::Curved,
@@ -331,9 +349,14 @@ impl Parser {
                 set(slot, meaning, &format!("legend {name}"), span)?;
                 self.legends.push((name, at));
             }
+            "section" if self.diagram.kind == DiagramKind::Timeline => {
+                let title = line.expect_text("the title of the section")?;
+                self.close_section()?;
+                self.diagram.sections.push(Section { title: Some(title), entries: Vec::new(), span });
+            }
             "section" => {
                 if self.diagram.kind != DiagramKind::Sequence {
-                    return Err(Diagnostic::at(span, "sections only exist in a sequence diagram")
+                    return Err(Diagnostic::at(span, "sections only exist in a sequence diagram and in a timeline")
                         .help("use `group` to gather elements"));
                 }
                 let title = line.expect_text("the title of the section")?;
@@ -349,6 +372,9 @@ impl Parser {
                 let error = Diagnostic::at(span, format!("`{word}` is not a statement"));
                 return Err(match closest(&word, keywords) {
                     Some(keyword) => error.help(format!("did you mean `{keyword}`?")),
+                    None if kind == DiagramKind::Timeline => {
+                        error.help("what happens is an `event`, what lasts is a `period`: `event launch 2026-03-15`")
+                    }
                     None => error
                         .help(format!("elements are declared with their role: `{} {word}`", kind.roles()[0].name())),
                 });
@@ -366,6 +392,7 @@ impl Parser {
                 (DiagramKind::Aws, Role::Store | Role::Queue) => {
                     error.help("write `service` and name what it is with an icon: `service orders icon aws/dynamodb`")
                 }
+                (_, Role::Period) => error.help("start the source with `timeline`"),
                 (_, Role::Decision | Role::Event | Role::Step) => {
                     error.help(format!("start the source with `flowchart`, or use {}", roles.join(", ")))
                 }
@@ -373,7 +400,11 @@ impl Parser {
             });
         }
         let (name, span) = line.expect_word("the name of the element")?;
+        if kind == DiagramKind::Timeline && name.starts_with(|c: char| c.is_ascii_digit()) {
+            return Err(Diagnostic::at(span, "the name comes before the date").help(dated_example(role)));
+        }
         self.check_name(&name, span)?;
+        let dates = if kind == DiagramKind::Timeline { Some(self.dates(role, &mut line)?) } else { None };
         let allowed: &[&str] = if role == Role::Entity { &FIELDS[..2] } else { &FIELDS };
         let fields = self.fields(&mut line, allowed)?;
         // The shape of a store already says what it is, except in a sequence where nothing is drawn around it.
@@ -403,6 +434,14 @@ impl Parser {
             return Err(Diagnostic::at(line.here(), format!("`{name}` has a description and fields"))
                 .help("a table has no room for a description: keep one of them"));
         }
+        if let Some(dates) = dates {
+            line.end()?;
+            if self.diagram.sections.is_empty() {
+                self.diagram.sections.push(Section { title: None, entries: Vec::new(), span });
+            }
+            let section = self.diagram.sections.last_mut().expect("there is at least one");
+            section.entries.push((self.diagram.nodes.len(), dates));
+        }
         let fields =
             if line.peek() == Some(&Token::Open) { self.entity_fields(role, line, &name, span)? } else { Vec::new() };
         self.diagram.nodes.push(Node {
@@ -418,6 +457,71 @@ impl Parser {
             span,
         });
         Ok(())
+    }
+
+    /// `2026-02-12` for an event, `2026-01 to 2026-03` for a period.
+    fn dates(&self, role: Role, line: &mut Line) -> Result<Dates> {
+        let from =
+            self.date(role, line, if role == Role::Event { "the date of the event" } else { "its first date" })?;
+        let here = line.here();
+        let is_range = matches!(line.peek(), Some(Token::Word(word)) if word == "to");
+        if role == Role::Event {
+            return if is_range {
+                Err(Diagnostic::at(here, "an event has a single date").help("what lasts is a `period`"))
+            } else {
+                Ok(Dates { from, to: from })
+            };
+        }
+        if !is_range {
+            return Err(Diagnostic::at(here, "expected `to` and the end of the period")
+                .help(format!("{}. What does not last is an `event`", dated_example(role))));
+        }
+        line.word();
+        let here = line.here();
+        let to = self.date(role, line, "its last date")?;
+        if from.is_clock() != to.is_clock() {
+            return Err(mixed_dates(here, to));
+        }
+        if to.end <= from.start {
+            let is_instant = to.end == from.start && to.start == from.start;
+            let message =
+                if is_instant { "this period ends when it starts" } else { "this period ends before it starts" };
+            let error = Diagnostic::at(here, message);
+            return Err(if is_instant {
+                error.help("what does not last is an `event`")
+            } else if from.is_clock() {
+                error.help("past midnight, write the day too: `2026-03-15T23:50 to 2026-03-16T00:20`")
+            } else {
+                error.help("write the first date, then the last one")
+            });
+        }
+        Ok(Dates { from, to })
+    }
+
+    fn date(&self, role: Role, line: &mut Line, what: &str) -> Result<Date> {
+        let expected = |error: Diagnostic| error.help(dated_example(role));
+        let (word, span) = line.expect_word(what).map_err(expected)?;
+        if FIELDS.contains(&word.as_str()) {
+            return Err(expected(Diagnostic::at(span, format!("expected {what} before `{word}`"))));
+        }
+        let date = Date::parse(&word, span)?;
+        let first = self.diagram.sections.iter().flat_map(|section| &section.entries).next();
+        if first.is_some_and(|(_, dates)| dates.from.is_clock() != date.is_clock()) {
+            return Err(mixed_dates(span, date));
+        }
+        if matches!(line.peek(), Some(Token::Word(word)) if word.contains(':')) {
+            return Err(Diagnostic::at(line.here(), "a day and its time are written in one word")
+                .help("join them with a `T`: `2026-03-15T14:30`"));
+        }
+        Ok(date)
+    }
+
+    fn close_section(&self) -> Result<()> {
+        match self.diagram.sections.last() {
+            Some(section) if section.entries.is_empty() => Err(Diagnostic::at(section.span, "this section is empty")
+                .help("write its events and its periods on the lines that follow")),
+            _ => Ok(()),
+        }
     }
 
     /// Reads the fields of an entity, up to its `}`. A field that points to another entity is also a relation.
@@ -526,6 +630,10 @@ impl Parser {
             return Err(Diagnostic::at(keyword, "a sequence diagram has no groups")
                 .help("use `section \"Title\"` to separate the steps"));
         }
+        if kind == DiagramKind::Timeline {
+            return Err(Diagnostic::at(keyword, "a timeline has no groups")
+                .help("write `section \"Title\"` above the entries it gathers"));
+        }
         if let Some(frame) = frame.filter(|_| kind != DiagramKind::Aws) {
             return Err(Diagnostic::at(keyword, format!("`{}` only exists in an AWS diagram", frame.keyword))
                 .help("start the source with `aws`, or use `group`"));
@@ -621,6 +729,9 @@ impl Parser {
             return Err(Diagnostic::at(line.here(), "entities are joined by relations")
                 .help("write how many on each side: `customer 1 -- * order`"));
         }
+        if self.diagram.kind == DiagramKind::Timeline {
+            return Err(no_link_in_a_timeline(line.here()));
+        }
         let sources = line.names_after(first)?;
         let Some((dashed, both_ways)) = line.arrow() else {
             return Err(Diagnostic::at(line.here(), "expected a link").help("for example `a, b -> c`"));
@@ -651,6 +762,9 @@ impl Parser {
         if self.diagram.kind == DiagramKind::Sequence {
             return Err(Diagnostic::at(span, "a sequence diagram has no grid")
                 .help("participants appear in the order they are declared"));
+        }
+        if self.diagram.kind == DiagramKind::Timeline {
+            return Err(Diagnostic::at(span, "a timeline has no grid").help("the dates decide where everything goes"));
         }
         line.expect_open()?;
         line.end()?;
@@ -800,6 +914,10 @@ impl Parser {
 
     fn validate(&self) -> Result<()> {
         let diagram = &self.diagram;
+        if diagram.nodes.is_empty() && diagram.kind == DiagramKind::Timeline {
+            return Err(Diagnostic::new("the timeline has no entry").help(dated_example(Role::Event)));
+        }
+        self.close_section()?;
         if diagram.nodes.is_empty() {
             return Err(Diagnostic::new("the diagram has no element")
                 .help(format!("add one: `{} api`", diagram.kind.roles()[0].name())));
@@ -854,6 +972,28 @@ impl Parser {
                 .help("link the elements themselves"));
         }
         Ok(())
+    }
+}
+
+fn no_link_in_a_timeline(span: Span) -> Diagnostic {
+    Diagnostic::at(span, "a timeline has no links").help("the order of the dates is enough, or use a `flowchart`")
+}
+
+fn dated_example(role: Role) -> &'static str {
+    if role == Role::Period {
+        "for example `period design 2026-01 to 2026-03`"
+    } else {
+        "for example `event launch 2026-03-15`"
+    }
+}
+
+fn mixed_dates(span: Span, date: Date) -> Diagnostic {
+    if date.is_clock() {
+        Diagnostic::at(span, "this time has no day, while the dates before it have one")
+            .help("write the day too: `2026-03-15T14:30`")
+    } else {
+        Diagnostic::at(span, "this date has a day, while the times before it have none")
+            .help("write the day everywhere: `2026-03-15T14:30`")
     }
 }
 

@@ -69,7 +69,7 @@ pub fn measure(node: &Node, tightness: f64, fonts: &Fonts) -> Content {
         // The text goes under the lid.
         Role::Store => boxed(Size { width: narrowest, height: height + 2.0 * LID }, 20.0),
         Role::Entity if entity::is_table(node) => entity::measure(node, fonts),
-        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity => {
+        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::Period => {
             boxed(Size { width: narrowest, height }, 20.0)
         }
         Role::Queue => boxed(Size { width: narrowest, height }, 40.0),

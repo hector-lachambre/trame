@@ -2,6 +2,7 @@
 
 use crate::aws::Frame;
 use crate::diagnostic::Span;
+use crate::timeline::calendar::Dates;
 
 pub type NodeId = usize;
 pub type GroupId = usize;
@@ -14,15 +15,17 @@ pub enum DiagramKind {
     Aws,
     Sequence,
     Entities,
+    Timeline,
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 5] = [
+    pub const ALL: [(&'static str, DiagramKind); 6] = [
         ("architecture", DiagramKind::Architecture),
         ("flowchart", DiagramKind::Flowchart),
         ("aws", DiagramKind::Aws),
         ("sequence", DiagramKind::Sequence),
         ("entities", DiagramKind::Entities),
+        ("timeline", DiagramKind::Timeline),
     ];
 
     pub fn parse(word: &str) -> Option<Self> {
@@ -41,6 +44,7 @@ impl DiagramKind {
             Self::Flowchart => &[Step, Decision, Event, Store, Person, External],
             Self::Aws => &[Service, Person, External],
             Self::Entities => &[Entity],
+            Self::Timeline => &[Event, Period],
         }
     }
 }
@@ -75,10 +79,12 @@ pub enum Role {
     Icon,
     /// A table of a data model, with its fields.
     Entity,
+    /// What lasts, in a timeline.
+    Period,
 }
 
 impl Role {
-    pub const ALL: [(&'static str, Role); 9] = [
+    pub const ALL: [(&'static str, Role); 10] = [
         ("service", Role::Service),
         ("step", Role::Step),
         ("store", Role::Store),
@@ -88,6 +94,7 @@ impl Role {
         ("decision", Role::Decision),
         ("event", Role::Event),
         ("entity", Role::Entity),
+        ("period", Role::Period),
     ];
 
     pub fn parse(word: &str) -> Option<Role> {
@@ -106,7 +113,7 @@ impl Role {
             Role::Queue => Some("queue"),
             Role::Person => Some("person"),
             Role::External => Some("external"),
-            Role::Step | Role::Decision | Role::Event | Role::Icon | Role::Entity => None,
+            Role::Step | Role::Decision | Role::Event | Role::Icon | Role::Entity | Role::Period => None,
         }
     }
 }
@@ -199,6 +206,15 @@ pub enum Step {
     Section(String),
 }
 
+/// A part of a timeline: its events and its periods, in the order of the source.
+#[derive(Debug, Clone)]
+pub struct Section {
+    /// Missing for what comes before the first `section`.
+    pub title: Option<String>,
+    pub entries: Vec<(NodeId, Dates)>,
+    pub span: Span,
+}
+
 /// Cells covered by a node, both bounds included.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Cells {
@@ -243,6 +259,8 @@ pub struct Diagram {
     pub nodes: Vec<Node>,
     pub groups: Vec<Group>,
     pub steps: Vec<Step>,
+    /// What a timeline is made of.
+    pub sections: Vec<Section>,
     pub legend: Legend,
     /// Cells of each node, when the author wrote a `grid`.
     pub grid: Option<Vec<Cells>>,
