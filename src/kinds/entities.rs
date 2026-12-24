@@ -4,8 +4,8 @@ use super::Kind;
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::*;
 use crate::graph::{Profile, Traits};
-use crate::model::{Count, Diagram, Edge, Endpoint, Field, Relation, Role};
-use crate::parser::Builder;
+use crate::model::{Change, Count, Diagram, Edge, Endpoint, Field, Relation, Role};
+use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Token, Word};
 use crate::table;
 
@@ -37,7 +37,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
-    options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    options: &[DELTA, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[own("entity", &[DESCRIPTION, HIGHLIGHT], entity), GROUP, GRID]],
     link: Some((relation, &[])),
     check_link,
@@ -56,7 +56,7 @@ fn entity(builder: &mut Builder, mut statement: Statement) -> Result<()> {
     }
     let mut fields: Vec<(Field, Statement)> = Vec::new();
     for mut statement in block {
-        let field = field(&mut statement)?;
+        let field = field(builder, &mut statement)?;
         if fields.iter().any(|(other, _)| other.name == field.name) {
             let message = format!("`{name}` already has a field `{}`", field.name);
             return Err(Diagnostic::at(statement.span, message));
@@ -71,14 +71,17 @@ fn entity(builder: &mut Builder, mut statement: Statement) -> Result<()> {
             from: if field.null { Count::ZeroOrOne } else { Count::One },
             to: if is_alone { Count::ZeroOrOne } else { Count::ZeroOrMany },
         };
-        relate(builder, &target, &(name.clone(), *at), relation, options.text(LABEL.name), target.1)?;
+        // The relation comes and goes with the field that holds it, or with its whole table.
+        let change = field.change.or(builder.diagram.nodes[node].change).filter(|change| *change != Change::Changed);
+        let edge = Edge { label: options.text(LABEL.name), relation: Some(relation), change, ..Edge::new(target.1) };
+        relate(builder, &target, &(name.clone(), *at), edge)?;
     }
     builder.diagram.nodes[node].fields = fields.into_iter().map(|(field, _)| field).collect();
     Ok(())
 }
 
 /// `customer_id uuid [null, ref: customer, label: "places"]`.
-fn field(statement: &mut Statement) -> Result<Field> {
+fn field(builder: &Builder, statement: &mut Statement) -> Result<Field> {
     let (name, _) = statement.words.expect("the name of a field")?;
     // A type of several words is a text.
     let kind = statement.words.word().map(|(kind, _)| kind).or_else(|| statement.text());
@@ -92,7 +95,7 @@ fn field(statement: &mut Statement) -> Result<Field> {
     }
     statement.end()?;
     let options = &statement.options;
-    options.check("a field", &[KEY, UNIQUE, NULL, REF, LABEL])?;
+    builder.check_options(options, "a field", &[KEY, UNIQUE, NULL, REF, LABEL])?;
     let has = |choice: Choice| options.has(choice.name);
     if has(KEY) && has(NULL) {
         return Err(Diagnostic::at(statement.span, "a key is never null").help("remove `key` or `null`"));
@@ -100,7 +103,16 @@ fn field(statement: &mut Statement) -> Result<Field> {
     if let Some(span) = options.span(LABEL.name).filter(|_| !has(REF)) {
         return Err(Diagnostic::at(span, "this label belongs to no relation").help("add the entity: `[ref: customer]`"));
     }
-    Ok(Field { name, kind, key: has(KEY), unique: has(UNIQUE), null: has(NULL), foreign: has(REF) })
+    Ok(Field {
+        name,
+        kind,
+        key: has(KEY),
+        unique: has(UNIQUE),
+        null: has(NULL),
+        foreign: has(REF),
+        change: parser::change(options)?,
+        span: statement.span,
+    })
 }
 
 /// `customer 1 -- * order "places"`.
@@ -120,19 +132,14 @@ fn relation(builder: &mut Builder, mut statement: Statement) -> Result<()> {
     let to = words.expect("the other entity")?;
     let label = statement.text();
     statement.end()?;
-    relate(builder, &from, &to, Relation { from: first, to: second }, label, from.1)
+    let change = parser::change(&statement.options)?;
+    let relation = Some(Relation { from: first, to: second });
+    relate(builder, &from, &to, Edge { label, relation, change, ..Edge::new(from.1) })
 }
 
-fn relate(
-    builder: &mut Builder,
-    from: &Word,
-    to: &Word,
-    relation: Relation,
-    label: Option<String>,
-    span: Span,
-) -> Result<()> {
-    let label = label.filter(|label| !label.is_empty());
-    builder.join(from, to, Edge { label, relation: Some(relation), ..Edge::new(span) })
+fn relate(builder: &mut Builder, from: &Word, to: &Word, edge: Edge) -> Result<()> {
+    let label = edge.label.filter(|label| !label.is_empty());
+    builder.join(from, to, Edge { label, ..edge })
 }
 
 fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {

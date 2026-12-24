@@ -1,0 +1,29 @@
+swimlane "Expense claim, before and after" [delta, subtitle: "The accounting software replaces the paper file"]
+
+lane employee [icon: person] {
+  step submit "Submit the claim" [changed, description: "paper to form"]
+  step correct "Correct the claim"
+}
+lane manager {
+  decision approve "Within budget?"
+}
+lane assistant [removed] {
+  step copy "Copy the receipts" [removed]
+}
+lane software "Accounting software" [added, icon: service] {
+  step control "Check the receipts" [added]
+  store archive "Archive" [added]
+}
+lane finance "Finance team" {
+  step pay "Pay the claim"
+  event paid "Claim paid"
+}
+submit -> approve
+approve -> correct "no"
+correct -> approve
+approve -> copy "yes" [removed]
+copy -> pay [removed]
+approve -> control "yes" [added]
+control -> pay "valid" [added]
+control -> archive [added]
+pay -> paid

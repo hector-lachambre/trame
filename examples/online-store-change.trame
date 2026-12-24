@@ -1,0 +1,29 @@
+entities "Online store, version 2" [delta, subtitle: "Addresses leave the customer, and an order can be paid in several times"]
+
+entity customer {
+  id uuid [key]
+  email text [unique]
+  address text [removed]
+  postcode text [removed]
+}
+entity address [added] {
+  id uuid [key]
+  customer_id uuid [ref: customer, label: "lives at"]
+  postcode text
+}
+entity order {
+  id uuid [key]
+  customer_id uuid [ref: customer, label: "places"]
+  address_id uuid [added, ref: address, label: "ships to"]
+  total "integer to numeric" [changed]
+  paid_at timestamp [null, removed]
+}
+entity payment [added] {
+  id uuid [key]
+  order_id uuid [ref: order, label: "settles"]
+  amount numeric
+}
+entity voucher [removed] {
+  code text [key]
+  order_id uuid [ref: order, label: "reduces"]
+}

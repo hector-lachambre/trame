@@ -1,0 +1,24 @@
+states "Life of an order, version 2" [delta, subtitle: "An order can be put on hold, and a refund is no longer a state"]
+
+state draft
+state placed
+state hold "On hold" [added, description: "stock is missing"]
+state shipped
+state delivered
+state refunded [removed]
+state cancelled
+
+start -> draft
+draft -> draft "add an item"
+draft -> placed "pay"
+placed -> shipped "ship"
+placed -> hold "run out of stock" [added]
+hold -> placed "restock" [added]
+hold -> hold "remind the supplier every day" [added]
+hold -> cancelled "wait more than 30 days" [added]
+placed -> cancelled "cancel"
+shipped -> delivered "post office to private carrier" [changed]
+delivered -> refunded "return" [removed]
+refunded -> end [removed]
+delivered -> end
+cancelled -> end

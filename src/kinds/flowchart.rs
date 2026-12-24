@@ -28,7 +28,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
-    options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[STEP, DECISION, EVENT, STORE, PERSON, EXTERNAL, GROUP, GRID]],
     ..Grammar::GRAPH
 };

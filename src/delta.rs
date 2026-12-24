@@ -8,12 +8,12 @@ use crate::geometry::{Point, Rect, Size};
 use crate::model::{Change, Diagram, Edge, Endpoint, Node, NodeId, Role};
 use crate::shapes::{Content, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, OUTLINE_WIDTH, num};
-use crate::text::{Fonts, Style};
+use crate::text::{Fonts, NAME, Style, label_height};
 use crate::theme::Theme;
 
 /// Radius of a sign on an element, before the title of a group, and before a label.
 const BADGE: f64 = 13.0;
-const TITLE_SIGN: f64 = 11.0;
+pub const TITLE_SIGN: f64 = 11.0;
 const LABEL_SIGN: f64 = 10.0;
 /// Space between a sign and its text.
 const SIGN_GAP: f64 = 7.0;
@@ -25,12 +25,16 @@ pub const SHORTEST_LINK: f64 = 56.0;
 pub const CORNER: f64 = 40.0;
 /// The ring that separates a sign from the outline underneath.
 const RING: f64 = 3.0;
+const ROW_RADIUS: f64 = 6.0;
 const STRONG_OUTLINE: f64 = 2.25;
 const QUIET_LINK: f64 = 2.25;
 /// Narrowest element without an outline, whose sign stands beside its icon.
 const NARROWEST: f64 = 104.0;
 /// Middle of the lower case letters above the baseline, as a share of the size of the text.
 const STRIKE_HEIGHT: f64 = 0.29;
+/// Width of the line that crosses out a name, then a smaller text, as a share of the size of the text.
+const STRIKE: f64 = 0.09;
+const SMALL_STRIKE: f64 = 0.06;
 
 /// Refuses what could be true of neither version. `header` is where the source says what it compares.
 pub fn check(diagram: &Diagram, header: Span) -> Result<()> {
@@ -50,26 +54,40 @@ pub fn check(diagram: &Diagram, header: Span) -> Result<()> {
             _ => {}
         }
     }
-    let edges: Vec<&Edge> = diagram.edges().collect();
+    for node in &diagram.nodes {
+        let Some(field) = node.fields.iter().find(|field| field.change.is_some()) else { continue };
+        if let Some(change @ (Change::Added | Change::Removed)) = node.change {
+            let message = format!("`{}` is {} with all its fields", node.name, change.name());
+            return Err(Diagnostic::at(field.span, message).help("keep the change of the table, and remove this one"));
+        }
+    }
+    let edges: Vec<&Edge> = links(diagram).collect();
     for (index, edge) in edges.iter().enumerate() {
         check_link(diagram, edge)?;
         let is_same = |other: &&&Edge| {
-            let content = |edge: &Edge| (edge.from, edge.to, edge.dashed, edge.both_ways, edge.label.clone());
+            let content =
+                |edge: &Edge| (edge.from, edge.to, edge.dashed, edge.both_ways, edge.relation, edge.label.clone());
             other.change != edge.change && content(other) == content(edge)
         };
-        if let Some(other) = edges[..index].iter().find(is_same) {
+        let before = if diagram.kind.grammar.is_ordered { &[] } else { &edges[..index] };
+        if let Some(other) = before.iter().find(is_same) {
             return Err(Diagnostic::at(edge.span, format!("line {} already draws this link", other.span.line))
                 .help("write it once, or give each version its own label"));
         }
     }
     let changes = (diagram.nodes.iter().map(|node| node.change))
         .chain(diagram.groups.iter().map(|group| group.change))
+        .chain(diagram.nodes.iter().flat_map(|node| &node.fields).map(|field| field.change))
         .chain(edges.iter().map(|edge| edge.change));
     if changes.flatten().next().is_none() {
         return Err(Diagnostic::at(header, "nothing changes in this diagram")
             .help("give `[added]`, `[removed]` or `[changed]` to an element or a link, or remove `delta`"));
     }
     Ok(())
+}
+
+fn links(diagram: &Diagram) -> impl Iterator<Item = &Edge> {
+    diagram.edges().chain(diagram.own_links())
 }
 
 /// A link lives as long as both of its ends.
@@ -98,15 +116,20 @@ fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {
 
 /// What is said to change without a word about how.
 pub fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
-    let elements = diagram.nodes.iter().filter(|node| node.description.is_none()).map(|node| (node.change, node.span));
-    let links = diagram.edges().filter(|edge| edge.label.is_none()).map(|edge| (edge.change, edge.span));
+    let is_silent = |node: &&Node| node.description.is_none() && node.fields.iter().all(|field| field.change.is_none());
+    let elements = diagram.nodes.iter().filter(is_silent);
+    let links = links(diagram).filter(|edge| edge.label.is_none()).map(|edge| (edge.change, edge.span));
     let warning = |span: Span, help: &str| {
         Diagnostic::at(span, "nothing tells the reader what changes here").warning().help(help)
     };
     let changed = |&(change, _): &(Option<Change>, Span)| change == Some(Change::Changed);
+    let help = |node: &Node| match node.fields.is_empty() {
+        true => "say it in a description: `[description: \"PostgreSQL 14 to 17\"]`",
+        false => "give `[added]`, `[removed]` or `[changed]` to the fields that differ",
+    };
     elements
-        .filter(changed)
-        .map(|(_, span)| warning(span, "say it in a description: `[description: \"PostgreSQL 14 to 17\"]`"))
+        .filter(|node| changed(&(node.change, node.span)))
+        .map(|node| warning(node.span, help(node)))
         .chain(links.filter(changed).map(|(_, span)| warning(span, "say it in the label: `\"HTTP to gRPC\"`")))
         .collect()
 }
@@ -144,13 +167,13 @@ pub fn settle(diagram: &Diagram, contents: &mut [Content]) {
 }
 
 /// The size of a label and of the sign ahead of it. A link that changes has a sign even without a text.
-pub fn label_size(edge: &Edge, style: Style, fonts: &Fonts) -> Option<Size> {
-    let text = edge.label.as_ref().map(|label| fonts.width(label, style));
+pub fn label_size(edge: &Edge, lines: &[String], style: Style, fonts: &Fonts) -> Option<Size> {
+    let text = (!lines.is_empty()).then(|| fonts.widest(lines, style));
     let width = match (edge.change, text) {
         (Some(_), text) => text.map_or(2.0 * LABEL_SIGN, |text| sign_room(LABEL_SIGN) + text),
         (None, text) => text?,
     };
-    Some(Size { width, height: 2.0 * LABEL_SIGN })
+    Some(Size { width, height: label_height(lines.len()).max(2.0 * LABEL_SIGN) })
 }
 
 /// What the title of a group needs ahead of it.
@@ -158,11 +181,16 @@ pub fn title_offset(change: Option<Change>) -> f64 {
     if change.is_some() { sign_room(TITLE_SIGN) } else { 0.0 }
 }
 
+/// What the label of a link needs ahead of it.
+pub fn label_offset(change: Option<Change>) -> f64 {
+    if change.is_some() { sign_room(LABEL_SIGN) } else { 0.0 }
+}
+
 fn sign_room(radius: f64) -> f64 {
     2.0 * radius + SIGN_GAP
 }
 
-fn color(change: Change, theme: &Theme) -> &str {
+pub fn color(change: Change, theme: &Theme) -> &str {
     match change {
         Change::Added => &theme.added,
         Change::Removed => &theme.removed,
@@ -210,19 +238,54 @@ pub fn frame_stroke(change: Change, theme: &Theme) -> (&str, f64) {
     (color(change, theme), OUTLINE_WIDTH)
 }
 
+/// The colour of a disc, which has no sign of its own: the one of its transitions when they all change the same way.
+pub fn disc_color<'t>(diagram: &Diagram, disc: NodeId, theme: &'t Theme) -> &'t str {
+    let is_end = |edge: &&Edge| [edge.from, edge.to].contains(&Endpoint::Node(disc));
+    let mut changes = diagram.edges().filter(is_end).map(|edge| edge.change);
+    match changes.next().flatten() {
+        Some(change) if changes.all(|other| other == Some(change)) => color(change, theme),
+        _ => &theme.unchanged,
+    }
+}
+
+/// Where the sign of an element stands on its outline.
+fn corner(node: &Node, rect: Rect) -> Point {
+    match node.role {
+        Role::Decision => Point::new(rect.x + 0.75 * rect.width, rect.y + 0.25 * rect.height),
+        Role::Event => {
+            let radius = rect.height / 2.0;
+            let away = radius * (1.0 - std::f64::consts::FRAC_1_SQRT_2);
+            Point::new(rect.right() - away, rect.y + away)
+        }
+        Role::Store => Point::new(rect.right() - BADGE_INSET, rect.y + LID),
+        _ => Point::new(rect.right() - BADGE_INSET, rect.y + BADGE_INSET),
+    }
+}
+
 /// The sign of an element: on its top right corner, or beside its `icon` when it has no outline.
 pub fn draw_badge(canvas: &mut Canvas, node: &Node, rect: Rect, icon: Option<Rect>, backdrop: &str) {
     let Some(change) = node.change else { return };
-    let center = match icon.filter(|_| is_frameless(node)) {
+    let center = match icon {
         Some(icon) => Point::new(icon.right() + BADGE, icon.y + BADGE / 2.0),
-        None => {
-            let corner = if node.role == Role::Store { rect.y + LID } else { rect.y + BADGE_INSET };
-            Point::new(rect.right() - BADGE_INSET, corner)
-        }
+        None => corner(node, rect),
     };
     let ring = Rect::centered(center, 2.0 * (BADGE + RING), 2.0 * (BADGE + RING));
     canvas.rect(ring, BADGE + RING, backdrop, None);
     draw_sign(canvas, change, center, BADGE);
+}
+
+/// The colour of a field that changes, over its row, and its sign at `start`, on the left.
+pub fn draw_row(canvas: &mut Canvas, change: Change, row: Rect, start: Point) {
+    let theme = canvas.theme;
+    let fill = match change {
+        Change::Added => Some(&theme.added_fill),
+        Change::Removed => None,
+        Change::Changed => Some(&theme.changed_fill),
+    };
+    if let Some(fill) = fill {
+        canvas.rect(row, ROW_RADIUS, fill, None);
+    }
+    draw_sign(canvas, change, Point::new(start.x + LABEL_SIGN, start.y), LABEL_SIGN);
 }
 
 /// A plus, a minus or a tilde in a disc.
@@ -239,35 +302,46 @@ pub fn draw_sign(canvas: &mut Canvas, change: Change, center: Point, radius: f64
     canvas.path(&sign, "none", Some((&theme.canvas, (radius * 0.2).max(2.25))));
 }
 
+/// Draws the sign of a link, and returns what it leaves of `area` for the label.
+pub fn draw_label_sign(canvas: &mut Canvas, edge: &Edge, area: Rect) -> Rect {
+    let Some(change) = edge.change else { return area };
+    draw_sign(canvas, change, Point::new(area.x + LABEL_SIGN, area.center().y), LABEL_SIGN);
+    let start = label_offset(edge.change);
+    Rect { x: area.x + start, width: area.width - start, ..area }
+}
+
 /// Writes the label of a link after its sign, in the middle of `area`.
-pub fn draw_label(canvas: &mut Canvas, edge: &Edge, area: Rect, style: Style) {
-    let theme = canvas.theme;
-    let start = match edge.change {
-        Some(change) => {
-            draw_sign(canvas, change, Point::new(area.x + LABEL_SIGN, area.center().y), LABEL_SIGN);
-            sign_room(LABEL_SIGN)
-        }
-        None => 0.0,
-    };
-    let Some(label) = &edge.label else { return };
-    let at = Point::new(area.x + start, area.center().y + 0.36 * style.size);
-    let ink = if edge.change.is_some() { &theme.ink } else { &theme.secondary };
-    if edge.change == Some(Change::Removed) {
-        strike(canvas, label, at, style, &theme.removed, Anchor::Start);
+pub fn draw_label(canvas: &mut Canvas, edge: &Edge, lines: &[String], area: Rect, style: Style) {
+    let above = style.line_height * lines.len().saturating_sub(1) as f64 / 2.0;
+    write_label(canvas, edge, lines, Point::new(area.x, area.center().y - above + 0.36 * style.size), style);
+}
+
+/// Writes the label of a link after its sign, from `start` on the baseline of its first line.
+pub fn write_label(canvas: &mut Canvas, edge: &Edge, lines: &[String], start: Point, style: Style) {
+    if let Some(change) = edge.change {
+        draw_sign(canvas, change, Point::new(start.x + LABEL_SIGN, start.y - 0.36 * style.size), LABEL_SIGN);
     }
-    canvas.text(label, at, style, ink, Anchor::Start);
+    for (row, line) in lines.iter().enumerate() {
+        let at = Point::new(start.x + label_offset(edge.change), start.y + style.line_height * row as f64);
+        write(canvas, line, edge.change, at, style);
+    }
+}
+
+/// Writes a text that changes, from `at` on the baseline.
+pub fn write(canvas: &mut Canvas, text: &str, change: Option<Change>, at: Point, style: Style) {
+    let theme = canvas.theme;
+    let ink = if change.is_some() { &theme.ink } else { &theme.secondary };
+    if change == Some(Change::Removed) {
+        strike(canvas, text, at, style, &theme.removed, Anchor::Start);
+    }
+    canvas.text(text, at, style, ink, Anchor::Start);
 }
 
 /// Writes the title of a group after its sign, from `at` on the baseline.
 pub fn draw_title(canvas: &mut Canvas, title: &str, change: Change, at: Point, style: Style) {
-    let theme = canvas.theme;
     let center = Point::new(at.x + TITLE_SIGN, at.y - 0.36 * style.size);
     draw_sign(canvas, change, center, TITLE_SIGN);
-    let at = Point::new(at.x + sign_room(TITLE_SIGN), at.y);
-    if change == Change::Removed {
-        strike(canvas, title, at, style, &theme.removed, Anchor::Start);
-    }
-    canvas.text(title, at, style, &theme.ink, Anchor::Start);
+    write(canvas, title, Some(change), Point::new(at.x + sign_room(TITLE_SIGN), at.y), style);
 }
 
 /// Draws the line that crosses out a text written at `at`. The text comes after, so that its letters stay whole.
@@ -276,7 +350,7 @@ pub fn strike(canvas: &mut Canvas, text: &str, at: Point, style: Style, color: &
     let start = if anchor == Anchor::Middle { at.x - width / 2.0 } else { at.x };
     let y = num(at.y - STRIKE_HEIGHT * style.size);
     let line = format!("M{} {y}L{} {y}", num(start - 2.0), num(start + width + 2.0));
-    canvas.path(&line, "none", Some((color, 0.09 * style.size)));
+    canvas.path(&line, "none", Some((color, if style.size < NAME.size { SMALL_STRIKE } else { STRIKE } * style.size)));
 }
 
 /// The changes that a diagram shows, in the order of its legend.
@@ -287,7 +361,8 @@ pub fn legend(diagram: &Diagram) -> Vec<Change> {
     let is_used = |change: Change| {
         diagram.nodes.iter().any(|node| node.change == Some(change))
             || diagram.groups.iter().any(|group| group.change == Some(change))
-            || diagram.edges().any(|edge| edge.change == Some(change))
+            || diagram.nodes.iter().flat_map(|node| &node.fields).any(|field| field.change == Some(change))
+            || links(diagram).any(|edge| edge.change == Some(change))
     };
     Change::ALL.into_iter().map(|(_, change)| change).filter(|&change| is_used(change)).collect()
 }

@@ -1,8 +1,9 @@
 //! The frame around the lanes, with their titles on a darker band.
 
+use crate::delta;
 use crate::geometry::{Point, Rect, Size};
 use crate::graph::Flow;
-use crate::model::Group;
+use crate::model::{Change, Group};
 use crate::shapes::ceil8;
 use crate::svg::{Anchor, Canvas, num};
 use crate::text::{Fonts, GROUP_TITLE};
@@ -23,7 +24,8 @@ fn title_lines(lane: &Group, fonts: &Fonts) -> Vec<String> {
 /// Size of the title of a lane, with its icon.
 pub fn measure_title(lane: &Group, fonts: &Fonts) -> Size {
     let lines = title_lines(lane, fonts);
-    let icon = if lane.icon.is_some() { ICON_SIZE + ICON_GAP } else { 0.0 };
+    // The sign of a change stands beside the icon, or in its place.
+    let icon = if lane.icon.is_some() || lane.change.is_some() { ICON_SIZE + ICON_GAP } else { 0.0 };
     Size {
         width: fonts.widest(&lines, GROUP_TITLE).ceil(),
         height: GROUP_TITLE.line_height * lines.len() as f64 + icon,
@@ -94,10 +96,24 @@ pub fn draw_title(canvas: &mut Canvas, lane: &Group, area: Rect) {
     let theme = canvas.theme;
     let center = area.center().x;
     let mut top = area.y;
+    let middle = Point::new(center, top + ICON_SIZE / 2.0);
     if let Some(icon) = &lane.icon {
-        canvas.icon(icon, Point::new(center, top + ICON_SIZE / 2.0), ICON_SIZE, &theme.symbol);
+        canvas.icon(icon, middle, ICON_SIZE, &theme.symbol);
+    }
+    if let Some(change) = lane.change {
+        let aside = if lane.icon.is_some() { ICON_SIZE / 2.0 + delta::TITLE_SIGN + 5.0 } else { 0.0 };
+        delta::draw_sign(canvas, change, Point::new(center + aside, middle.y), delta::TITLE_SIGN);
+    }
+    if lane.icon.is_some() || lane.change.is_some() {
         top += ICON_SIZE + ICON_GAP;
     }
     let lines = title_lines(lane, canvas.fonts);
-    canvas.lines(&lines, Point::new(center, top + 21.0), GROUP_TITLE, &theme.symbol, Anchor::Middle);
+    let ink = if lane.change.is_some() { &theme.ink } else { &theme.symbol };
+    if lane.change == Some(Change::Removed) {
+        for (row, line) in lines.iter().enumerate() {
+            let at = Point::new(center, top + 21.0 + row as f64 * GROUP_TITLE.line_height);
+            delta::strike(canvas, line, at, GROUP_TITLE, &theme.removed, Anchor::Middle);
+        }
+    }
+    canvas.lines(&lines, Point::new(center, top + 21.0), GROUP_TITLE, ink, Anchor::Middle);
 }

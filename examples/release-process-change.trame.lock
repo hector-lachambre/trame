@@ -1,0 +1,10 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure bedcd4075009e1bd
+grid {
+  merged  .
+  build   fix
+  test    green
+  ask     stage
+  .       live
+}

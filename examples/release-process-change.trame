@@ -1,0 +1,20 @@
+flowchart "Release process, before and after" [delta, subtitle: "The manual validation gives way to an automatic one"]
+
+event merged "Change merged"
+step build "Build the image"
+step test "Run the tests" [changed, description: "20 minutes to 4"]
+step ask "Ask for a validation" [removed, icon: mail]
+decision green "Checks passed?" [added]
+step stage "Deploy to staging"
+step fix "Fix the change"
+event live "In production"
+
+merged -> build
+build -> test
+test -> ask [removed]
+ask -> stage "approved" [removed]
+test -> green [added]
+green -> stage "yes" [added]
+green -> fix "no" [added]
+fix -> build
+stage -> live "manual to automatic" [changed]

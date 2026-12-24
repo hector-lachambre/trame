@@ -157,41 +157,6 @@ billing  ->  stripe            "charge"
 shipping ->  carrier           "book pickup"
 ```
 
-#### Two versions
-
-With `delta` on its first line, an `architecture` diagram shows two versions in one drawing: what is added, removed and changed, and
-what stays.
-
-![Checkout migration to events](examples/checkout-migration.svg)
-
-```
-architecture "Order service split" [delta, subtitle: "The shop backend gives way to a dedicated service"]
-
-service shop "Web shop"
-service monolith "Shop backend" [removed]
-service orders "Order API" [added]
-store database [changed, description: "PostgreSQL 14 to 17"]
-
-shop     -> monolith "REST" [removed]
-shop     -> orders   "REST" [added]
-monolith -> database "writes" [removed]
-orders   -> database "writes" [added]
-```
-
-Elements, groups and links get one more option: `added`, `removed` or `changed`. Without any of them, they stay the same.
-
-- A link to a removed element is `removed`, a link to an added one is `added`. The option is always written, and a mismatch is an
-  error, as is a link between an added element and a removed one.
-- What a removed group holds is removed too. An element that leaves the group and stays is declared where it stands in the new
-  version. An added group can hold elements that were already there.
-- To replace an element, declare both versions under two names. They are placed next to each other when they share a link.
-- The compiler draws the legend of the changes in use. `legend-dashed` and `legend-highlight` add to it, and a highlighted element
-  keeps the sign of its change.
-- A diagram where nothing changes is an error. A `changed` element without a description, or a `changed` link without a label, is a
-  warning: say what changes, as in `"SOAP to REST"`.
-
-Changing only these options keeps the composition of the lock file.
-
 ### Flowcharts
 
 Steps and decisions, from one event to another.
@@ -484,6 +449,58 @@ tag given twice, a branch without a commit, or a branch that leaves another one 
 The first branch stays at the top, and the others are ordered to avoid crossings. A git graph has no `grid` and needs no lock
 file. Up to 30 commits, its texts stay readable on a page of 1200 pixels, as long as the names of the branches are short.
 
+## Two versions
+
+With `delta` on its first line, a diagram shows two versions in one drawing: what is added, removed and changed, and what stays.
+Every kind has it, except `timeline` and `git-graph`.
+
+![Checkout migration to events](examples/checkout-migration.svg)
+
+```
+architecture "Order service split" [delta, subtitle: "The shop backend gives way to a dedicated service"]
+
+service shop "Web shop"
+service monolith "Shop backend" [removed]
+service orders "Order API" [added]
+store database [changed, description: "PostgreSQL 14 to 17"]
+
+shop     -> monolith "REST" [removed]
+shop     -> orders   "REST" [added]
+monolith -> database "writes" [removed]
+orders   -> database "writes" [added]
+```
+
+Elements, groups and links get one more option: `added`, `removed` or `changed`. Without any of them, they stay the same.
+
+- A link to a removed element is `removed`, a link to an added one is `added`. The option is always written, and a mismatch is an
+  error, as is a link between an added element and a removed one.
+- What a removed group holds is removed too. An element that leaves the group and stays is declared where it stands in the new
+  version. An added group can hold elements that were already there.
+- To replace an element, declare both versions under two names. They are placed next to each other when they share a link.
+- The compiler draws the legend of the changes in use. `legend-dashed` and `legend-highlight` add to it, and a highlighted element
+  keeps the sign of its change.
+- A diagram where nothing changes is an error. A `changed` element without a description, or a `changed` link without a label, is a
+  warning: say what changes, as in `"SOAP to REST"`.
+
+In a data model, the fields change too, and the relation of a `ref` follows its field:
+
+![Online store, version 2](examples/online-store-change.svg)
+
+```
+entity order {
+  id          uuid                  [key]
+  address_id  uuid                  [added, ref: address, label: "ships to"]
+  total       "integer to numeric"  [changed]
+  paid_at     timestamp             [null, removed]
+}
+```
+
+The other kinds have an example too: [flowchart](examples/release-process-change.svg), [swimlane](examples/expense-claim-change.svg),
+[states](examples/order-lifecycle-change.svg), [aws](examples/order-pipeline-change.svg) and
+[sequence](examples/sign-in-change.svg).
+
+Changing only these options keeps the composition of the lock file.
+
 ## Spacing
 
 Distance says what belongs together. The compiler deduces families from the links (parallel branches, an element that only
@@ -525,6 +542,10 @@ A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). 
 cargo test --release   # unit tests, language, reference drawings, large diagrams, hundreds of random sources
 cargo run -- build examples/*.trame   # after a deliberate change of the drawing
 ```
+
+Each kind is a module of [src/kinds/](src/kinds/mod.rs): its language (`Grammar`) and what the engine can do for it (`Traits`).
+The rest of the compiler reads both and never asks which kind it draws, which a test checks. To add a kind, write its module,
+add it to `ALL`, and give it an example here.
 
 The visual direction and its reference drawings are in [design/](design/tokens.md). Where they differ, the code is right.
 

@@ -5,9 +5,10 @@ mod language;
 use std::collections::HashMap;
 
 use super::Kind;
+use crate::delta;
 use crate::diagnostic::Diagnostic;
 use crate::geometry::{Point, Rect, Size};
-use crate::model::{Diagram, Edge, Endpoint, Node, NodeId, Operator, Step};
+use crate::model::{Change, Diagram, Edge, Endpoint, Node, NodeId, Operator, Step};
 use crate::shapes::ceil8;
 use crate::svg::{Anchor, Canvas, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{DESCRIPTION, Fonts, GROUP_TITLE, LABEL, NAME, Style, Weight};
@@ -23,6 +24,8 @@ const NARROWEST_LANE: f64 = 220.0;
 const WIDEST_EQUAL: f64 = 1440.0;
 const NARROWEST_GAP: f64 = 150.0;
 const MESSAGE_STEP: f64 = 64.0;
+/// Added between the messages of the old version and those of the new one.
+const VERSION_GAP: f64 = 32.0;
 const SELF_CALL_DEPTH: f64 = 40.0;
 const SELF_CALL_RADIUS: f64 = 16.0;
 const LIFELINE_DASH: f64 = 5.0;
@@ -48,7 +51,7 @@ const FIRST_MESSAGE: f64 = 52.0;
 
 /// A placed row of the diagram.
 enum Row<'a> {
-    Message { edge: &'a Edge, label: &'a [String], from: usize, to: usize, y: f64 },
+    Message { edge: &'a Edge, label: &'a Label, from: usize, to: usize, y: f64 },
     Section { title: &'a str, y: f64 },
 }
 
@@ -71,10 +74,17 @@ struct Rows<'a> {
     spans: Vec<(f64, f64)>,
 }
 
-/// How the messages are written: one label for each, broken into lines.
+/// How the messages are written.
 struct Labels {
     style: Style,
-    lines: Vec<Vec<String>>,
+    all: Vec<Label>,
+}
+
+/// The label of a message, broken into lines.
+struct Label {
+    lines: Vec<String>,
+    /// Room for the sign of a message that changes.
+    sign: f64,
 }
 
 impl Labels {
@@ -83,18 +93,19 @@ impl Labels {
             // A message that goes past other lanes has room for a longer label.
             let is_near = lane(edge.from).abs_diff(lane(edge.to)) <= 1;
             let limit = if is_near { longest } else { LONGEST_LABEL };
-            edge.label.as_ref().map(|label| fonts.wrap(label, style, limit)).unwrap_or_default()
+            let lines = edge.label.as_ref().map(|label| fonts.wrap(label, style, limit)).unwrap_or_default();
+            Label { sign: delta::label_offset(edge.change), lines }
         };
-        Self { style, lines: diagram.edges().map(wrap).collect() }
+        Self { style, all: diagram.edges().map(wrap).collect() }
     }
 
-    fn width(&self, lines: &[String], fonts: &Fonts) -> f64 {
-        fonts.widest(lines, self.style)
+    fn width(&self, label: &Label, fonts: &Fonts) -> f64 {
+        label.sign + fonts.widest(&label.lines, self.style)
     }
 
     /// Height of the lines above the last one.
-    fn extra(&self, lines: &[String]) -> f64 {
-        self.style.line_height * lines.len().saturating_sub(1) as f64
+    fn extra(&self, label: &Label) -> f64 {
+        self.style.line_height * label.lines.len().saturating_sub(1) as f64
     }
 }
 
@@ -136,9 +147,21 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
 
     let has_highlight = diagram.nodes.iter().any(|node| node.highlighted);
     for (node, &x) in diagram.nodes.iter().zip(&centers) {
-        let (ink, symbol) = if node.highlighted { (&theme.accent, &theme.accent) } else { (&theme.ink, &theme.symbol) };
-        if let Some(icon) = &node.icon {
-            canvas.icon(icon, Point::new(x, top + 20.0), 40.0, symbol);
+        let (ink, symbol) = if node.highlighted {
+            (theme.accent.as_str(), theme.accent.as_str())
+        } else if diagram.delta {
+            let paint = delta::paint(node, theme);
+            (paint.name, paint.symbol)
+        } else {
+            (theme.ink.as_str(), theme.symbol.as_str())
+        };
+        let icon = Rect::centered(Point::new(x, top + 20.0), 40.0, 40.0);
+        if let Some(name) = &node.icon {
+            canvas.icon(name, icon.center(), icon.width, symbol);
+        }
+        delta::draw_badge(&mut canvas, node, icon, Some(icon), &theme.canvas);
+        if node.change == Some(Change::Removed) {
+            delta::strike(&mut canvas, &node.title, Point::new(x, top + 75.0), NAME, &theme.removed, Anchor::Middle);
         }
         canvas.text(&node.title, Point::new(x, top + 75.0), NAME, ink, Anchor::Middle);
         if let Some(subtitle) = &node.description {
@@ -166,13 +189,25 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
                 };
                 let text_x = f64::midpoint(corners[0].0, corners[1].0);
                 let corners: Vec<Point> = corners.into_iter().map(|(x, y)| Point::new(x, y)).collect();
-                canvas.link(&if edge.asynchronous {
+                let link = if edge.asynchronous {
                     Link::sent(&corners, radius)
                 } else {
                     Link::angular(&corners, radius, edge.dashed, false)
-                });
+                };
                 let first = Point::new(text_x, y - LABEL_LIFT - labels.extra(label));
-                canvas.lines(label, first, labels.style, &theme.ink, Anchor::Middle);
+                if diagram.delta {
+                    let (color, width) = delta::link_stroke(edge, theme);
+                    canvas.link_in(&link, &color, width);
+                } else {
+                    canvas.link(&link);
+                }
+                if edge.change.is_some() {
+                    let start = Point::new(text_x - labels.width(label, fonts) / 2.0, first.y);
+                    delta::write_label(&mut canvas, edge, &label.lines, start, labels.style);
+                } else {
+                    let ink = if diagram.delta { &theme.secondary } else { &theme.ink };
+                    canvas.lines(&label.lines, first, labels.style, ink, Anchor::Middle);
+                }
             }
         }
     }
@@ -323,12 +358,12 @@ fn lane(endpoint: Endpoint) -> NodeId {
 }
 
 /// Width of the loop of a message to itself.
-fn self_call_width(labels: &Labels, label: &[String], fonts: &Fonts) -> f64 {
+fn self_call_width(labels: &Labels, label: &Label, fonts: &Fonts) -> f64 {
     ceil8(labels.width(label, fonts) + 48.0).max(96.0)
 }
 
 /// Same, negative when the loop goes to the left of the last lane.
-fn self_call_reach(labels: &Labels, label: &[String], lane: usize, lanes: usize, fonts: &Fonts) -> f64 {
+fn self_call_reach(labels: &Labels, label: &Label, lane: usize, lanes: usize, fonts: &Fonts) -> f64 {
     let width = self_call_width(labels, label, fonts);
     if lane + 1 == lanes && lanes > 1 { -width } else { width }
 }
@@ -347,7 +382,7 @@ fn lane_centers(diagram: &Diagram, fonts: &Fonts) -> (Labels, Vec<f64>, f64) {
     let mut centers = vec![halves[0]];
     for lane in 1..lanes {
         let beside = centers[lane - 1] + (halves[lane - 1] + halves[lane] + 32.0).max(NARROWEST_GAP);
-        let messages = diagram.edges().zip(&labels.lines).filter_map(|(edge, label)| {
+        let messages = diagram.edges().zip(&labels.all).filter_map(|(edge, label)| {
             let (a, b) = (self::lane(edge.from), self::lane(edge.to));
             match (a.min(b), a.max(b)) {
                 (from, to) if from == to => {
@@ -372,7 +407,7 @@ fn name_width(node: &Node, fonts: &Fonts) -> f64 {
 fn lane_pitch(diagram: &Diagram, labels: &Labels, fonts: &Fonts) -> f64 {
     let names = diagram.nodes.iter().map(|node| name_width(node, fonts) + 48.0);
     let messages =
-        diagram.edges().zip(&labels.lines).map(|(edge, label)| match lane(edge.from).abs_diff(lane(edge.to)) {
+        diagram.edges().zip(&labels.all).map(|(edge, label)| match lane(edge.from).abs_diff(lane(edge.to)) {
             0 => self_call_width(labels, label, fonts) + 24.0,
             lanes => (labels.width(label, fonts) + 48.0) / lanes as f64,
         });
@@ -382,16 +417,23 @@ fn lane_pitch(diagram: &Diagram, labels: &Labels, fonts: &Fonts) -> f64 {
 /// Vertical position of every row and of every fragment.
 fn place_rows<'a>(diagram: &'a Diagram, labels: &'a Labels, start: f64) -> Rows<'a> {
     let mut placed = Rows::default();
-    let mut lines = labels.lines.iter();
+    let mut lines = labels.all.iter();
     let mut open: Vec<usize> = Vec::new();
     let mut span_start = start;
     // The lowest ink so far, then where the next message and the next side of a fragment go.
     let mut last = start;
     let mut next = start + 60.0;
     let mut side = start + 24.0;
+    let mut before = None;
     for step in &diagram.steps {
         match step {
             Step::Message(edge) => {
+                // One version of the exchange ends, the other one starts.
+                let versions = [before, edge.change];
+                if [Change::Added, Change::Removed].iter().all(|&change| versions.contains(&Some(change))) {
+                    next += VERSION_GAP;
+                }
+                before = edge.change;
                 let label = lines.next().expect("every message has its lines");
                 let (from, to) = (lane(edge.from), lane(edge.to));
                 let y = next + labels.extra(label);

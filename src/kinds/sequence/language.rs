@@ -7,7 +7,7 @@ use crate::parser::{self, Builder};
 use crate::source::{ELSE, Statement, Token, Word};
 
 pub const GRAMMAR: Grammar = Grammar {
-    options: &[SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[
         SERVICE,
         // Nothing is drawn around a participant, so its shape says nothing.
@@ -27,6 +27,7 @@ pub const GRAMMAR: Grammar = Grammar {
         (ELSE, "it follows the first case of an `alt`: `alt \"…\" {`, then `} else \"…\" {`"),
     ],
     own_link: OwnLink::Kept,
+    is_ordered: true,
     ..Grammar::GRAPH
 };
 

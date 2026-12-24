@@ -104,7 +104,7 @@ pub struct Node {
     /// What an entity is made of.
     pub fields: Vec<Field>,
     /// The relation of an entity with itself.
-    pub own_relation: Option<Relation>,
+    pub own_relation: Option<Edge>,
     /// The transitions of a state to itself.
     pub loops: Vec<Edge>,
     pub parent: Option<GroupId>,
@@ -140,6 +140,8 @@ pub struct Field {
     pub null: bool,
     /// Whether it holds the key of another entity.
     pub foreign: bool,
+    pub change: Option<Change>,
+    pub span: Span,
 }
 
 /// How many instances of an entity take part in a relation.
@@ -322,6 +324,11 @@ impl Diagram {
             Step::Message(edge) => Some(edge),
             Step::Section(_) | Step::Open(..) | Step::Else(_) | Step::Close => None,
         })
+    }
+
+    /// The links that lead from an element to itself, which the engine draws apart.
+    pub fn own_links(&self) -> impl Iterator<Item = &Edge> {
+        self.nodes.iter().flat_map(|node| node.own_relation.iter().chain(&node.loops))
     }
 
     /// Whether `group` holds the node, directly or through nested groups.

@@ -107,7 +107,7 @@
 <path d="M1205.53 277L1215.53 277" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="1271" y="617.53" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M1276 627.53L1286 627.53" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M1296 628.79L1335.64 628.79" fill="none" stroke="#B4281E" stroke-width="1.62"/>
+<path d="M1296 628.79L1335.64 628.79" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="1298" y="634.01" font-size="18" font-weight="500" fill="#15253B">SQL</text>
 <rect x="975" y="377.33" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M980 387.33L990 387.33M985 382.33L985 392.33" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>

@@ -101,18 +101,26 @@ impl Fonts {
         lines.iter().map(|line| self.width(line, style)).fold(0.0, f64::max)
     }
 
-    /// Breaks a text at its spaces: as few lines as possible, then lines as even as possible.
+    /// Breaks a text at its spaces: as few lines as possible, then lines as even as possible. A number stays with its unit
+    /// when that takes no more lines.
     pub fn wrap(&self, text: &str, style: Style, limit: f64) -> Vec<String> {
-        let words: Vec<&str> = text.split_whitespace().collect();
+        let words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
+        let (whole, usual) =
+            (self.even_lines(&with_units(&words), style, limit), self.even_lines(&words, style, limit));
+        let fits = whole.len() <= usual.len() && self.widest(&whole, style) <= limit;
+        if fits { whole } else { usual }
+    }
+
+    fn even_lines(&self, words: &[String], style: Style, limit: f64) -> Vec<String> {
         let greedy = |limit: f64| {
             let mut lines: Vec<String> = Vec::new();
-            for word in &words {
+            for word in words {
                 match lines.last_mut() {
                     Some(line) if self.width(&format!("{line} {word}"), style) <= limit => {
                         line.push(' ');
                         line.push_str(word);
                     }
-                    _ => lines.push((*word).to_owned()),
+                    _ => lines.push(word.clone()),
                 }
             }
             lines
@@ -135,6 +143,23 @@ impl Fonts {
                 .help("Latin letters, punctuation, arrows and common signs are available")),
         }
     }
+}
+
+/// Joins each number to the word that follows it: `30 days`.
+fn with_units(words: &[String]) -> Vec<String> {
+    let is_number = |word: &str| word.chars().all(|c| c.is_ascii_digit() || ".,".contains(c));
+    let mut joined: Vec<String> = Vec::new();
+    for word in words {
+        let is_unit = word.starts_with(char::is_lowercase);
+        match joined.last_mut() {
+            Some(last) if is_unit && is_number(last) => {
+                last.push(' ');
+                last.push_str(word);
+            }
+            _ => joined.push(word.clone()),
+        }
+    }
+    joined
 }
 
 /// Share of its width that a label can keep once it is broken in two.
@@ -176,6 +201,15 @@ fn broken(label: &str, limit: f64, fonts: &Fonts) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_stays_with_its_unit() {
+        let fonts = Fonts::new();
+        let lines = |limit: f64| fonts.wrap("session, 30 days instead of 1", LABEL, limit);
+        assert_eq!(lines(190.0), ["session, 30 days", "instead of 1"]);
+        // Unless it takes one more line.
+        assert!(lines(60.0).iter().all(|line| fonts.width(line, LABEL) <= 80.0));
+    }
 
     #[test]
     fn wrapping_balances_the_lines() {

@@ -3,10 +3,10 @@
 
 use crate::geometry::{Point, Rect, Side, Size};
 use crate::graph::outline;
-use crate::model::{Diagram, Node, NodeId, Role};
+use crate::model::{Diagram, Edge, Node, NodeId, Role};
 use crate::shapes::{Content, on_side};
 use crate::svg::{Canvas, LINK_WIDTH, Link};
-use crate::text::{self, Fonts, LABEL, label_lines};
+use crate::text;
 
 /// Box of each disc.
 const START: f64 = 28.0;
@@ -44,8 +44,7 @@ pub fn disc_inset(rect: Rect, side: Side, point: Point) -> f64 {
     radius - (radius * radius - off * off).max(0.0).sqrt()
 }
 
-pub fn draw_disc(canvas: &mut Canvas, role: Role, rect: Rect) {
-    let ink = &canvas.theme.link;
+pub fn draw_disc(canvas: &mut Canvas, role: Role, rect: Rect, ink: &str) {
     if role == Role::Start {
         return canvas.rect(rect, rect.width / 2.0, ink, None);
     }
@@ -55,15 +54,12 @@ pub fn draw_disc(canvas: &mut Canvas, role: Role, rect: Rect) {
     canvas.rect(inner, inner.width / 2.0, ink, None);
 }
 
-/// The transitions of a state to itself, with the size of their label.
-pub fn loops(diagram: &Diagram, fonts: &Fonts) -> Vec<(NodeId, Size)> {
-    let own =
-        |(id, node): (NodeId, &Node)| node.loops.iter().map(move |edge| (id, edge.label.clone())).collect::<Vec<_>>();
-    let size = |(id, label): (NodeId, Option<String>)| {
-        let lines = label_lines(&label.unwrap_or_default(), diagram.kind.traits.label_limit, fonts);
-        (id, Size { width: fonts.widest(&lines, LABEL), height: text::label_height(lines.len()) })
+/// The transitions of a state to itself, with the size of their label, which `measure` gives.
+pub fn loops(diagram: &Diagram, measure: impl Fn(&Edge) -> Option<Size>) -> Vec<(NodeId, Size)> {
+    let own = |(id, node): (NodeId, &Node)| {
+        node.loops.iter().map(|edge| (id, measure(edge).unwrap_or_default())).collect::<Vec<_>>()
     };
-    diagram.nodes.iter().enumerate().flat_map(own).map(size).collect()
+    diagram.nodes.iter().enumerate().flat_map(own).collect()
 }
 
 /// A transition of a state to itself, drawn on one of its sides.
@@ -84,8 +80,8 @@ impl Loop {
         [Rect::new(low.x, low.y, high.x - low.x, high.y - low.y), self.label]
     }
 
-    pub fn draw(&self, canvas: &mut Canvas) {
-        canvas.link(&Link::angular(&self.line, RADIUS, false, false));
+    pub fn draw(&self, canvas: &mut Canvas, (color, width): (&str, f64)) {
+        canvas.link_in(&Link::angular(&self.line, RADIUS, false, false), color, width);
     }
 }
 

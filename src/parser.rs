@@ -151,7 +151,7 @@ impl Builder {
         }
     }
 
-    fn check_options(&self, options: &Options, owner: &str, choices: &[Choice]) -> Result<()> {
+    pub fn check_options(&self, options: &Options, owner: &str, choices: &[Choice]) -> Result<()> {
         if self.diagram.delta {
             return options.check(owner, &[choices, &CHANGES].concat());
         }
@@ -459,8 +459,7 @@ impl Builder {
                         let error = Diagnostic::at(edge.span, "a relation of an entity with itself has no label");
                         return Err(error.help("name the field that holds it: `manager_id uuid [ref: employee]`"));
                     }
-                    let relation = &mut self.diagram.nodes[node].own_relation;
-                    *relation = relation.or(edge.relation);
+                    self.diagram.nodes[node].own_relation.get_or_insert(edge);
                 }
                 Endpoint::Node(node) if from == to && self.grammar.own_link == OwnLink::Loop => {
                     if edge.label.is_none() {
@@ -643,8 +642,8 @@ pub fn icon(options: &Options) -> Result<Option<String>> {
     Ok(Some(icon))
 }
 
-/// What happens to an element, a group or a link between two versions.
-fn change(options: &Options) -> Result<Option<Change>> {
+/// What happens to an element, a group, a link or a field between two versions.
+pub fn change(options: &Options) -> Result<Option<Change>> {
     let mut changes = Change::ALL.iter().filter_map(|(name, change)| Some((options.span(name)?, name, *change)));
     let (first, second) = (changes.next(), changes.next());
     if let (Some((_, name, _)), Some((span, ..))) = (first, second) {

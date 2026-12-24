@@ -102,7 +102,7 @@
 <text x="538" y="659.4" font-size="18" font-weight="500" fill="#15253B">OIDC</text>
 <rect x="1255" y="706" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M1260 716L1270 716" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<path d="M1280 717.26L1330.82 717.26" fill="none" stroke="#B4281E" stroke-width="1.62"/>
+<path d="M1280 717.26L1330.82 717.26" fill="none" stroke="#B4281E" stroke-width="1.08"/>
 <text x="1282" y="722.48" font-size="18" font-weight="500" fill="#15253B">LDAP</text>
 <rect x="903" y="706" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M908 716L918 716M913 711L913 721" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>

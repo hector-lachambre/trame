@@ -31,7 +31,7 @@ pub use png::to_png;
 
 use geometry::Size;
 use graph::{Drawing, FRAME_ICON, Needs};
-use model::Diagram;
+use model::{Diagram, Edge};
 use shapes::Content;
 use text::{Fonts, GROUP_TITLE, LABEL};
 use theme::Theme;
@@ -124,28 +124,30 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
     delta::settle(diagram, &mut contents);
     let lane_titles: Vec<Size> =
         diagram.groups.iter().filter(|_| traits.lanes).map(|lane| pool::measure_title(lane, fonts)).collect();
+    let label_size = |edge: &Edge, lines: &[String]| {
+        let mark = if edge.relation.is_some() && !lines.is_empty() { table::READING_MARK } else { 0.0 };
+        let size = if is_delta {
+            delta::label_size(edge, lines, text::label(tightness), fonts)?
+        } else if lines.is_empty() {
+            return None;
+        } else {
+            Size { width: fonts.widest(lines, LABEL), height: text::label_height(lines.len()) }
+        };
+        Some(Size { width: size.width + mark, ..size })
+    };
+    let measure = |edge: &Edge| {
+        let lines = edge.label.as_ref().map(|label| text::label_lines(label, traits.label_limit, fonts));
+        label_size(edge, &lines.unwrap_or_default())
+    };
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
-        labels: diagram
-            .edges()
-            .map(|edge| {
-                if is_delta {
-                    return delta::label_size(edge, text::label(tightness), fonts);
-                }
-                let mark = if edge.relation.is_some() { table::READING_MARK } else { 0.0 };
-                let lines = text::label_lines(edge.label.as_ref()?, traits.label_limit, fonts);
-                Some(Size { width: fonts.widest(&lines, LABEL) + mark, height: text::label_height(lines.len()) })
-            })
-            .collect(),
+        labels: diagram.edges().map(measure).collect(),
         narrow_labels: diagram
             .edges()
-            .map(|edge| {
-                let lines = text::narrow_label(edge.label.as_ref()?, traits.label_limit, fonts)?;
-                Some(Size { width: fonts.widest(&lines, LABEL), height: text::label_height(lines.len()) })
-            })
+            .map(|edge| label_size(edge, &text::narrow_label(edge.label.as_ref()?, traits.label_limit, fonts)?))
             .collect(),
-        loops: loops::loops(diagram, fonts),
+        loops: loops::loops(diagram, measure),
         conditions: diagram.edges().map(|edge| shapes::is_decision(diagram, edge.from)).collect(),
         lane_header: if traits.lanes { pool::measure_header(&lane_titles) } else { Size::default() },
         group_titles: if traits.lanes {
@@ -156,9 +158,13 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
                 .iter()
                 .map(|group| match group.frame {
                     // The title starts after an icon in the corner.
-                    Some(_) => {
-                        Size { width: fonts.width(&group.title, GROUP_TITLE) + FRAME_ICON + 12.0, height: FRAME_ICON }
-                    }
+                    Some(_) => Size {
+                        width: fonts.width(&group.title, GROUP_TITLE)
+                            + delta::title_offset(group.change)
+                            + FRAME_ICON
+                            + 12.0,
+                        height: FRAME_ICON,
+                    },
                     None => Size {
                         width: fonts.width(&group.title, GROUP_TITLE) + delta::title_offset(group.change),
                         height: GROUP_TITLE.line_height,
@@ -230,7 +236,7 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
     for (text, span) in diagram.history.texts() {
         fonts.check(text).map_err(at(span))?;
     }
-    for edge in diagram.nodes.iter().flat_map(|node| &node.loops) {
+    for edge in diagram.own_links() {
         edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
     }
     for text in [&diagram.legend.highlight, &diagram.legend.dashed].into_iter().flatten() {

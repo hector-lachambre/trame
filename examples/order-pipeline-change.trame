@@ -1,0 +1,25 @@
+aws "Order processing, before and after" [delta, subtitle: "The servers give way to managed services", legend-dashed: "Asynchronous"]
+
+person client "Mobile application" [icon: aws/mobile-client]
+
+cloud main {
+  vpc network {
+    service balancer "Load balancer" [removed, icon: aws/elb-application-load-balancer]
+    service server "EC2" [removed, description: "order service", icon: aws/ec2]
+    service database "RDS" [changed, description: "PostgreSQL 13 to 17", icon: aws/rds]
+  }
+  service api "API Gateway" [added, icon: aws/api-gateway]
+  service intake "Lambda" [added, description: "validate the order", icon: aws/lambda]
+  service queue "SQS" [added, description: "orders", icon: aws/sqs]
+  service archive "S3" [description: "invoices", icon: aws/s3]
+}
+
+client -> balancer "POST /orders" [removed]
+balancer -> server [removed]
+server -> database "write" [removed]
+server -> archive [removed]
+client -> api "POST /orders" [added]
+api -> intake [added]
+intake -> database "write" [added]
+intake ..> queue [added]
+queue ..> archive "invoice" [added]

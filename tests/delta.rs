@@ -69,7 +69,7 @@ fn a_change_only_exists_between_two_versions() {
     let help = "`architecture \"…\" [delta]`";
     assert_error("architecture \"T\"\nservice a [added]", (2, 12), "between two versions", help);
     assert_error("architecture \"T\"\nservice a\nservice b\na -> b [removed]", (4, 9), "between two versions", help);
-    assert_error("sequence \"T\"\nservice a\nservice b\na -> b [changed]", (4, 9), "not an option", "");
+    assert_error("timeline \"T\"\nevent 1998 \"a\"\nevent 2004 \"b\" [changed]", (3, 17), "not an option", "");
     // These words are names like any other.
     compiled("architecture \"T\" [delta]\nservice added\nservice b [changed, description: \"v2\"]\nadded -> b");
 }
@@ -98,6 +98,86 @@ fn a_change_without_a_word_is_a_warning() {
     assert!(found[0].render("t.trame", vague).starts_with("warning: nothing tells the reader what changes"));
     let clear = "architecture \"T\" [delta]\nstore a [changed, description: \"14 to 17\"]\nservice b\nb -> a \"HTTP to gRPC\" [changed]";
     assert!(warnings(clear).is_empty());
+}
+
+#[test]
+fn every_kind_of_graph_shows_two_versions() {
+    for (kind, body) in [
+        ("flowchart", "step a\ndecision b [added]\na -> b [added]"),
+        ("swimlane", "lane l {\nstep a\n}\nlane m [added] {\nstep b [added]\n}\na -> b [added]"),
+        ("states", "state a\nstate b [added]\nstart -> a\na -> b [added]\nb -> b \"retry\" [added]\nb -> end [added]"),
+        ("entities", "entity a\nentity b [added]\na 1 -- * b [added]"),
+        ("aws", "service a [icon: aws/s3]\nservice b [added, icon: aws/lambda]\na -> b [added]"),
+        ("sequence", "service a\nservice b [added]\na -> b [added]\nb ..> a [added]"),
+    ] {
+        let source = format!("{kind} \"T\" [delta]\n{body}");
+        let svg = compiled(&source).svg;
+        assert!(svg.contains(">Added<") && !svg.contains(">Removed<"), "{source}");
+        // The sign of the legend, of the element and of the link.
+        assert!(svg.matches(ADDED).count() >= 3, "{source}");
+        assert_error(
+            &source.replace(" [delta]", ""),
+            first_change(&source),
+            "only exists between two versions",
+            "[delta]",
+        );
+        assert_error(
+            &format!("{kind} \"T\" [delta]\n{}", body.replace(" [added]", "").replace("added, ", "")),
+            (1, 1),
+            "nothing changes",
+            "`delta`",
+        );
+    }
+}
+
+/// The colour of what is added, in the light theme.
+const ADDED: &str = "#12703F";
+
+/// Where the first change of a source is written.
+fn first_change(source: &str) -> (usize, usize) {
+    let found = |(row, line): (usize, &str)| Some((row + 1, line.find("added")? + 1));
+    source.lines().enumerate().find_map(found).unwrap()
+}
+
+#[test]
+fn a_field_changes_in_its_table() {
+    let model = |fields: &str| format!("entities \"T\" [delta]\nentity a\nentity b {{\n{fields}\n}}");
+    let svg = compiled(&model("id uuid [key]\ntotal \"integer to numeric\" [changed]\na_id uuid [added, ref: a]")).svg;
+    assert!(svg.contains(">Added<") && svg.contains(">Changed<") && !svg.contains(">Removed<"));
+    // The relation follows the field that holds it, and a type can change without its relation.
+    compiled(&model("a_id \"integer to uuid\" [changed, ref: a]"));
+    let removed = "entities \"T\" [delta]\nentity a [removed]\nentity b {\na_id uuid [ref: a]\n}";
+    assert_error(removed, (4, 17), "`a` is removed, and this link is not", "`[removed]`");
+    compiled(&removed.replace("ref: a", "removed, ref: a"));
+    let whole = "entities \"T\" [delta]\nentity b [added] {\nid uuid [added]\n}";
+    assert_error(whole, (3, 1), "`b` is added with all its fields", "remove this one");
+    let vague = "entities \"T\" [delta]\nentity b [changed] {\nid uuid\n}";
+    assert!(compiled(vague).warnings[0].help.as_deref().unwrap().contains("fields that differ"));
+}
+
+#[test]
+fn each_version_has_its_own_start() {
+    let states = |first: &str, second: &str| {
+        format!("states \"T\" [delta]\nstate a\nstate b\na -> b [changed]\nstart -> a {first}\nstart -> b {second}")
+    };
+    compiled(&states("[removed]", "[added]"));
+    assert_error(&states("", "[added]"), (6, 1), "`start` already leads to a state", "a life starts once");
+}
+
+#[test]
+fn both_versions_of_an_exchange_stand_apart() {
+    let gap = |first: &str, second: &str| {
+        let messages = format!("a -> b \"old call\" {first}\na -> b \"new call\" {second}\na -> b \"x\" [changed]");
+        let svg = compiled(&format!("sequence \"T\" [delta]\nservice a\nservice b\n{messages}")).svg;
+        position(&svg, "new call").1 - position(&svg, "old call").1
+    };
+    assert_eq!(gap("[added]", "[added]"), gap("", "[removed]"));
+    assert!(gap("[removed]", "[added]") > gap("[added]", "[added]"));
+}
+
+#[test]
+fn a_message_can_come_back() {
+    compiled("sequence \"T\" [delta]\nservice a\nservice b\na -> b \"retry\"\na -> b \"retry\" [added]");
 }
 
 #[test]
@@ -175,31 +255,79 @@ fn options(options: &[&str]) -> String {
     if options.is_empty() { String::new() } else { format!("[{}]", options.join(", ")) }
 }
 
-/// A connected architecture whose elements, links and groups have every fate that makes sense together.
-fn random_delta(seed: u64) -> String {
+/// The words of a kind, for the random sources.
+struct Words {
+    kind: &'static str,
+    /// The keywords, with what each one always needs.
+    elements: &'static [(&'static str, &'static str)],
+    group: &'static str,
+    links: &'static [&'static str],
+}
+
+const ARCHITECTURE: Words = Words {
+    kind: "architecture",
+    elements: &[("service", ""), ("service", ""), ("store", ""), ("queue", ""), ("person", ""), ("external", "")],
+    group: "group",
+    links: &["->", "->", "..>", "<->"],
+};
+const FLOWCHART: Words = Words {
+    kind: "flowchart",
+    elements: &[("step", ""), ("step", ""), ("decision", ""), ("event", ""), ("store", "")],
+    group: "group",
+    links: &["->", "->", "->", "..>"],
+};
+const AWS: Words = Words {
+    kind: "aws",
+    elements: &[("service", "icon: aws/lambda"), ("service", "icon: aws/s3"), ("person", ""), ("external", "")],
+    group: "vpc",
+    links: &["->", "->", "..>"],
+};
+const STATES: Words = Words { kind: "states", elements: &[("state", "")], group: "group", links: &["->"] };
+const ENTITIES: Words = Words {
+    kind: "entities",
+    elements: &[("entity", "")],
+    group: "group",
+    links: &["1 -- *", "0..1 -- *", "* -- 1..*"],
+};
+
+const SWIMLANE: Words = Words {
+    kind: "swimlane",
+    elements: &[("step", ""), ("step", ""), ("decision", ""), ("event", ""), ("store", "")],
+    group: "lane",
+    links: &["->", "->", "..>"],
+};
+
+/// A connected diagram whose elements, links and groups have every fate that makes sense together.
+fn random_delta(words: &Words, seed: u64) -> String {
     let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 3);
     let count = 3 + random.below(6);
-    let grouped = if random.below(2) == 0 { 0 } else { 1 + random.below(count - 2) };
+    let has_lanes = words.group == "lane";
+    let grouped = if !has_lanes && random.below(2) == 0 { 0 } else { 1 + random.below(count - 2) };
     let group = if grouped > 0 { random.pick(&["", "added", "removed", "changed"]) } else { "" };
-    let links = if random.below(4) == 0 { ", links: curved" } else { "" };
-    let mut source = format!("architecture \"Random {seed}\" [delta{links}]\n");
-    let highlight = if random.below(3) == 0 { Some(random.below(count)) } else { None };
+    let links =
+        if !["entities", "swimlane"].contains(&words.kind) && random.below(4) == 0 { ", links: curved" } else { "" };
+    let mut source = format!("{} \"Random {seed}\" [delta{links}]\n", words.kind);
+    let highlight = if words.kind != "aws" && random.below(3) == 0 { Some(random.below(count)) } else { None };
     let mut changes = Vec::new();
     for node in 0..count {
+        // Every element of a swimlane is in a lane.
+        if has_lanes && (node == 0 || node == grouped + 1) {
+            let _ = writeln!(source, "lane l{node} \"Team {node}\" {{");
+        }
         if grouped > 0 && node == 1 {
-            let _ = writeln!(source, "group g \"Shared platform\" {} {{", options(&[group]));
+            let _ = writeln!(source, "{} g \"Shared platform\" {} {{", words.group, options(&[group]));
         }
         let change = match (group, (1..=grouped).contains(&node)) {
             ("removed", true) => "removed",
             ("added", true) => random.pick(&["added", "added", "changed", ""]),
             _ => random.pick(&["added", "removed", "changed", "", "", ""]),
         };
-        let role = random.pick(&["service", "service", "store", "queue", "person", "external"]);
+        let (role, needed) = words.elements[random.below(words.elements.len())];
         let title = random.pick(&["API", "Order service", "Identity provider", "Curated marts", "Web"]);
         let description = random.pick(&["", "description: \"PostgreSQL 14 to 17\"", "description: \"one per domain\""]);
         let highlight = if highlight == Some(node) { "highlight" } else { "" };
-        let _ = writeln!(source, "{role} n{node} \"{title}\" {}", options(&[highlight, change, description]));
-        if grouped > 0 && node == grouped {
+        let _ = writeln!(source, "{role} n{node} \"{title}\" {}", options(&[needed, highlight, change, description]));
+        if grouped > 0 && node == grouped || has_lanes && (node == 0 || node == count - 1) {
             source.push_str("}\n");
         }
         changes.push(change);
@@ -219,20 +347,21 @@ fn random_delta(seed: u64) -> String {
             (false, true) => "removed",
             (false, false) => random.pick(&["added", "removed", "changed", "", ""]),
         };
-        let arrow = random.pick(&["->", "->", "..>", "<->"]);
+        let arrow = random.pick(words.links);
         let label = random.pick(&["", "", " \"writes\"", " \"POST /orders\"", " \"SOAP to REST\""]);
         let _ = writeln!(source, "n{a} {arrow} n{b}{label} {}", options(&[change]));
     }
-    if !["added", "removed", "changed"].iter().any(|word| source.contains(word)) {
-        source.push_str("service last [added]\n");
+    if !has_lanes && !["added", "removed", "changed"].iter().any(|word| source.contains(word)) {
+        let (role, needed) = words.elements[0];
+        let _ = writeln!(source, "{role} last {}", options(&["added", needed]));
     }
     source
 }
 
 /// The compiler audits its own output, so a success means a clean drawing.
-fn compile_seeds(seeds: std::ops::Range<u64>) {
+fn compile_seeds(words: &Words, seeds: std::ops::Range<u64>) {
     for seed in seeds {
-        let source = random_delta(seed);
+        let source = random_delta(words, seed);
         let first = compiled(&source);
         // Three dashes of 9 and the two spaces between them, or the link reads as a broken line.
         let shortest = dashed_lengths(&first.svg).into_iter().fold(f64::INFINITY, f64::min);
@@ -244,12 +373,17 @@ fn compile_seeds(seeds: std::ops::Range<u64>) {
 }
 
 macro_rules! seeds {
-    ($($name:ident: $seeds:expr),* $(,)?) => { $(#[test] fn $name() { compile_seeds($seeds); })* };
+    ($($name:ident: $words:ident $seeds:expr),* $(,)?) => { $(#[test] fn $name() { compile_seeds(&$words, $seeds); })* };
 }
 
 seeds! {
-    random_deltas_0: 0..8,
-    random_deltas_1: 8..16,
-    random_deltas_2: 16..24,
-    random_deltas_3: 24..32,
+    random_architectures_0: ARCHITECTURE 0..8,
+    random_architectures_1: ARCHITECTURE 8..16,
+    random_architectures_2: ARCHITECTURE 16..24,
+    random_architectures_3: ARCHITECTURE 24..32,
+    random_swimlanes: SWIMLANE 0..8,
+    random_flowcharts: FLOWCHART 0..8,
+    random_aws: AWS 0..8,
+    random_states: STATES 0..8,
+    random_entities: ENTITIES 0..8,
 }

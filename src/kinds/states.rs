@@ -6,7 +6,7 @@ use crate::diagnostic::{Diagnostic, Result};
 use crate::geometry::Size;
 use crate::grammar::*;
 use crate::graph::{Profile, Traits};
-use crate::model::{Diagram, Edge, Endpoint, Node, Role};
+use crate::model::{Change, Diagram, Edge, Endpoint, Node, Role};
 use crate::parser::Builder;
 
 pub static KIND: Kind = Kind {
@@ -45,7 +45,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
-    options: &[SUBTITLE, THEME, LINKS, LEGEND_HIGHLIGHT],
+    options: &[DELTA, SUBTITLE, THEME, LINKS, LEGEND_HIGHLIGHT],
     keywords: &[&[STATE, GROUP, GRID]],
     discs: &[("start", Role::Start), ("end", Role::End)],
     own_link: OwnLink::Loop,
@@ -82,7 +82,13 @@ fn check_transition(diagram: &Diagram, edge: &Edge) -> Result<()> {
     if from.is_some() && to.is_some() {
         return wrong("there is no state between `start` and `end`", "write `start -> draft`, then `draft -> end`");
     }
-    if from.is_some() && !std::ptr::eq(edge, diagram.edges().find(|other| other.from == edge.from).unwrap_or(edge)) {
+    // Each version has its own start.
+    let is_met = |other: &Edge| {
+        let changes = [edge.change, other.change];
+        !(changes.contains(&Some(Change::Added)) && changes.contains(&Some(Change::Removed)))
+    };
+    let first = diagram.edges().find(|other| other.from == edge.from && is_met(other));
+    if from.is_some() && !std::ptr::eq(edge, first.unwrap_or(edge)) {
         return wrong("`start` already leads to a state", "a life starts once: keep one of these transitions");
     }
     if edge.from == edge.to {

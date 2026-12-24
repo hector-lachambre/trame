@@ -1,0 +1,25 @@
+sequence "Sign-in, before and after" [delta, subtitle: "A passkey replaces the password and the code sent by text message"]
+
+person user "Customer"
+service app "Web shop"
+service accounts "Account service"
+external sms "SMS provider" [removed]
+store keys "Passkeys" [added]
+
+user -> app "open the sign-in page"
+app -> accounts "sign in with a password" [removed]
+accounts -> sms "send a code" [removed]
+sms ->> user "code 482 913" [removed]
+user -> app "type the code" [removed]
+app -> accounts "ask for a challenge" [added]
+accounts ..> app "challenge" [added]
+app -> app "sign with the key of the device" [added]
+app -> accounts "signed challenge" [added]
+accounts -> keys "read the public key" [added]
+keys ..> accounts "public key" [added]
+alt "the answer is valid" {
+  accounts ..> app "session, 30 days instead of 1" [changed]
+} else "it is not" {
+  accounts ..> app "error"
+}
+app ..> user "home page"

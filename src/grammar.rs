@@ -31,6 +31,8 @@ pub struct Grammar {
     pub discs: &'static [(&'static str, Role)],
     /// What a link from an element to itself becomes.
     pub own_link: OwnLink,
+    /// Whether the same link can come back, since each one has its place in the source.
+    pub is_ordered: bool,
     /// Checks that an element or a group can stand in the group that is open: its keyword, its name, this group.
     pub check_place: fn(&str, &str, Option<&Group>, Span) -> Result<()>,
     pub check_link: fn(&Diagram, &Edge) -> Result<()>,
@@ -109,6 +111,7 @@ impl Grammar {
         hints: &[],
         discs: &[],
         own_link: OwnLink::Refused,
+        is_ordered: false,
         check_place: |_, _, _, _| Ok(()),
         check_link: |_, _| Ok(()),
         check_grid: |_, _| Ok(()),
