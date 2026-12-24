@@ -28,7 +28,7 @@ compilations reuse it, which takes a few milliseconds, and the drawing stays the
 `trame`.
 
 A new title, icon, highlight or theme keeps the composition. A new element, group or link makes the compiler look for another
-one, as does `trame build --recompose`. A source with a `grid` needs no lock.
+one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence nor a timeline.
 
 ## Language
 
@@ -69,6 +69,7 @@ legend dashed "Asynchronous"
 | `grid {` ... `}` | An imposed composition, see below |
 | `section "…"`, `a ->> b`, `alt "…" {` ... `}` | A divider, an asynchronous message and a fragment, in a [sequence](#sequence-diagrams) |
 | `entity <name> {` ... `}`, `a 1 -- * b` | A table and a relation, in a [data model](#data-models) |
+| `event <name> <date>`, `period <name> <date> to <date>` | What happens and what lasts, in a [timeline](#timelines) |
 
 Names are in lower case, with hyphens between words.
 
@@ -108,6 +109,7 @@ has its example below, and others in [examples/](examples).
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
 | `entities` | `entity` | Tables near the ones they are related to, with no direction |
+| `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
 
 ### Architecture diagrams
 
@@ -316,6 +318,39 @@ The label reads from the referenced entity to the one that holds the key ("custo
 the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
 UML.
 
+### Timelines
+
+A `timeline` diagram shows what happened or what is planned: a roadmap, an incident report, the history of a project.
+
+![Checkout incident of 12 May](examples/checkout-incident.svg)
+
+```
+timeline "Migration to the new platform"
+highlight cutover
+
+period design 2026-01 to 2026-03 description "target architecture"
+period build 2026-03 to 2026-08
+event review 2026-02-12 title "Architecture review"
+event cutover 2026-09-05 title "Production cutover" description "4 hours of downtime"
+
+section "Second phase"
+period decommission 2026-10 to 2027-01 title "Decommission the old platform"
+```
+
+An `event` has one date, a `period` has two, right after the name. Then come `title`, `description` and `icon`, as elsewhere.
+
+A date is as precise as what the author knows: `2026`, `2026-03`, `2026-03-15` or `2026-03-15T14:30`, and all of them can be mixed.
+When everything happens in one day, `14:30` alone is enough, in the whole source. A period includes its last day, month or year:
+`2026-01 to 2026-03` ends with March. An event known to the month stands in the middle of that month.
+
+`section "…"` opens a part with its own rows, on the same scale. It goes on until the next one.
+
+The scale is always proportional to time, and its graduations, from one minute to a thousand years, follow the span. When everything
+that matters fits in a corner of it, the empty stretch that takes most of the room is cut: the line is open there, with the length
+of what is left out, and the scale is the same on both sides.
+
+The dates decide where everything goes: a timeline has no links, no groups and no `grid`.
+
 ## Spacing
 
 Distance says what belongs together. The compiler deduces families from the links (parallel branches, an element that only
@@ -349,7 +384,7 @@ A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). 
   the diagram split in two.
 - The first compilation of a small diagram takes less than a second, one of 28 elements about 12 seconds. With its lock
   file, any of them takes less than 50 milliseconds.
-- Layer stacks, state machines and timelines are not covered yet.
+- Layer stacks and state machines are not covered yet.
 
 ## Development
 

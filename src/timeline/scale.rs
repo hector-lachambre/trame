@@ -1,0 +1,281 @@
+//! The scale of a timeline: proportional to time, with graduations that suit the span.
+//!
+//! When everything happens in a small part of the span, the longest empty stretch is cut out so that the rest can be
+//! read. A cut is always shown, and the scale is the same on both sides of it.
+
+use super::calendar::{self, DAY, Date, HOUR, Minutes, Precision, WEEK};
+
+/// Width of a cut.
+pub const CUT: f64 = 152.0;
+/// Two moments closer than this cannot be told apart.
+pub const CLOSE: f64 = 16.0;
+/// Room under which the last graduation is left out: its label would not fit.
+const LAST: f64 = 52.0;
+/// A single date still gets a few graduations around it.
+const FEWEST: usize = 3;
+
+/// The distance between two graduations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// A divisor of a day, or a day.
+    Minutes(Minutes),
+    Week,
+    /// A month, a quarter, or whole years.
+    Months(i64),
+}
+
+/// From the finest to the coarsest, each with the room its labels need.
+const STEPS: [(Step, f64); 24] = [
+    (Step::Minutes(1), 72.0),
+    (Step::Minutes(2), 72.0),
+    (Step::Minutes(5), 72.0),
+    (Step::Minutes(10), 72.0),
+    (Step::Minutes(15), 72.0),
+    (Step::Minutes(30), 72.0),
+    (Step::Minutes(HOUR), 72.0),
+    (Step::Minutes(2 * HOUR), 72.0),
+    (Step::Minutes(3 * HOUR), 72.0),
+    (Step::Minutes(6 * HOUR), 72.0),
+    (Step::Minutes(12 * HOUR), 72.0),
+    (Step::Minutes(DAY), 40.0),
+    (Step::Week, 72.0),
+    (Step::Months(1), 52.0),
+    (Step::Months(3), 52.0),
+    (Step::Months(12), 60.0),
+    (Step::Months(2 * 12), 60.0),
+    (Step::Months(5 * 12), 60.0),
+    (Step::Months(10 * 12), 60.0),
+    (Step::Months(20 * 12), 60.0),
+    (Step::Months(50 * 12), 60.0),
+    (Step::Months(100 * 12), 60.0),
+    (Step::Months(500 * 12), 60.0),
+    (Step::Months(1000 * 12), 60.0),
+];
+
+impl Step {
+    /// Typical length, to compare a step with a precision or with a width.
+    fn length(self) -> Minutes {
+        match self {
+            Step::Minutes(minutes) => minutes,
+            Step::Week => WEEK,
+            Step::Months(months) => 28 * DAY * months,
+        }
+    }
+
+    fn floor(self, at: Minutes) -> Minutes {
+        match self {
+            Step::Minutes(step) => at - at.rem_euclid(step),
+            Step::Week => calendar::week_start(at),
+            Step::Months(step) => {
+                let month = calendar::month_of(at);
+                calendar::month_start(month - month.rem_euclid(step))
+            }
+        }
+    }
+
+    fn next(self, at: Minutes) -> Minutes {
+        match self {
+            Step::Minutes(step) => self.floor(at) + step,
+            Step::Week => self.floor(at) + WEEK,
+            Step::Months(step) => calendar::month_start(calendar::month_of(self.floor(at)) + step),
+        }
+    }
+
+    fn ceil(self, at: Minutes) -> Minutes {
+        if self.floor(at) == at { at } else { self.next(at) }
+    }
+
+    fn label(self, at: Minutes) -> String {
+        match self {
+            Step::Minutes(DAY) => calendar::day_of_month(at).to_string(),
+            Step::Minutes(_) => calendar::clock(at),
+            Step::Week => calendar::short_day(at),
+            Step::Months(1) => calendar::month_name(at)[..3].to_owned(),
+            Step::Months(3) => format!("Q{}", calendar::month_of(at).rem_euclid(12) / 3 + 1),
+            Step::Months(_) => calendar::year_of(at).to_string(),
+        }
+    }
+
+    /// What the label leaves out: the day of an hour, the month of a day, the year of a month.
+    fn context(self, at: Minutes) -> Option<String> {
+        let year = calendar::year_of(at);
+        match self {
+            Step::Minutes(DAY) => Some(format!("{} {year}", calendar::month_name(at))),
+            Step::Minutes(_) => Some(format!("{} {} {year}", calendar::day_of_month(at), calendar::month_name(at))),
+            Step::Week | Step::Months(1 | 3) => Some(year.to_string()),
+            Step::Months(_) => None,
+        }
+    }
+}
+
+/// Something to show: the time it takes, and the width of the text that starts at its middle.
+#[derive(Debug, Clone, Copy)]
+pub struct Mark {
+    pub from: Minutes,
+    pub to: Minutes,
+    pub text: Option<f64>,
+}
+
+impl Mark {
+    fn anchor(self) -> Minutes {
+        middle(self.from, self.to)
+    }
+}
+
+/// Where an event stands: in the middle of the time its date names, an instant when the date is exact.
+pub fn middle(from: Minutes, to: Minutes) -> Minutes {
+    from + (to - from) / 2
+}
+
+/// A graduation: where it starts, where it stops, what it says.
+#[derive(Debug, Clone)]
+pub struct Tick {
+    pub from: f64,
+    pub to: f64,
+    pub label: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Scale {
+    step: Step,
+    start: Minutes,
+    /// Empty stretches taken out, from one graduation to another.
+    cuts: Vec<(Minutes, Minutes)>,
+    /// Units per minute.
+    ratio: f64,
+    width: f64,
+    has_day: bool,
+}
+
+impl Scale {
+    /// The most detailed scale of this width that shows every mark with its text.
+    pub fn new(marks: &[Mark], finest: Precision, width: f64) -> Self {
+        let mut stretches = Vec::new();
+        loop {
+            let scale = Self::with_cuts(marks, &stretches, finest, width);
+            let total: Minutes = scale.kept(marks.iter().map(|mark| mark.to).max().unwrap_or(scale.start));
+            let widest = empty_stretches(marks)
+                .into_iter()
+                .filter(|stretch| !stretches.contains(stretch))
+                .max_by_key(|(from, to)| (to - from, -from));
+            match widest {
+                Some((from, to)) if scale.is_crowded(marks) && 2 * (to - from) > total => stretches.push((from, to)),
+                _ => return scale,
+            }
+        }
+    }
+
+    fn with_cuts(marks: &[Mark], stretches: &[(Minutes, Minutes)], finest: Precision, width: f64) -> Self {
+        let narrowest = match finest {
+            Precision::Clock | Precision::Minute => 1,
+            Precision::Day => DAY,
+            Precision::Month => Step::Months(1).length(),
+            Precision::Year => Step::Months(12).length(),
+        };
+        let fitted = |step: Step| {
+            let mut cuts: Vec<_> = stretches.iter().map(|&(from, to)| (step.next(from), step.floor(to))).collect();
+            cuts.retain(|(from, to)| from < to);
+            cuts.sort_unstable();
+            let start = step.floor(marks.iter().map(|mark| mark.from).min().unwrap_or(0));
+            let least = (0..FEWEST).fold(start, |at, _| step.next(at));
+            let end = step.ceil(marks.iter().map(|mark| mark.to).max().unwrap_or(0)).max(least);
+            let mut scale = Self { step, start, cuts, ratio: 1.0, width, has_day: finest != Precision::Clock };
+            let texts = marks.iter().filter_map(|mark| Some((mark.anchor(), mark.text?)));
+            let limits = texts.chain([(end, 0.0)]).filter(|&(at, _)| scale.kept(at) > 0).map(|(at, text)| {
+                let cut = CUT * scale.cuts.iter().filter(|cut| cut.1 <= at).count() as f64;
+                (width - text - cut) / scale.kept(at) as f64
+            });
+            scale.ratio = limits.fold(f64::INFINITY, f64::min);
+            scale
+        };
+        let steps = STEPS.into_iter().filter(|(step, _)| step.length() >= narrowest);
+        let mut scales = steps.map(|(step, room)| (fitted(step), room));
+        let suits = |(scale, room): &(Scale, f64)| scale.step.length() as f64 * scale.ratio >= *room;
+        let coarsest = || fitted(STEPS[STEPS.len() - 1].0);
+        scales.find(suits).map_or_else(coarsest, |(scale, _)| scale)
+    }
+
+    /// Whether two moments fall so close that their marks would touch.
+    fn is_crowded(&self, marks: &[Mark]) -> bool {
+        let ends = |mark: &Mark| if mark.text.is_some() { [mark.anchor(); 2] } else { [mark.from, mark.to] };
+        let mut moments: Vec<Minutes> = marks.iter().flat_map(ends).collect();
+        moments.sort_unstable();
+        moments.dedup();
+        moments.windows(2).any(|pair| self.x(pair[1]) - self.x(pair[0]) < CLOSE)
+    }
+
+    /// Time between the start of the scale and `at`, without the cuts.
+    fn kept(&self, at: Minutes) -> Minutes {
+        let removed: Minutes = self.cuts.iter().map(|&(from, to)| (at.min(to) - from).max(0)).sum();
+        at - self.start - removed
+    }
+
+    pub fn x(&self, at: Minutes) -> f64 {
+        let cuts = self.cuts.iter().filter(|cut| cut.1 <= at).count();
+        self.kept(at) as f64 * self.ratio + CUT * cuts as f64
+    }
+
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    /// Where the scale is interrupted, and how long for.
+    pub fn cuts(&self) -> Vec<(f64, String)> {
+        self.cuts.iter().map(|&(from, to)| (self.x(from), calendar::duration(from, to))).collect()
+    }
+
+    pub fn ticks(&self) -> Vec<Tick> {
+        let tick = |at| Tick { from: self.x(at), to: self.end_of(at), label: self.step.label(at) };
+        self.graduations().map(tick).collect()
+    }
+
+    /// The day, the month or the year of the graduations. It can run over the cut that follows it.
+    pub fn contexts(&self) -> Vec<Tick> {
+        let mut contexts: Vec<Tick> = Vec::new();
+        for at in self.graduations().filter(|_| self.has_day) {
+            let Some(label) = self.step.context(at) else { break };
+            let (from, end) = (self.x(at), self.end_of(at));
+            let is_cut = self.cuts.iter().any(|cut| self.step.next(at) == cut.0);
+            let to = if is_cut { end + CUT } else { end };
+            match contexts.last_mut() {
+                Some(known) if known.label == label => known.to = to,
+                _ => contexts.push(Tick { from, to, label }),
+            }
+        }
+        contexts
+    }
+
+    /// Right edge of the graduation that starts at `at`, before any cut.
+    fn end_of(&self, at: Minutes) -> f64 {
+        self.x(at) + (self.step.next(at) - at) as f64 * self.ratio
+    }
+
+    /// The start of each graduation, up to the last one the width has room for.
+    fn graduations(&self) -> impl Iterator<Item = Minutes> + '_ {
+        let next = |at: &Minutes| {
+            let next = self.step.next(*at);
+            Some(self.cuts.iter().find(|cut| cut.0 == next).map_or(next, |cut| cut.1))
+        };
+        std::iter::successors(Some(self.start), next).take_while(|&at| self.x(at) + LAST <= self.width)
+    }
+}
+
+/// The stretches where nothing happens, between the first mark and the last one.
+fn empty_stretches(marks: &[Mark]) -> Vec<(Minutes, Minutes)> {
+    let mut marks = marks.to_vec();
+    marks.sort_unstable_by_key(|mark| mark.from);
+    let mut stretches = Vec::new();
+    let mut busy_until = marks.first().map_or(0, |mark| mark.to);
+    for mark in &marks {
+        if mark.from > busy_until {
+            stretches.push((busy_until, mark.from));
+        }
+        busy_until = busy_until.max(mark.to);
+    }
+    stretches
+}
+
+/// Whether a date is known to the minute, the day, the month or the year.
+pub fn finest(dates: impl Iterator<Item = Date>) -> Precision {
+    dates.map(|date| date.precision).min().unwrap_or(Precision::Year)
+}

@@ -166,6 +166,19 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 - A label that reads upward or leftward gets a solid triangle of 10 with a gap of 6, ahead of the text on a flat run, between the text and the line on an upright one. Two relations between the same entities both get one as soon as one of them needs it.
 - The relation of an entity with itself goes around its top right corner.
 
+## Timelines
+
+- The scale is 1104 wide up to 10 entries and 1504 from 22 on, 48 less inside frames. It is proportional to time, starts on a graduation and stops where the last text ends. The finest graduation with room for its labels is taken, never finer than the dates of the source: minutes, hours, days, weeks from Monday, months, quarters, years and up to thousands of years.
+- Its line is 2 wide in `outline`. A graduation is a stroke of 1.5 in `frame`, 28 high, with its label 6 to its right (17 Regular in `secondary`, baseline 25 under the line). The day, month or year they belong to is under them (17 SemiBold in `ink`, baseline 50), and its stroke goes down 60. The graduations go on behind the rows, 1 wide in `frame`, and stop 4 before a text and 8 beside a pole.
+- Without sections the scale is the line of the events, with the rows of periods under it. With sections it stands at the top, and each section is a frame: `group.1`, 1.5 `frame` stroke, radius 20, 24 inside on each side, title at baseline 36 in `symbol`, 16 between two frames.
+- An event is a marker of radius 6 in `link` and a pole of 1.75 in `lifeline`, with its text 12 to the right of the pole: date (17 Medium in `secondary`), title (19 SemiBold in `ink`), description (17 Regular in `secondary`), at most 248 wide. The lowest text is 24 above the line.
+- Every text is on the right of its pole, so an event stands above the next ones that its text would cover, 16 higher, and a cluster reads from top to bottom in the order of time. A text wraps down to 80 wide when this keeps it off the next poles and saves at least one line of height. In a staircase of 6 events or more, the dates go on the first line of the titles, 8 before them, when this makes it at least 20% lower.
+- Events less than 16 apart share a pole, with 16 between their texts. Their markers become one pill, as long as the time between them.
+- A period is a bar: `shape`, 1.75 `outline` stroke, radius 12, 14 and 10 of padding, 4 between two bars that follow each other. Title, dates, description go inside when they fit on 4 lines, otherwise 12 to the right of the bar, or to its left at the end of the scale. Bars go from the earliest to the latest on the first row that has room, 12 between two rows.
+- The highlighted event has its text in a box in `accent`, radius 12, attached to a pole and to a marker of radius 9 in the same colour. The highlighted period is a bar in `accent`.
+- When two moments are less than 16 apart and an empty stretch takes more than half of the scale, the stretch is cut to 152: the line is open between two slanted strokes, with the length left out in the middle. "over" says that this length is rounded down.
+- Dates leave out the year, and the day, when all the entries share it: the scale says it.
+
 ## Reference dimensions
 
 | Target | Canvas | Column centres | Row centres | Cell sizes |
