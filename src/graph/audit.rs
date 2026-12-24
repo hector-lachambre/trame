@@ -3,7 +3,7 @@
 //! The stages before are built to avoid them, so a defect found here is either a composition that
 //! cannot work or a bug, never something for the reader to discover.
 
-use super::{Drawing, outline};
+use super::{Drawing, Path, outline};
 use crate::entity;
 use crate::geometry::Rect;
 use crate::model::{Diagram, Edge, Endpoint, Role};
@@ -56,6 +56,17 @@ pub fn audit(diagram: &Diagram, drawing: &Drawing) -> Vec<String> {
         let Some(label) = label else { continue };
         if touches_anything(link, *label, drawing) {
             defects.push(format!("the label of `{}` touches something", link_name(link)));
+        }
+    }
+    for own in &drawing.loops {
+        let near = own.areas().map(|area| area.inflate(3.0));
+        let rects = drawing.titles.iter().chain(drawing.labels.iter().flatten());
+        let lines = drawing.links.iter().map(Path::drawn).chain(drawing.groups.iter().map(|g| outline(*g).to_vec()));
+        if rects.copied().any(|rect| near.iter().any(|area| area.overlaps(rect)))
+            || drawing.nodes.iter().any(|node| near[1].overlaps(*node))
+            || lines.into_iter().any(|line| near.iter().any(|area| area.hit_by_line(&line)))
+        {
+            defects.push("a transition of a state to itself touches something".to_owned());
         }
     }
     defects

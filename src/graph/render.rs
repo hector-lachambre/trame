@@ -5,8 +5,9 @@ use crate::entity;
 use crate::geometry::{Point, Rect, Size, crossing};
 use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, Role};
 use crate::shapes::{Content, ICON, LID, is_frameless};
+use crate::states;
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
-use crate::text::{Fonts, GROUP_TITLE, LABEL, NAME};
+use crate::text::{Fonts, GROUP_TITLE, LABEL, NAME, label_height};
 use crate::theme::Theme;
 
 const FRAME_RADIUS: f64 = 32.0;
@@ -77,6 +78,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         if let Some(relation) = node.own_relation {
             entity::draw_loop(&mut canvas, relation, *rect, backdrop(Point::new(rect.right(), rect.y)));
         }
+        if node.role.is_disc() {
+            states::draw_disc(&mut canvas, node.role, *rect);
+            continue;
+        }
         if entity::is_table(node) {
             entity::draw(&mut canvas, diagram, node, *rect);
             continue;
@@ -110,20 +115,45 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
                 let ends = |edge: &Edge| [edge.from, edge.to];
                 let is_parallel = |other: &Edge| ends(other).iter().all(|end| ends(edge).contains(end));
                 let is_marked = (0..edges.len()).any(|other| upstream[other] && is_parallel(edges[other]));
-                entity::draw_label(&mut canvas, label, *area, nearest_run(&drawing, link), is_marked);
+                let run = nearest_run(drawing.links[link].points(), *area);
+                entity::draw_label(&mut canvas, label, *area, run, is_marked);
                 continue;
             }
-            let at = Point::new(area.x + area.width / 2.0, area.bottom() - 5.0);
-            canvas.text(label, at, LABEL, &theme.ink, Anchor::Middle);
+            let wide = states::label_lines(diagram.kind, label, fonts);
+            let is_narrow = area.height > label_height(wide.len());
+            let lines = states::narrow_label(diagram.kind, label, fonts).filter(|_| is_narrow).unwrap_or(wide);
+            let (from, to) = nearest_run(drawing.links[link].points(), *area);
+            let size = Size { width: (from.x - to.x).abs(), height: (from.y - to.y).abs() };
+            write_label(&mut canvas, &lines, *area, Rect::centered(from.lerp(to, 0.5), size.width, size.height));
         }
+    }
+    for (own, edge) in drawing.loops.iter().zip(diagram.nodes.iter().flat_map(|node| &node.loops)) {
+        own.draw(&mut canvas);
+        let lines = states::label_lines(diagram.kind, edge.label.as_deref().unwrap_or_default(), fonts);
+        let [line, label] = own.areas();
+        write_label(&mut canvas, &lines, label, line);
     }
     canvas.finish(diagram, Size { width, height: top + drawing.size.height + MARGIN })
 }
 
+/// Several lines start from the link when they stand on one side of it, and are centred above or below it.
+fn write_label(canvas: &mut Canvas, lines: &[String], area: Rect, link: Rect) {
+    for (i, line) in lines.iter().enumerate() {
+        let baseline = area.bottom() - 5.0 - LABEL.line_height * (lines.len() - 1 - i) as f64;
+        let (x, anchor) = if lines.len() == 1 || (area.x < link.right() && link.x < area.right()) {
+            (area.x + area.width / 2.0, Anchor::Middle)
+        } else if link.x < area.x {
+            (area.x, Anchor::Start)
+        } else {
+            (area.right() - canvas.fonts.width(line, LABEL), Anchor::Start)
+        };
+        canvas.text(line, Point::new(x, baseline), LABEL, &canvas.theme.ink, anchor);
+    }
+}
+
 /// The straight part of a link that its label stands next to.
-fn nearest_run(drawing: &Drawing, link: usize) -> (Point, Point) {
-    let points = drawing.links[link].points();
-    let label = drawing.labels[link].map_or(points[0], Rect::center);
+fn nearest_run(points: &[Point], label: Rect) -> (Point, Point) {
+    let label = label.center();
     let distance = |run: &[Point]| {
         let clamp = |value: f64, a: f64, b: f64| value.clamp(a.min(b), a.max(b));
         Point::new(clamp(label.x, run[0].x, run[1].x), clamp(label.y, run[0].y, run[1].y)).distance(label)
@@ -134,8 +164,9 @@ fn nearest_run(drawing: &Drawing, link: usize) -> (Point, Point) {
 
 /// Whether the label of a link reads leftward or upward, against the habit of the reader.
 fn reads_upstream(drawing: &Drawing, link: usize) -> bool {
-    let (from, to) = nearest_run(drawing, link);
-    drawing.labels[link].is_some() && (to.x < from.x - 1.0 || to.y < from.y - 1.0)
+    let Some(label) = drawing.labels[link] else { return false };
+    let (from, to) = nearest_run(drawing.links[link].points(), label);
+    to.x < from.x - 1.0 || to.y < from.y - 1.0
 }
 
 /// How far a link is from a straight line, in whole units so that ties fall back to source order.
@@ -220,8 +251,8 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect) {
         }
         Role::Decision => canvas.path(&diamond(rect), fill, stroke),
         Role::Event => canvas.rect(rect, height / 2.0, fill, stroke),
-        Role::Icon => {}
-        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity => {
+        Role::Icon | Role::Start | Role::End => {}
+        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::State => {
             canvas.rect(rect, 20.0_f64.min(width / 2.0), fill, stroke)
         }
     }

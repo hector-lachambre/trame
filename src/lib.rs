@@ -16,6 +16,7 @@ mod parser;
 mod png;
 mod sequence;
 mod shapes;
+mod states;
 mod svg;
 mod text;
 mod theme;
@@ -128,14 +129,22 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
-        // From the top of the capitals to the bottom of the descenders.
         labels: diagram
             .edges()
             .map(|edge| {
                 let mark = if edge.relation.is_some() { entity::READING_MARK } else { 0.0 };
-                edge.label.as_ref().map(|label| Size { width: fonts.width(label, LABEL) + mark, height: 19.0 })
+                let lines = states::label_lines(diagram.kind, edge.label.as_ref()?, fonts);
+                Some(Size { width: fonts.widest(&lines, LABEL) + mark, height: text::label_height(lines.len()) })
             })
             .collect(),
+        narrow_labels: diagram
+            .edges()
+            .map(|edge| {
+                let lines = states::narrow_label(diagram.kind, edge.label.as_ref()?, fonts)?;
+                Some(Size { width: fonts.widest(&lines, LABEL), height: text::label_height(lines.len()) })
+            })
+            .collect(),
+        loops: states::loops(diagram, fonts),
         conditions: diagram.edges().map(|edge| shapes::is_decision(diagram, edge.from)).collect(),
         group_titles: diagram
             .groups
@@ -151,6 +160,12 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         alike_groups: if is_aws { graph::alike_groups(diagram) } else { Vec::new() },
         frames: if is_aws { Frames::TIGHT } else { Frames::ROOMY },
         spacing: 1.0 - 0.35 * tightness,
+        between_labels: if diagram.kind == DiagramKind::States {
+            states::BETWEEN_LABELS
+        } else {
+            graph::LABEL_CLEARANCE
+        },
+        outer_labels: diagram.kind == DiagramKind::States,
         symbol: if diagram.kind == DiagramKind::Entities { entity::SYMBOL } else { 0.0 },
     };
     let drawing = graph::draw(diagram, &needs)?;
@@ -192,6 +207,9 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
         fonts.check(&group.title).map_err(at(group.span))?;
     }
     for edge in diagram.edges() {
+        edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
+    }
+    for edge in diagram.nodes.iter().flat_map(|node| &node.loops) {
         edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
     }
     for text in [&diagram.legend.highlight, &diagram.legend.dashed].into_iter().flatten() {

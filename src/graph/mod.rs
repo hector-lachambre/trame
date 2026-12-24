@@ -13,7 +13,7 @@ mod tracks;
 
 pub use families::Families;
 use families::Kinship;
-pub use labels::outline;
+pub use labels::{LABEL_CLEARANCE, outline};
 pub use layout::{Frames, Needs};
 pub use place::alike_groups;
 pub use render::{FRAME_ICON, render};
@@ -24,7 +24,8 @@ use std::sync::Mutex;
 use crate::diagnostic::{Diagnostic, Result};
 use crate::entity::{SYMBOL, SYMBOL_INK};
 use crate::geometry::{Point, Rect, Side, Size, corner_radii, rounded};
-use crate::model::{Cells, Diagram, DiagramKind, Edge, Endpoint, GroupId, LinkStyle};
+use crate::model::{Cells, Diagram, DiagramKind, Edge, Endpoint, GroupId, LinkStyle, NodeId};
+use crate::states::{self, Loop, Surroundings};
 use crate::svg::END_RUN;
 use layout::{Dimensioner, Layout, Slack};
 use route::Route;
@@ -53,6 +54,8 @@ const TITLE_CLEARANCE: f64 = 10.0;
 const BLOCKED_TITLE: f64 = 300.0;
 /// A link that goes through a group it has nothing to do with.
 const INTRUSION: f64 = 30.0;
+/// Room around a loop where no label of a link goes, on top of the usual one.
+const LOOP_CLEARANCE: f64 = 7.0;
 const WIDEST: f64 = 1440.0;
 /// From there, on a page of 1200 pixels, a name falls under 12 pixels and a label under 10.
 const UNREADABLE: f64 = 2400.0;
@@ -96,6 +99,8 @@ pub struct Drawing {
     pub titles: Vec<Rect>,
     pub links: Vec<Path>,
     pub labels: Vec<Option<Rect>>,
+    /// The transitions of the states to themselves.
+    pub loops: Vec<Loop>,
     /// Cell of each node, to report the composition that was chosen.
     pub cells: Vec<Cells>,
 }
@@ -103,8 +108,8 @@ pub struct Drawing {
 impl Drawing {
     /// The same drawing, with room for the labels and the links that run around it.
     fn enlarged(mut self) -> Self {
-        let labels =
-            self.labels.iter().flatten().flat_map(|l| [Point::new(l.x, l.y), Point::new(l.right(), l.bottom())]);
+        let areas = self.labels.iter().flatten().copied().chain(self.loops.iter().flat_map(Loop::areas));
+        let labels = areas.flat_map(|l| [Point::new(l.x, l.y), Point::new(l.right(), l.bottom())]);
         let points: Vec<Point> = self.links.iter().flat_map(Path::drawn).chain(labels).collect();
         let (mut low, mut high) = (Point::new(0.0, 0.0), Point::new(self.size.width, self.size.height));
         for point in points {
@@ -123,6 +128,11 @@ impl Drawing {
             groups: self.groups.into_iter().map(rect).collect(),
             titles: self.titles.into_iter().map(rect).collect(),
             labels: self.labels.into_iter().map(|label| label.map(rect)).collect(),
+            loops: self
+                .loops
+                .into_iter()
+                .map(|own| Loop { line: line(own.line), label: rect(own.label), ..own })
+                .collect(),
             links: self
                 .links
                 .into_iter()
@@ -246,10 +256,10 @@ fn draft(diagram: &Diagram, needs: &Needs, candidate: place::Candidate, limit: f
     if score(&dimensioner.layout(&slack)) > limit {
         return None;
     }
-    let layout = grow(&grid, needs, &dimensioner, &mut slack, |layout| {
+    let (layout, loops) = grow(&grid, needs, &dimensioner, &mut slack, |layout| {
         layout.links.iter().map(|link| angular(diagram, link.clone()).drawn()).collect()
     })?;
-    let score = score(&layout);
+    let score = score(&layout) + 0.5 * loops.iter().map(|own| own.cost).sum::<f64>();
     Some(Draft { candidate, grid, routes, slack, layout, score })
 }
 
@@ -266,6 +276,7 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
         + INTRUSION * intrusions(needs, layout) as f64
         + congestion(layout)
         + 14.0 * bent_resources(diagram, routes) as f64
+        + main_path_bends(diagram, routes)
         + widths(diagram, cells)
         + 20.0 * crowded_sides(diagram, cells, routes) as f64
         + 6.0 * confusions(diagram, needs, layout) as f64
@@ -299,6 +310,8 @@ fn crowded_sides(diagram: &Diagram, cells: &[Cells], routes: &[Route]) -> usize 
         *sides.entry((edge.to, route.entry())).or_default() += 1;
     }
     let room = |(end, side): &(Endpoint, Side)| match end {
+        // States are low boxes: a third link beside one would make its whole row taller.
+        Endpoint::Node(_) if side.is_horizontal() && diagram.kind == DiagramKind::States => 2,
         Endpoint::Node(node) if !side.is_horizontal() => 3 * (cells[*node].right - cells[*node].left + 1),
         _ => 3,
     };
@@ -389,6 +402,18 @@ fn bent_resources(diagram: &Diagram, routes: &[Route]) -> usize {
     links.iter().zip(routes).filter(|(link, route)| route.bends() > 0 && resources.contains(link)).count()
 }
 
+/// The eye follows the main path first, so its bends weigh more. Turning back on a disc is two of them.
+fn main_path_bends(diagram: &Diagram, routes: &[Route]) -> f64 {
+    let cost = profile::Profile::of(diagram).detour;
+    if cost == 0.0 {
+        return 0.0;
+    }
+    let bends: usize = place::main_path(diagram).into_iter().map(|link| routes[link].bends()).sum();
+    let turns_back = |&&(before, after): &&(usize, usize)| routes[before].entry() == routes[after].exit();
+    let reversals = place::passages(diagram).iter().filter(turns_back).count();
+    cost * (bends + 2 * reversals) as f64
+}
+
 fn remoteness(link: &[Point]) -> f64 {
     (crate::geometry::length(link) - FARTHEST).max(0.0) / 20.0
 }
@@ -412,7 +437,7 @@ fn grow(
     dimensioner: &Dimensioner,
     slack: &mut Slack,
     draw_links: impl Fn(&Layout) -> Vec<Vec<Point>>,
-) -> Option<Layout> {
+) -> Option<(Layout, Vec<Loop>)> {
     let mut attempts = vec![0; needs.labels.len()];
     let start = slack.clone();
     for round in 0..GROWTH_ROUNDS {
@@ -422,8 +447,21 @@ fn grow(
             attempts.fill(0);
         }
         let layout = dimensioner.layout(slack);
-        match place_labels(needs, &layout, &draw_links(&layout), round < STRICT_ROUNDS) {
-            Ok(_) => return Some(layout),
+        let (links, strict) = (draw_links(&layout), round < STRICT_ROUNDS);
+        let loops = match place_loops(needs, &layout, &links, strict) {
+            Ok(loops) => loops,
+            Err(stuck) => {
+                for (node, side) in stuck {
+                    let area = grid.nodes[node];
+                    let (range, room) =
+                        if side.is_horizontal() { (area.x, &mut slack.x) } else { (area.y, &mut slack.y) };
+                    states::make_room(room, (range.first, range.last), side);
+                }
+                continue;
+            }
+        };
+        match place_labels(needs, &layout, &links, &loops, strict) {
+            Ok(_) => return Some((layout, loops)),
             Err(stuck) => {
                 for link in stuck {
                     let size = needs.labels[link].expect("only labelled links can be stuck");
@@ -436,14 +474,33 @@ fn grow(
     None
 }
 
-fn place_labels(
+fn place_loops(
     needs: &Needs,
     layout: &Layout,
     links: &[Vec<Point>],
     strict: bool,
+) -> std::result::Result<Vec<Loop>, Vec<(NodeId, Side)>> {
+    let around = Surroundings {
+        nodes: &layout.nodes,
+        titles: &place_titles(needs, &layout.groups, links),
+        frames: &layout.groups,
+        links,
+        bounds: Rect::new(0.0, 0.0, layout.size.width, layout.size.height),
+    };
+    states::place_loops(&needs.loops, &around, strict)
+}
+
+fn place_labels(
+    needs: &Needs,
+    layout: &Layout,
+    links: &[Vec<Point>],
+    loops: &[Loop],
+    strict: bool,
 ) -> std::result::Result<Vec<Option<Rect>>, Vec<usize>> {
     let titles = place_titles(needs, &layout.groups, links);
-    let symbols = if needs.symbol > 0.0 { links.iter().flat_map(|link| symbols(link)).collect() } else { Vec::new() };
+    let mut symbols: Vec<Rect> =
+        if needs.symbol > 0.0 { links.iter().flat_map(|link| symbols(link)).collect() } else { Vec::new() };
+    symbols.extend(loops.iter().flat_map(Loop::areas).map(|area| area.inflate(LOOP_CLEARANCE)));
     let obstacles = labels::Obstacles {
         symbols: &symbols,
         nodes: &layout.nodes,
@@ -451,8 +508,9 @@ fn place_labels(
         frames: &layout.groups,
         foreign: &needs.foreign_groups,
         bounds: Rect::new(0.0, 0.0, layout.size.width, layout.size.height),
+        between_labels: needs.between_labels,
     };
-    labels::place(links, &needs.labels, &needs.conditions, &obstacles, strict)
+    labels::place(links, [&needs.labels, &needs.narrow_labels], &needs.conditions, &obstacles, strict)
 }
 
 /// Where the symbols at both ends of a relation are drawn.
@@ -520,6 +578,16 @@ fn make_room(
     let missing = need + 2.0 * needs.symbol - run(position);
     if missing <= 0.0 && !leaves_a_frame && attempt.is_multiple_of(2) {
         // Long enough, but a neighbour is in the way.
+        let is_twin = |other: &&layout::Segment| {
+            let meets = other.from.min(other.to) < high && low < other.from.max(other.to);
+            other.link != link && !other.horizontal && other.track == segment.track && meets
+        };
+        let in_column = needs.outer_labels && !along && !matches!(grid.x.tracks[segment.track], Track::Lane { .. });
+        if let Some(twin) = layout.segments.iter().find(is_twin).filter(|_| in_column) {
+            let x = |link: usize| layout.links[link].iter().map(|point| point.x).fold(0.0, f64::max);
+            let side = if x(link) < x(twin.link) { Side::Left } else { Side::Right };
+            return states::make_room(&mut slack.x, (segment.track, segment.track), side);
+        }
         slack.apart[link] =
             (slack.apart[link] + 8.0).min(if along { label.height + 24.0 } else { label.width + labels::BESIDE });
         return;
@@ -567,7 +635,7 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
     };
     if diagram.links == LinkStyle::Curved {
         let relaxed = |layout: &Layout| shape(layout).iter().map(Path::drawn).collect();
-        if let Some(roomier) = grow(&grid, needs, &dimensioner, &mut slack, relaxed) {
+        if let Some((roomier, _)) = grow(&grid, needs, &dimensioner, &mut slack, relaxed) {
             layout = roomier;
         } else {
             return Err(crowded(diagram));
@@ -575,7 +643,8 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
     }
     let links = shape(&layout);
     let lines: Vec<Vec<Point>> = links.iter().map(Path::drawn).collect();
-    let labels = place_labels(needs, &layout, &lines, false).map_err(|_| crowded(diagram))?;
+    let loops = place_loops(needs, &layout, &lines, false).map_err(|_| crowded(diagram))?;
+    let labels = place_labels(needs, &layout, &lines, &loops, false).map_err(|_| crowded(diagram))?;
     let titles = place_titles(needs, &layout.groups, &lines);
     let drawing = Drawing {
         size: layout.size,
@@ -584,6 +653,7 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
         titles,
         links,
         labels,
+        loops,
         cells: candidate.cells,
     };
     match audit::audit(diagram, &drawing).into_iter().next() {

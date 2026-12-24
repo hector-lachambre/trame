@@ -9,6 +9,7 @@ use crate::aws::{self, Frame};
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::icons;
 use crate::model::*;
+use crate::states;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
@@ -66,6 +67,12 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                 continue;
             }
             '#' => break,
+            '[' => {
+                let length = rest.iter().position(|&c| c == ']').map_or(1, |end| end + 1);
+                let span = Span { line: number, column: start + 1, length };
+                return Err(Diagnostic::at(span, "a name never holds a bracket")
+                    .help("in a `states` diagram, `[*]` is written `start` or `end`"));
+            }
             '{' => Token::Open,
             '}' => Token::Close,
             ',' => Token::Comma,
@@ -104,7 +111,7 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                 } else if let Some((symbol, right)) = REFUSED_ARROWS.into_iter().find(|(s, _)| starts_with(rest, s)) {
                     let span = Span { line: number, column: start + 1, length: symbol.len() };
                     return Err(Diagnostic::at(span, format!("`{symbol}` is not a link"))
-                        .help(format!("a dashed link is written `{right}`")));
+                        .help(format!("a link is written `->`, or `{right}` when it is dashed")));
                 } else if starts_with(rest, "--") {
                     i += 1;
                     Token::Relation
@@ -131,7 +138,10 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
             c => {
                 let span = Span { line: number, column: start + 1, length: 1 };
                 let error = Diagnostic::at(span, format!("unexpected character `{c}`"));
-                return Err(if c == ':' {
+                let is_link = tokens.iter().any(|(token, _)| matches!(token, Token::Arrow { .. }));
+                return Err(if c == ':' && is_link {
+                    error.help("a label follows the link between double quotes: `a -> b \"…\"`")
+                } else if c == ':' {
                     error.help("a field and its value are separated by a space: `icon browser`")
                 } else {
                     error
@@ -253,6 +263,9 @@ impl Parser {
             return Err(Diagnostic::at(group.span, format!("the group `{}` is never closed", group.name))
                 .help("add a `}` on its own line after its last element"));
         }
+        if self.diagram.kind == DiagramKind::States {
+            self.settle_discs();
+        }
         self.resolve_steps()?;
         self.resolve_highlight()?;
         self.resolve_grid()?;
@@ -277,6 +290,9 @@ impl Parser {
         }
         if matches!(line.peek(), Some(Token::Count(_) | Token::Relation)) {
             return self.relation((word, span), line);
+        }
+        if let Some(role) = states::disc(self.diagram.kind, &word) {
+            return Err(states::misplaced_disc(role, span));
         }
         if let Some(role) = Role::parse(&word) {
             return self.node(role, span, line);
@@ -374,7 +390,7 @@ impl Parser {
         }
         let (name, span) = line.expect_word("the name of the element")?;
         self.check_name(&name, span)?;
-        let allowed: &[&str] = if role == Role::Entity { &FIELDS[..2] } else { &FIELDS };
+        let allowed: &[&str] = if matches!(role, Role::Entity | Role::State) { &FIELDS[..2] } else { &FIELDS };
         let fields = self.fields(&mut line, allowed)?;
         // The shape of a store already says what it is, except in a sequence where nothing is drawn around it.
         let shape_is_enough = role == Role::Store && kind != DiagramKind::Sequence;
@@ -414,6 +430,7 @@ impl Parser {
             highlighted: false,
             fields,
             own_relation: None,
+            loops: Vec::new(),
             parent,
             span,
         });
@@ -584,6 +601,9 @@ impl Parser {
 
     /// Names are lower case words joined by hyphens, different from the words of the language.
     fn check_name(&self, name: &str, span: Span) -> Result<()> {
+        if let Some(role) = states::disc(self.diagram.kind, name) {
+            return Err(states::reserved_name(role, span));
+        }
         let is_reserved = STATEMENTS.contains(&name)
             || FIELDS.contains(&name)
             || Role::parse(name).is_some()
@@ -622,12 +642,19 @@ impl Parser {
                 .help("write how many on each side: `customer 1 -- * order`"));
         }
         let sources = line.names_after(first)?;
+        let here = line.here();
         let Some((dashed, both_ways)) = line.arrow() else {
             return Err(Diagnostic::at(line.here(), "expected a link").help("for example `a, b -> c`"));
         };
+        if self.diagram.kind == DiagramKind::States {
+            states::check_arrow(dashed, both_ways, here)?;
+        }
         let first = line.expect_word("the element the link points to")?;
         let targets = line.names_after(first)?;
         let label = line.text().filter(|label| !label.is_empty());
+        if label.is_none() && matches!(line.peek(), Some(Token::Word(_))) {
+            return Err(Diagnostic::at(line.here(), "a label is a text").help("write it between double quotes"));
+        }
         line.end()?;
         for from in &sources {
             for to in &targets {
@@ -640,11 +667,44 @@ impl Parser {
                     relation: None,
                     span: from.1,
                 };
-                let pending = PendingEdge { from: from.clone(), to: to.clone(), edge };
+                let pending = PendingEdge { from: self.disc(from)?, to: self.disc(to)?, edge };
                 self.pending.push(PendingStep::Message(Box::new(pending)));
             }
         }
         Ok(())
+    }
+
+    /// The name of an end of a link, where `start` and `end` belong to the group they are written in.
+    fn disc(&mut self, (word, span): &(String, Span)) -> Result<(String, Span)> {
+        let Some(role) = states::disc(self.diagram.kind, word) else { return Ok((word.clone(), *span)) };
+        let parent = self.open_groups.last().copied();
+        let name = states::disc_name(&self.diagram, parent, word);
+        if !self.names.contains_key(&name) {
+            self.declare(&name, *span, Endpoint::Node(self.diagram.nodes.len()))?;
+            self.diagram.nodes.push(states::disc_node(name.clone(), role, parent, *span));
+        }
+        Ok((name, *span))
+    }
+
+    /// Gives each transition its final disc, and puts the initial ones first.
+    fn settle_discs(&mut self) {
+        for node in self.diagram.nodes.clone().into_iter().filter(|node| node.role == Role::End) {
+            let is_way = |step: &&mut PendingStep| matches!(step, PendingStep::Message(link) if link.to.0 == node.name);
+            let mut ways: Vec<_> = self.pending.iter_mut().filter(is_way).collect();
+            let count = ways.len();
+            for (position, way) in ways.iter_mut().enumerate() {
+                let PendingStep::Message(link) = way else { continue };
+                link.to.0 = states::end_name(&node.name, position, count);
+                if link.to.0 != node.name {
+                    let name = link.to.0.clone();
+                    self.diagram.nodes.push(states::disc_node(name, node.role, node.parent, link.to.1));
+                }
+            }
+        }
+        self.diagram.nodes.sort_by_key(states::reading_order);
+        for (id, node) in self.diagram.nodes.iter().enumerate() {
+            self.names.insert(node.name.clone(), Endpoint::Node(id));
+        }
     }
 
     fn read_grid(&mut self, mut line: Line, span: Span) -> Result<()> {
@@ -716,7 +776,13 @@ impl Parser {
                         self.diagram.nodes[node].own_relation.get_or_insert(relation);
                         continue;
                     }
-                    Step::Message(Edge { from, to, ..pending.edge })
+                    let edge = Edge { from, to, ..pending.edge };
+                    if let (Endpoint::Node(node), DiagramKind::States, true) = (from, self.diagram.kind, from == to) {
+                        states::check_loop(&edge)?;
+                        self.diagram.nodes[node].loops.push(edge);
+                        continue;
+                    }
+                    Step::Message(edge)
                 }
             };
             self.diagram.steps.push(step);
@@ -726,6 +792,10 @@ impl Parser {
 
     fn resolve_highlight(&mut self) -> Result<()> {
         let Some(target) = self.highlight.take() else { return Ok(()) };
+        if states::disc(self.diagram.kind, &target.0).is_some() {
+            return Err(Diagnostic::at(target.1, format!("`{}` cannot be highlighted", target.0))
+                .help("highlight the one state the diagram is about"));
+        }
         let Endpoint::Node(node) = self.lookup(&target)? else {
             return Err(Diagnostic::at(target.1, format!("`{}` is a group", target.0))
                 .help("highlight the one element the diagram is about"));
@@ -830,6 +900,9 @@ impl Parser {
 
     fn validate_edge(&self, edge: &Edge) -> Result<()> {
         let diagram = &self.diagram;
+        if diagram.kind == DiagramKind::States {
+            states::check_transition(diagram, edge)?;
+        }
         if edge.from == edge.to {
             return match diagram.kind {
                 DiagramKind::Sequence if edge.both_ways => {

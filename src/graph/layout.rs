@@ -11,7 +11,7 @@ use super::place::hubs;
 use super::route::Route;
 use super::tracks::{Area, Axis, Range, Track, TrackGrid};
 use crate::geometry::{Point, Rect, Side, Size, crossing};
-use crate::model::{Diagram, Endpoint, Role};
+use crate::model::{Diagram, Endpoint, NodeId, Role};
 use crate::shapes;
 
 /// Distances of the composition, in SVG units.
@@ -31,6 +31,9 @@ pub mod spacing {
     pub const CORNER: f64 = 28.0;
 }
 use spacing::*;
+
+/// Weight of a link that can only stand in the middle of its track.
+const ON_A_DISC: f64 = 1e6;
 
 /// The inside of the frames.
 #[derive(Debug, Clone, Copy)]
@@ -78,6 +81,10 @@ pub struct Needs {
     /// Whether a node keeps its own size inside its cell. The others share the size of their row and column.
     pub own_size: Vec<bool>,
     pub labels: Vec<Option<Size>>,
+    /// The same labels on two lines, for the ones that can stand so beside an upright link.
+    pub narrow_labels: Vec<Option<Size>>,
+    /// The transitions of a state to itself: the state, and the size of the label.
+    pub loops: Vec<(NodeId, Size)>,
     /// Whether a link is the outcome of a decision: its label is read before the link is followed.
     pub conditions: Vec<bool>,
     pub group_titles: Vec<Size>,
@@ -93,6 +100,10 @@ pub struct Needs {
     pub spacing: f64,
     /// Length of the symbol at both ends of a link, 0 for a plain arrow.
     pub symbol: f64,
+    /// Space to leave between two labels when there is room, side by side and one above the other.
+    pub between_labels: Size,
+    /// Whether two links between the same elements have their labels on both sides of the pair, even in a narrow group.
+    pub outer_labels: bool,
 }
 
 impl Needs {
@@ -444,9 +455,14 @@ impl<'a> Dimensioner<'a> {
         a.into_iter().flatten().find(|end| b.contains(&Some(*end)))
     }
 
-    /// A link without any turn holds the middle harder than the others.
+    /// A link without any turn holds the middle harder than the others, and one that touches a disc never leaves it.
     fn weight(&self, index: usize) -> f64 {
         let segment = &self.segments[index];
+        let (from, to) = self.ends[segment.link];
+        let is_disc = |end| matches!(end, Endpoint::Node(node) if self.diagram.nodes[node].role.is_disc());
+        if (segment.first && is_disc(from)) || (segment.last && is_disc(to)) {
+            return ON_A_DISC;
+        }
         if segment.first && segment.last { 3.0 } else { 1.0 }
     }
 
