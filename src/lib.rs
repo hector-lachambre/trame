@@ -80,7 +80,6 @@ pub fn check(source: &str, base: &Path) -> Vec<Diagnostic> {
 fn read(source: &str, base: &Path, theme: Option<&str>) -> Result<(Diagram, Theme, Fonts)> {
     let diagram = parser::parse(source)?;
     let fonts = Fonts::new();
-    check_glyphs(&diagram, &fonts)?;
     let theme = Theme::load(theme.or(diagram.theme.as_deref()).unwrap_or("light"), base)?;
     Ok((diagram, theme, fonts))
 }
@@ -223,44 +222,4 @@ fn write_grid(diagram: &Diagram, drawing: &Drawing) -> String {
     }
     out.push_str("}\n");
     out
-}
-
-fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
-    let at = |span: diagnostic::Span| move |error: Diagnostic| Diagnostic { span: Some(span), ..error };
-    fonts.check(&diagram.title)?;
-    diagram.subtitle.as_deref().map_or(Ok(()), |text| fonts.check(text))?;
-    for node in &diagram.nodes {
-        fonts.check(&node.title).map_err(at(node.span))?;
-        node.description.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(node.span))?;
-        for text in node.fields.iter().flat_map(|field| [Some(&field.name), field.kind.as_ref()]).flatten() {
-            fonts.check(text).map_err(at(node.span))?;
-        }
-    }
-    for group in &diagram.groups {
-        fonts.check(&group.title).map_err(at(group.span))?;
-    }
-    for phase in &diagram.phases {
-        fonts.check(&phase.title).map_err(at(phase.span))?;
-    }
-    for section in &diagram.sections {
-        section.title.as_deref().map_or(Ok(()), |title| fonts.check(title)).map_err(at(section.span))?;
-    }
-    for edge in diagram.edges() {
-        edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
-    }
-    for step in &diagram.steps {
-        if let model::Step::Section(text) | model::Step::Open(_, text) | model::Step::Else(text) = step {
-            fonts.check(text)?;
-        }
-    }
-    for (text, span) in diagram.history.texts() {
-        fonts.check(text).map_err(at(span))?;
-    }
-    for edge in diagram.own_links() {
-        edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
-    }
-    for text in [&diagram.legend.highlight, &diagram.legend.dashed].into_iter().flatten() {
-        fonts.check(text)?;
-    }
-    Ok(())
 }
