@@ -53,7 +53,6 @@ pub struct Commit {
     pub merged: Option<CommitId>,
     pub message: Option<String>,
     pub tag: Option<String>,
-    pub span: Span,
 }
 
 impl History {
@@ -110,15 +109,6 @@ impl History {
             }
         }
         held.contains(&target)
-    }
-
-    /// Every text of the drawing, with the statement it comes from.
-    pub fn texts(&self) -> impl Iterator<Item = (&str, Span)> {
-        let names = self.branches.iter().map(|branch| (branch.title.as_str(), branch.span));
-        let commits = self.commits.iter().flat_map(|commit| {
-            [&commit.message, &commit.tag].into_iter().flatten().map(|text| (text.as_str(), commit.span))
-        });
-        names.chain(commits)
     }
 }
 
@@ -210,7 +200,7 @@ fn add_commit(
         let tag = tag.unwrap_or_default();
         return Err(Diagnostic::at(span, format!("the tag `{tag}` is given twice")).help("a tag names a single commit"));
     }
-    history.commits.push(Commit { branch, parent: history.head(branch), merged, message, tag, span: statement.span });
+    history.commits.push(Commit { branch, parent: history.head(branch), merged, message, tag });
     Ok(())
 }
 

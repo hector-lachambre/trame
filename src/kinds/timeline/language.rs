@@ -27,8 +27,8 @@ pub const GRAMMAR: Grammar = Grammar {
 };
 
 fn section(builder: &mut Builder, statement: Statement) -> Result<()> {
-    builder.section(statement, |builder, title, span| {
-        builder.diagram.sections.push(Section { title: Some(title), entries: Vec::new(), span });
+    builder.section(statement, |builder, title| {
+        builder.diagram.sections.push(Section { title: Some(title), entries: Vec::new() });
     })
 }
 
@@ -57,7 +57,7 @@ fn entry(builder: &mut Builder, role: Role, mut statement: Statement) -> Result<
     let diagram = &mut builder.diagram;
     diagram.nodes.push(node);
     if diagram.sections.is_empty() {
-        diagram.sections.push(Section { title: None, entries: Vec::new(), span });
+        diagram.sections.push(Section { title: None, entries: Vec::new() });
     }
     let section = diagram.sections.last_mut().expect("there is at least one");
     section.entries.push((diagram.nodes.len() - 1, dates));

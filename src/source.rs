@@ -5,6 +5,7 @@
 
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::model::Count;
+use crate::text::Fonts;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
@@ -118,6 +119,13 @@ pub fn read(source: &str) -> Result<Vec<Statement>> {
     let mut tokens = Vec::new();
     for (index, line) in source.lines().enumerate() {
         tokenize(line, index + 1, &mut tokens)?;
+    }
+    let fonts = Fonts::new();
+    for (token, span) in &tokens {
+        // A name counts too: it is the title of what has no other.
+        if let Token::Text(text) | Token::Word(text) = token {
+            fonts.check(text).map_err(|error| Diagnostic { span: Some(*span), ..error })?;
+        }
     }
     let mut reader = Reader { tokens, position: 0 };
     let statements = reader.statements()?;

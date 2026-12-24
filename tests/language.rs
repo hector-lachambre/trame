@@ -291,3 +291,22 @@ fn every_kind_has_its_example() {
         assert!(examples.any(|entry| is_drawn(entry.unwrap().path())), "the README has no drawing for `{kind}`");
     }
 }
+
+#[test]
+fn a_text_that_the_font_cannot_draw_is_refused_where_it_is() {
+    let refused = [
+        ("architecture \"T\" [subtitle: \"漢\"]\nservice a", 1),
+        ("architecture \"T\" [legend-dashed: \"漢\"]\nservice a\nservice b\na ..> b", 1),
+        ("architecture \"T\"\nservice a [description: \"漢\"]", 2),
+        ("architecture \"T\"\nservice 漢", 2),
+        ("sequence \"T\"\nservice a\nsection \"漢\" {\na -> a\n}", 3),
+        ("sequence \"T\"\nservice a\nopt \"漢\" {\na -> a\n}", 3),
+        ("states \"T\"\nstate a\na -> a \"漢\"", 3),
+        ("entities \"T\"\nentity a {\nid uuid [ref: a, label: \"漢\"]\n}", 3),
+    ];
+    for (source, line) in refused {
+        assert_error(source, line, "has no `漢`", "Latin letters");
+    }
+    let compared = trame::diff("architecture \"T\"\nservice a", "architecture \"T\"\nservice a \"漢\"");
+    assert_eq!(compared.expect_err("the font has no such letter").1.span.map(|span| span.line), Some(2));
+}

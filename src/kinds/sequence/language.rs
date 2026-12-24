@@ -49,7 +49,7 @@ fn message(builder: &mut Builder, statement: Statement) -> Result<()> {
 }
 
 fn section(builder: &mut Builder, statement: Statement) -> Result<()> {
-    builder.section(statement, |builder, title, _| builder.step(Step::Section(title)))
+    builder.section(statement, |builder, title| builder.step(Step::Section(title)))
 }
 
 /// `alt "paid" { … } else "refused" { … }`, `opt "…" { … }` and `loop "…" { … }`.

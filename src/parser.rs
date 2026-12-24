@@ -35,7 +35,6 @@ type GridRow = Vec<Word>;
 struct PendingPhase {
     title: String,
     names: Vec<Word>,
-    span: Span,
 }
 
 /// Where a statement stands among the sections of the source.
@@ -305,7 +304,7 @@ impl Builder {
     }
 
     /// `section "Title" { … }`: `open` receives its title, then the statements it holds are read.
-    pub fn section(&mut self, mut statement: Statement, open: impl FnOnce(&mut Self, String, Span)) -> Result<()> {
+    pub fn section(&mut self, mut statement: Statement, open: impl FnOnce(&mut Self, String)) -> Result<()> {
         let span = statement.span;
         if self.place == Place::Inside {
             return Err(Diagnostic::at(span, "a section cannot start here").help("close the block around it first"));
@@ -315,7 +314,7 @@ impl Builder {
         statement.end()?;
         match block {
             Some(block) if !block.is_empty() => {
-                open(self, title, span);
+                open(self, title);
                 self.inside_block(|builder| builder.read(block))?;
                 self.place = Place::AfterSection;
                 Ok(())
@@ -534,7 +533,7 @@ impl Builder {
     }
 
     fn resolve_phases(&mut self) -> Result<()> {
-        for PendingPhase { title, names, span } in std::mem::take(&mut self.phases) {
+        for PendingPhase { title, names } in std::mem::take(&mut self.phases) {
             let mut nodes = Vec::with_capacity(names.len());
             for name in names {
                 let Endpoint::Node(node) = self.lookup(&name)? else {
@@ -550,7 +549,7 @@ impl Builder {
                 }
                 nodes.push(node);
             }
-            self.diagram.phases.push(Phase { title, nodes, span });
+            self.diagram.phases.push(Phase { title, nodes });
         }
         Ok(())
     }
@@ -719,7 +718,7 @@ pub fn phase(builder: &mut Builder, mut statement: Statement) -> Result<()> {
     if names.is_empty() {
         return Err(Diagnostic::at(span, "this phase is empty").help(example));
     }
-    builder.phases.push(PendingPhase { title, names, span });
+    builder.phases.push(PendingPhase { title, names });
     Ok(())
 }
 

@@ -261,7 +261,6 @@ pub struct Section {
     /// Missing for what stands outside of the sections.
     pub title: Option<String>,
     pub entries: Vec<(NodeId, Dates)>,
-    pub span: Span,
 }
 
 /// A part of a process, across its lanes: the elements that go through it.
@@ -269,7 +268,6 @@ pub struct Section {
 pub struct Phase {
     pub title: String,
     pub nodes: Vec<NodeId>,
-    pub span: Span,
 }
 
 /// Cells covered by a node, both bounds included.
