@@ -87,12 +87,16 @@ fn at(line: usize, character: usize) -> Value {
 #[test]
 fn mistakes_come_and_go() {
     let mut editor = Editor::start();
-    // The emoji counts twice in an address of the protocol.
-    editor.open(&SOURCE.replace("\"API\"", "\"é🙂\" [ico: x]"));
+    // The emoji counts twice in an address of the protocol, and the font does not have it.
+    editor.open(&SOURCE.replace("\"API\"", "\"é🙂\""));
     let mistakes = editor.hear("textDocument/publishDiagnostics")["diagnostics"].take();
-    assert_eq!(mistakes[0]["range"]["start"], json!({ "line": 1, "character": 19 }), "{mistakes}");
+    let range = json!({ "start": { "line": 1, "character": 12 }, "end": { "line": 1, "character": 17 } });
+    assert_eq!(mistakes[0]["range"], range, "{mistakes}");
+    editor.change(2, &SOURCE.replace("\"API\"", "\"é\" [ico: x]"));
+    let mistakes = editor.hear("textDocument/publishDiagnostics")["diagnostics"].take();
+    assert_eq!(mistakes[0]["range"]["start"], json!({ "line": 1, "character": 17 }), "{mistakes}");
     assert_eq!(mistakes[0]["severity"], 1);
-    editor.change(2, SOURCE);
+    editor.change(3, SOURCE);
     assert_eq!(editor.hear("textDocument/publishDiagnostics")["diagnostics"], json!([]));
     editor.stop();
 }
