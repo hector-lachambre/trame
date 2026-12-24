@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use crate::architecture_delta;
 use crate::aws::{self, Frame};
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::icons;
@@ -30,6 +31,9 @@ type Spanned = (Token, Span);
 
 const STATEMENTS: [&str; 8] = ["subtitle", "theme", "links", "highlight", "legend", "grid", "group", "section"];
 const FIELDS: [&str; 3] = ["title", "description", "icon"];
+
+/// A close match for `changed`, which would say the opposite.
+const UNCHANGED: &str = "unchanged";
 
 /// How each link is written: symbol, dashed, both ways.
 const ARROWS: [(&str, bool, bool); 4] =
@@ -182,9 +186,12 @@ struct Fields {
     title: Option<String>,
     description: Option<String>,
     icon: Option<(String, Span)>,
+    change: Option<Change>,
 }
 
 struct Parser {
+    /// The kind of the diagram, on its first line.
+    header: Span,
     lines: std::vec::IntoIter<Vec<Spanned>>,
     diagram: Diagram,
     links: Option<LinkStyle>,
@@ -206,6 +213,7 @@ impl Parser {
             let kinds: Vec<_> = DiagramKind::ALL.iter().map(|(name, _)| format!("`{name}`")).collect();
             kinds.join(", ")
         };
+        let start = header.here();
         let kind = match header.word() {
             Some((word, span)) => DiagramKind::parse(&word).ok_or_else(|| {
                 Diagnostic::at(span, format!("`{word}` is not a kind of diagram"))
@@ -219,6 +227,7 @@ impl Parser {
         let title = header.expect_text("the title of the diagram")?;
         header.end()?;
         Ok(Self {
+            header: start,
             lines,
             diagram: Diagram {
                 kind,
@@ -263,6 +272,12 @@ impl Parser {
     fn statement(&mut self, mut line: Line) -> Result<()> {
         if line.take(&Token::Close) {
             let span = line.previous();
+            if let Some(Token::Word(word)) = line.peek()
+                && self.change_named(word).is_some()
+            {
+                return Err(Diagnostic::at(line.here(), format!("`{word}` goes on the first line of the group"))
+                    .help(format!("write `group platform {word} {{`")));
+            }
             line.end()?;
             return match self.open_groups.pop() {
                 Some(_) => Ok(()),
@@ -323,6 +338,10 @@ impl Parser {
                 let (name, slot) = match entry.as_str() {
                     "highlight" => ("highlight", &mut self.diagram.legend.highlight),
                     "dashed" => ("dashed", &mut self.diagram.legend.dashed),
+                    _ if self.change_named(&entry).is_some() => {
+                        return Err(Diagnostic::at(at, format!("the legend already explains `{entry}`"))
+                            .help("remove this line: it is drawn as soon as something changes"));
+                    }
                     _ => {
                         return Err(Diagnostic::at(at, format!("`{entry}` has no legend entry"))
                             .help("only `highlight` and `dashed` carry a meaning the reader cannot guess"));
@@ -341,6 +360,10 @@ impl Parser {
             }
             "grid" => return self.read_grid(line, span),
             "group" => return self.group(None, line, span),
+            _ if self.change_named(&word).is_some() => {
+                return Err(Diagnostic::at(span, format!("`{word}` does not start a line"))
+                    .help(format!("write it last: `service api {word}`")));
+            }
             _ => {
                 let kind = self.diagram.kind;
                 let roles = kind.roles().iter().map(|role| role.name());
@@ -376,6 +399,7 @@ impl Parser {
         self.check_name(&name, span)?;
         let allowed: &[&str] = if role == Role::Entity { &FIELDS[..2] } else { &FIELDS };
         let fields = self.fields(&mut line, allowed)?;
+        let change = fields.change;
         // The shape of a store already says what it is, except in a sequence where nothing is drawn around it.
         let shape_is_enough = role == Role::Store && kind != DiagramKind::Sequence;
         let icon = match fields.icon {
@@ -412,6 +436,7 @@ impl Parser {
             description,
             icon,
             highlighted: false,
+            change,
             fields,
             own_relation: None,
             parent,
@@ -515,6 +540,7 @@ impl Parser {
             dashed: false,
             both_ways: false,
             relation: Some(relation),
+            change: None,
             span: from.1,
         };
         self.pending.push(PendingStep::Message(Box::new(PendingEdge { from, to, edge })));
@@ -540,7 +566,7 @@ impl Parser {
         let parent = self.open_groups.last().copied();
         let title = fields.title.unwrap_or_else(|| frame.map_or_else(|| title_from(&name), |f| f.title.to_owned()));
         let frame = frame.or((kind == DiagramKind::Aws).then_some(&aws::GENERIC));
-        self.diagram.groups.push(Group { name, title, frame, parent, span });
+        self.diagram.groups.push(Group { name, title, frame, change: fields.change, parent, span });
         self.open_groups.push(id);
         Ok(())
     }
@@ -567,9 +593,15 @@ impl Parser {
                     return Err(Diagnostic::at(span, "`highlight` is a statement of its own")
                         .help("write `highlight <name>` on its own line"));
                 }
+                _ if Change::parse(&field).is_some() => {
+                    fields.change = self.change(&field, span, line)?;
+                    break;
+                }
+                UNCHANGED if self.has_changes() => return Err(needless(span)),
                 _ => {
                     let error = Diagnostic::at(span, format!("unknown field `{field}`"));
-                    return Err(match closest(&field, allowed.iter().copied()) {
+                    let changes = Change::ALL.iter().filter(|_| self.has_changes()).map(|(name, _)| *name);
+                    return Err(match closest(&field, allowed.iter().copied().chain(changes)) {
                         Some(close) => error.help(format!("did you mean `{close}`?")),
                         None => error.help(format!("write {example}")),
                     });
@@ -582,11 +614,49 @@ impl Parser {
         Ok(fields)
     }
 
+    fn has_changes(&self) -> bool {
+        self.diagram.kind == DiagramKind::ArchitectureDelta
+    }
+
+    /// The change that a word means in this kind of diagram.
+    fn change_named(&self, word: &str) -> Option<Change> {
+        Change::parse(word).filter(|_| self.has_changes())
+    }
+
+    /// Reads the `word` that says what happens to an element, a group or a link, at the end of its line.
+    fn change(&self, word: &str, span: Span, line: &Line) -> Result<Option<Change>> {
+        let Some(change) = Change::parse(word) else {
+            if !self.has_changes() {
+                return Err(unexpected(span));
+            }
+            if word == UNCHANGED {
+                return Err(needless(span));
+            }
+            let error = Diagnostic::at(span, format!("`{word}` is not a change"));
+            return Err(match closest(word, Change::ALL.iter().map(|(name, _)| *name)) {
+                Some(close) => error.help(format!("did you mean `{close}`?")),
+                None => error.help("end the line with `added`, `removed` or `changed`, or with nothing"),
+            });
+        };
+        if !self.has_changes() {
+            return Err(Diagnostic::at(span, format!("`{word}` only exists between two versions of an architecture"))
+                .help("start the source with `architecture-delta`"));
+        }
+        match line.peek() {
+            None | Some(Token::Open) => Ok(Some(change)),
+            Some(Token::Word(other)) if Change::parse(other).is_some() => {
+                Err(Diagnostic::at(line.here(), format!("this is already `{word}`")).help("keep one of them"))
+            }
+            Some(_) => Err(Diagnostic::at(span, format!("`{word}` comes last")).help("move it to the end of the line")),
+        }
+    }
+
     /// Names are lower case words joined by hyphens, different from the words of the language.
     fn check_name(&self, name: &str, span: Span) -> Result<()> {
         let is_reserved = STATEMENTS.contains(&name)
             || FIELDS.contains(&name)
             || Role::parse(name).is_some()
+            || self.change_named(name).is_some()
             || (self.diagram.kind == DiagramKind::Aws && aws::frame_of(name).is_some());
         if is_reserved {
             return Err(Diagnostic::at(span, format!("`{name}` is a word of the language, not a name"))
@@ -628,6 +698,10 @@ impl Parser {
         let first = line.expect_word("the element the link points to")?;
         let targets = line.names_after(first)?;
         let label = line.text().filter(|label| !label.is_empty());
+        let change = match line.word() {
+            Some((word, span)) => self.change(&word, span, &line)?,
+            None => None,
+        };
         line.end()?;
         for from in &sources {
             for to in &targets {
@@ -638,6 +712,7 @@ impl Parser {
                     dashed,
                     both_ways,
                     relation: None,
+                    change,
                     span: from.1,
                 };
                 let pending = PendingEdge { from: from.clone(), to: to.clone(), edge };
@@ -825,7 +900,7 @@ impl Parser {
         for edge in diagram.edges() {
             self.validate_edge(edge)?;
         }
-        Ok(())
+        if self.has_changes() { architecture_delta::check(diagram, self.header) } else { Ok(()) }
     }
 
     fn validate_edge(&self, edge: &Edge) -> Result<()> {
@@ -864,6 +939,14 @@ fn set<T>(slot: &mut Option<T>, value: T, what: &str, span: Span) -> Result<()> 
     }
     *slot = Some(value);
     Ok(())
+}
+
+fn needless(span: Span) -> Diagnostic {
+    Diagnostic::at(span, format!("`{UNCHANGED}` is never written")).help("remove it: what has no change stays the same")
+}
+
+fn unexpected(span: Span) -> Diagnostic {
+    Diagnostic::at(span, "nothing is expected here").help("write one statement per line")
 }
 
 /// `order-events` becomes `Order events`.
@@ -998,9 +1081,7 @@ impl Line {
     fn end(&self) -> Result<()> {
         match self.peek() {
             None => Ok(()),
-            Some(_) => {
-                Err(Diagnostic::at(self.here(), "nothing is expected here").help("write one statement per line"))
-            }
+            Some(_) => Err(unexpected(self.here())),
         }
     }
 }

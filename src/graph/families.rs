@@ -4,6 +4,7 @@
 //! in the composition and sets the size of the gap between two rows or two columns.
 
 use super::place::backward_links;
+use crate::architecture_delta;
 use crate::model::{Diagram, Endpoint, NodeId, Role};
 
 /// A neighbour shared by more elements than this says little about them.
@@ -11,7 +12,7 @@ const CROWD: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kinship {
-    /// Parallel branches: same source, same target.
+    /// Parallel branches: same source, same target. The two versions of an element too.
     Parallel,
     /// An element that only exists for the other, such as a dedicated database.
     Dependent,
@@ -73,6 +74,7 @@ impl Families {
         let dashed: Vec<bool> = diagram.edges().map(|edge| edge.dashed).collect();
         let forward: Vec<usize> = (0..links.len()).filter(|&link| !backward[link]).collect();
         let degree = |node: NodeId| links.iter().filter(|&&(from, to)| from == node || to == node).count();
+        let replacements = architecture_delta::replacements(diagram);
         let mut kinships = vec![Kinship::Stranger; count * count];
         for a in 0..count {
             for b in a + 1..count {
@@ -89,7 +91,9 @@ impl Families {
                     })
                 };
                 let joined = links.iter().any(|&link| link == (a, b) || link == (b, a));
-                let kinship = if joined {
+                let kinship = if replacements.contains(&(a, b)) || replacements.contains(&(b, a)) {
+                    Kinship::Parallel
+                } else if joined {
                     let outgoing = |node: NodeId| forward.iter().filter(|&&link| links[link].0 == node).count();
                     let incoming = |node: NodeId| forward.iter().filter(|&&link| links[link].1 == node).count();
                     let chained = |from: NodeId, to: NodeId| outgoing(from) == 1 && incoming(to) == 1;

@@ -27,8 +27,6 @@ pub mod spacing {
     pub const WIDEST_PORT_GAP: f64 = 56.0;
     /// Straight run kept between a turn and an element, long enough for an arrowhead.
     pub const RUN: f64 = 40.0;
-    /// Space between the last link on a side and the corner of the element.
-    pub const CORNER: f64 = 28.0;
 }
 use spacing::*;
 
@@ -93,6 +91,8 @@ pub struct Needs {
     pub spacing: f64,
     /// Length of the symbol at both ends of a link, 0 for a plain arrow.
     pub symbol: f64,
+    /// Space between the last link on a side and the corner of the element.
+    pub corner: f64,
 }
 
 impl Needs {
@@ -462,7 +462,7 @@ impl<'a> Dimensioner<'a> {
             .map(|track| match axis.tracks[track] {
                 Track::Cell => {
                     let reach = tracks[track].iter().map(|&s| offsets[s].abs()).reduce(f64::max);
-                    reach.map_or(0.0, |reach| 2.0 * (reach + CORNER))
+                    reach.map_or(0.0, |reach| 2.0 * (reach + self.needs.corner))
                 }
                 Track::Lane { .. } => self.lane_size(axis, track, tracks, offsets, slack, horizontal),
             })

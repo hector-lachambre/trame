@@ -1,10 +1,11 @@
 //! Paints a laid out graph.
 
 use super::{BEND_RADIUS, Drawing, Path, outline};
+use crate::architecture_delta as delta;
 use crate::entity;
 use crate::geometry::{Point, Rect, Size, crossing};
-use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, Role};
-use crate::shapes::{Content, ICON, LID, is_frameless};
+use crate::model::{Change, Diagram, DiagramKind, Edge, Endpoint, Node, Role};
+use crate::shapes::{Content, ICON, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, GROUP_TITLE, LABEL, NAME};
 use crate::theme::Theme;
@@ -32,13 +33,16 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     let shift = Point::new(((width - drawing.size.width) / 2.0).round(), top);
     let drawing = drawing.clone().translated(shift);
     let edges: Vec<&Edge> = diagram.edges().collect();
+    let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
 
     for (group, frame) in drawing.groups.iter().enumerate() {
         match diagram.groups[group].frame {
             Some(preset) => canvas.frame(*frame, preset.color.unwrap_or(&theme.ink), preset.stroke),
             None => {
                 let fill = theme.group(diagram.group_depth(group));
-                canvas.rect(*frame, FRAME_RADIUS, fill, Some((&theme.frame, FRAME_WIDTH)));
+                let usual = (theme.frame.as_str(), FRAME_WIDTH);
+                let stroke = diagram.groups[group].change.map_or(usual, |change| delta::frame_stroke(change, theme));
+                canvas.rect(*frame, FRAME_RADIUS, fill, Some(stroke));
             }
         }
     }
@@ -60,11 +64,21 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
             bridge(&mut canvas, &drawing.links[link], &drawing.links[under], &backdrop);
         }
         let edge = edges[link];
+        let draw_link = |canvas: &mut Canvas, edge: &Edge, link: &Link| {
+            if is_delta {
+                let (color, width) = delta::link_stroke(edge, theme);
+                canvas.link_in(link, &color, width);
+            } else {
+                canvas.link(link);
+            }
+        };
         match &drawing.links[link] {
             Path::Angular(corners) => {
-                canvas.link(&Link::angular(corners, BEND_RADIUS, edge.dashed, edge.both_ways));
+                draw_link(&mut canvas, edge, &Link::angular(corners, BEND_RADIUS, edge.dashed, edge.both_ways));
             }
-            Path::Curve(points) => canvas.link(&Link::curve(points, edge.dashed, edge.both_ways)),
+            Path::Curve(points) => {
+                draw_link(&mut canvas, edge, &Link::curve(points, edge.dashed, edge.both_ways));
+            }
             Path::Relation(corners) => {
                 let relation = edge.relation.expect("entities are only joined by relations");
                 entity::draw_relation(&mut canvas, relation, corners, BEND_RADIUS, backdrop);
@@ -81,18 +95,23 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
             entity::draw(&mut canvas, diagram, node, *rect);
             continue;
         }
-        shape(&mut canvas, node, *rect);
+        let paint = if is_delta { delta::paint(node, theme) } else { Paint::of(node, theme) };
+        shape(&mut canvas, node, *rect, &paint);
         if is_final(diagram, node) {
             let inner = rect.inflate(-6.0);
             let color = if node.highlighted { &theme.on_accent } else { &theme.outline };
             canvas.rect(inner, inner.height / 2.0, "none", Some((color, OUTLINE_WIDTH)));
         }
-        text(&mut canvas, node, *rect, content);
+        let icon = text(&mut canvas, node, *rect, content, &paint);
+        delta::draw_badge(&mut canvas, node, *rect, icon, backdrop(Point::new(rect.right(), rect.y)));
     }
     for (group, area) in diagram.groups.iter().zip(&drawing.titles) {
         let Some(preset) = group.frame else {
             let at = Point::new(area.x, area.bottom() - 7.0);
-            canvas.text(&group.title, at, GROUP_TITLE, &theme.symbol, Anchor::Start);
+            match group.change {
+                Some(change) => delta::draw_title(&mut canvas, &group.title, change, at, GROUP_TITLE),
+                None => canvas.text(&group.title, at, GROUP_TITLE, &theme.symbol, Anchor::Start),
+            }
             continue;
         };
         let mut at = Point::new(area.x + 16.0, area.bottom() - 11.0);
@@ -104,6 +123,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     }
     let upstream: Vec<bool> = (0..edges.len()).map(|link| reads_upstream(&drawing, link)).collect();
     for (link, (edge, area)) in edges.iter().zip(&drawing.labels).enumerate() {
+        if let (true, Some(area)) = (is_delta, area) {
+            delta::draw_label(&mut canvas, edge, *area);
+            continue;
+        }
         if let (Some(label), Some(area)) = (&edge.label, area) {
             if edge.relation.is_some() {
                 // Two relations between the same entities both say how they read as soon as one has to.
@@ -181,20 +204,13 @@ fn bridge<'t>(canvas: &mut Canvas, over: &Path, under: &Path, backdrop: &impl Fn
     }
 }
 
-fn shape(canvas: &mut Canvas, node: &Node, rect: Rect) {
+fn shape(canvas: &mut Canvas, node: &Node, rect: Rect, paint: &Paint) {
     if is_frameless(node) {
         return;
     }
-    let theme = canvas.theme;
-    let base =
-        if matches!(node.role, Role::Store | Role::Queue | Role::Decision) { &theme.shape } else { &theme.surface };
-    let (fill, line, seam) = if node.highlighted {
-        (&theme.accent, &theme.accent, &theme.on_accent)
-    } else {
-        (base, &theme.outline, &theme.outline)
-    };
-    let stroke = Some((line.as_str(), OUTLINE_WIDTH));
-    let seam = Some((seam.as_str(), OUTLINE_WIDTH));
+    let fill = paint.fill;
+    let stroke = Some((paint.line, paint.width));
+    let seam = Some((paint.seam, paint.width));
     let Rect { x, y, width, height } = rect;
     let (right, bottom) = (rect.right(), rect.bottom());
     match node.role {
@@ -260,13 +276,9 @@ fn diamond(rect: Rect) -> String {
     )
 }
 
-fn text(canvas: &mut Canvas, node: &Node, rect: Rect, content: &Content) {
-    let theme = canvas.theme;
-    let (ink, secondary, symbol) = if node.highlighted {
-        (&theme.on_accent, &theme.on_accent_secondary, &theme.on_accent)
-    } else {
-        (&theme.ink, &theme.secondary, &theme.symbol)
-    };
+/// Writes the icon and the texts of an element. Returns where the icon is.
+fn text(canvas: &mut Canvas, node: &Node, rect: Rect, content: &Content, paint: &Paint) -> Option<Rect> {
+    let Paint { name: ink, description: secondary, symbol, .. } = *paint;
     let center = rect.center();
     if node.role == Role::Icon {
         if let Some(icon) = &node.icon {
@@ -281,7 +293,7 @@ fn text(canvas: &mut Canvas, node: &Node, rect: Rect, content: &Content) {
             secondary,
             Anchor::Middle,
         );
-        return;
+        return None;
     }
     let roomy = rect.height >= 160.0 && node.role != Role::Store;
     let size = if is_frameless(node) || roomy { 40.0 } else { 32.0 };
@@ -301,10 +313,18 @@ fn text(canvas: &mut Canvas, node: &Node, rect: Rect, content: &Content) {
         middle + (above - names - texts) / 2.0
     };
     let first = first.round();
-    if let Some(icon) = &node.icon {
-        canvas.icon(icon, Point::new(center.x, first - ICON_LIFT - size / 2.0), size, symbol);
+    let icon = Rect::centered(Point::new(center.x, first - ICON_LIFT - size / 2.0), size, size);
+    if let Some(name) = &node.icon {
+        canvas.icon(name, icon.center(), size, symbol);
+    }
+    if node.change == Some(Change::Removed) {
+        for (row, line) in content.name.iter().enumerate() {
+            let at = Point::new(center.x, first + NAME.line_height * row as f64);
+            delta::strike(canvas, line, at, NAME, paint.symbol, Anchor::Middle);
+        }
     }
     let last = canvas.lines(&content.name, Point::new(center.x, first), NAME, ink, Anchor::Middle);
     let below = Point::new(center.x, last - NAME.line_height + DESCRIPTION_DROP);
     canvas.lines(&content.description, below, content.description_style, secondary, Anchor::Middle);
+    node.icon.is_some().then_some(icon)
 }
