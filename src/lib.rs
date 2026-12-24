@@ -122,6 +122,7 @@ fn compose(source: &str, diagram: &Diagram, fonts: &Fonts, options: &Options) ->
 fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> {
     // From 10 to 22 elements, boxes and gaps shrink so that the texts stay readable on a page.
     let is_aws = diagram.kind == DiagramKind::Aws;
+    let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
     let tightness = diagram.crowding();
     let mut contents: Vec<Content> = diagram.nodes.iter().map(|node| shapes::measure(node, tightness, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
@@ -134,8 +135,8 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         labels: diagram
             .edges()
             .map(|edge| {
-                if edge.change.is_some() {
-                    return Some(architecture_delta::label_size(edge.label.as_deref(), fonts));
+                if is_delta {
+                    return architecture_delta::label_size(edge, text::label(tightness), fonts);
                 }
                 let mark = if edge.relation.is_some() { entity::READING_MARK } else { 0.0 };
                 edge.label.as_ref().map(|label| Size { width: fonts.width(label, LABEL) + mark, height: 19.0 })
@@ -158,7 +159,8 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         frames: if is_aws { Frames::TIGHT } else { Frames::ROOMY },
         spacing: 1.0 - 0.35 * tightness,
         symbol: if diagram.kind == DiagramKind::Entities { entity::SYMBOL } else { 0.0 },
-        corner: if diagram.kind == DiagramKind::ArchitectureDelta { architecture_delta::CORNER } else { 28.0 },
+        shortest_link: if is_delta { architecture_delta::SHORTEST_LINK } else { 0.0 },
+        corner: if is_delta { architecture_delta::CORNER } else { 28.0 },
     };
     let drawing = graph::draw(diagram, &needs)?;
     Ok((contents, drawing))

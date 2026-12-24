@@ -80,7 +80,12 @@ fn the_words_are_checked() {
 fn a_change_only_exists_between_two_versions() {
     let help = "`architecture-delta`";
     assert_error("architecture \"T\"\nservice a added", (2, 11), "between two versions", help);
-    assert_error("architecture \"T\"\nservice a\nservice b\na -> b \"x\" removed", (4, 12), "between two versions", help);
+    assert_error(
+        "architecture \"T\"\nservice a\nservice b\na -> b \"x\" removed",
+        (4, 12),
+        "between two versions",
+        help,
+    );
     assert_error("sequence \"T\"\nservice a\nservice b\na -> b changed", (4, 8), "between two versions", help);
     // Elsewhere, these words are names like any other.
     compiled("architecture \"T\"\nservice added\nservice b\nadded -> b");
@@ -108,8 +113,7 @@ fn a_change_without_a_word_is_a_warning() {
     let found = warnings(vague);
     assert_eq!(found.iter().map(|warning| warning.span.unwrap().line).collect::<Vec<_>>(), [2, 4]);
     assert!(found[0].render("t.trame", vague).starts_with("warning: nothing tells the reader what changes"));
-    let clear =
-        "architecture-delta \"T\"\nstore a description \"14 to 17\" changed\nservice b\nb -> a \"HTTP to gRPC\" changed";
+    let clear = "architecture-delta \"T\"\nstore a description \"14 to 17\" changed\nservice b\nb -> a \"HTTP to gRPC\" changed";
     assert!(warnings(clear).is_empty());
 }
 
@@ -149,6 +153,24 @@ fn the_new_version_stands_beside_the_old_one() {
     let (old, new) = (position(&svg, "Old"), position(&svg, "New"));
     assert!(old.0 == new.0 || old.1 == new.1, "{old:?} {new:?}");
     assert!((old.0 - new.0).abs() + (old.1 - new.1).abs() < 400.0, "{old:?} {new:?}");
+}
+
+#[test]
+fn a_link_stays_in_the_group_of_its_ends() {
+    let svg = compiled(include_str!("../examples/checkout-migration.trame")).svg;
+    // The frame opens where a link goes through: once for the customer, the carrier and the card processor.
+    assert_eq!(svg.matches("stroke-width=\"3\" stroke-linecap=\"butt\"").count(), 3);
+}
+
+/// The length of every straight dashed link, without its arrowheads.
+fn dashed_lengths(svg: &str) -> Vec<f64> {
+    let links = svg.lines().filter(|line| line.contains("stroke-dasharray"));
+    let ends = links.filter_map(|line| line.split("d=\"M").nth(1)?.split('"').next()?.split_once('L'));
+    let point = |text: &str| {
+        let (x, y) = text.split_once(' ')?;
+        Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
+    };
+    ends.filter_map(|(from, to)| point(from).zip(point(to))).map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).collect()
 }
 
 struct Random(u64);
@@ -226,6 +248,9 @@ fn compile_seeds(seeds: std::ops::Range<u64>) {
     for seed in seeds {
         let source = random_delta(seed);
         let first = compiled(&source);
+        // Three dashes of 9 and the two spaces between them, or the link reads as a broken line.
+        let shortest = dashed_lengths(&first.svg).into_iter().fold(f64::INFINITY, f64::min);
+        assert!(shortest >= 3.0 * 9.0 + 2.0 * 7.0, "seed {seed} has a dashed link of {shortest}\n{source}");
         if seed % 8 == 0 {
             assert!(first.svg == compiled(&source).svg, "seed {seed} gives two drawings");
         }

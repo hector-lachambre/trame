@@ -8,7 +8,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::model::{Change, Diagram, DiagramKind, Edge, Endpoint, Node, NodeId, Role};
 use crate::shapes::{Content, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, OUTLINE_WIDTH, num};
-use crate::text::{Fonts, LABEL, Style};
+use crate::text::{Fonts, Style};
 use crate::theme::Theme;
 
 /// Radius of a sign on an element, before the title of a group, and before a label.
@@ -19,6 +19,8 @@ const LABEL_SIGN: f64 = 10.0;
 const SIGN_GAP: f64 = 7.0;
 /// From the top right corner of an element to the middle of its sign.
 const BADGE_INSET: f64 = 9.0;
+/// Room for the arrowhead of a dashed link and three whole dashes.
+pub const SHORTEST_LINK: f64 = 56.0;
 /// Space between a corner and the closest link, whose arrowhead stays clear of the sign.
 pub const CORNER: f64 = 40.0;
 /// The ring that separates a sign from the outline underneath.
@@ -26,7 +28,7 @@ const RING: f64 = 3.0;
 const STRONG_OUTLINE: f64 = 2.25;
 const QUIET_LINK: f64 = 2.25;
 /// Narrowest element without an outline, whose sign stands beside its icon.
-const NARROWEST: f64 = 88.0;
+const NARROWEST: f64 = 104.0;
 /// Middle of the lower case letters above the baseline, as a share of the size of the text.
 const STRIKE_HEIGHT: f64 = 0.29;
 
@@ -141,10 +143,14 @@ pub fn settle(diagram: &Diagram, contents: &mut [Content]) {
     }
 }
 
-/// The size of the label of a link that changes. Without a text, it is only a sign.
-pub fn label_size(label: Option<&str>, fonts: &Fonts) -> Size {
-    let width = label.map_or(2.0 * LABEL_SIGN, |label| sign_room(LABEL_SIGN) + fonts.width(label, LABEL));
-    Size { width, height: 2.0 * LABEL_SIGN }
+/// The size of a label and of the sign ahead of it. A link that changes has a sign even without a text.
+pub fn label_size(edge: &Edge, style: Style, fonts: &Fonts) -> Option<Size> {
+    let text = edge.label.as_ref().map(|label| fonts.width(label, style));
+    let width = match (edge.change, text) {
+        (Some(_), text) => text.map_or(2.0 * LABEL_SIGN, |text| sign_room(LABEL_SIGN) + text),
+        (None, text) => text?,
+    };
+    Some(Size { width, height: 2.0 * LABEL_SIGN })
 }
 
 /// What the title of a group needs ahead of it.
@@ -170,12 +176,15 @@ pub fn paint<'t>(node: &Node, theme: &'t Theme) -> Paint<'t> {
     if node.highlighted {
         return usual;
     }
+    // An official icon keeps its own colours: this one only tells whether the background is dark.
+    let is_official = node.icon.as_ref().is_some_and(|icon| icon.starts_with("aws/"));
+    let symbol = |color: &'t str| if is_official { usual.symbol } else { color };
     let Some(change) = node.change else {
         return Paint {
             line: &theme.unchanged,
             seam: &theme.unchanged,
             name: &theme.secondary,
-            symbol: &theme.unchanged,
+            symbol: symbol(&theme.unchanged),
             ..usual
         };
     };
@@ -185,7 +194,7 @@ pub fn paint<'t>(node: &Node, theme: &'t Theme) -> Paint<'t> {
         Change::Changed => &theme.changed_fill,
     };
     let line = color(change, theme);
-    Paint { fill, line, seam: line, symbol: line, width: STRONG_OUTLINE, ..usual }
+    Paint { fill, line, seam: line, symbol: symbol(line), width: STRONG_OUTLINE, ..usual }
 }
 
 /// The colour and the width of a link.
@@ -205,7 +214,7 @@ pub fn frame_stroke(change: Change, theme: &Theme) -> (&str, f64) {
 pub fn draw_badge(canvas: &mut Canvas, node: &Node, rect: Rect, icon: Option<Rect>, backdrop: &str) {
     let Some(change) = node.change else { return };
     let center = match icon.filter(|_| is_frameless(node)) {
-        Some(icon) => Point::new(icon.right() + BADGE / 2.0, icon.y + BADGE / 2.0),
+        Some(icon) => Point::new(icon.right() + BADGE, icon.y + BADGE / 2.0),
         None => {
             let corner = if node.role == Role::Store { rect.y + LID } else { rect.y + BADGE_INSET };
             Point::new(rect.right() - BADGE_INSET, corner)
@@ -231,7 +240,7 @@ pub fn draw_sign(canvas: &mut Canvas, change: Change, center: Point, radius: f64
 }
 
 /// Writes the label of a link after its sign, in the middle of `area`.
-pub fn draw_label(canvas: &mut Canvas, edge: &Edge, area: Rect) {
+pub fn draw_label(canvas: &mut Canvas, edge: &Edge, area: Rect, style: Style) {
     let theme = canvas.theme;
     let start = match edge.change {
         Some(change) => {
@@ -241,12 +250,12 @@ pub fn draw_label(canvas: &mut Canvas, edge: &Edge, area: Rect) {
         None => 0.0,
     };
     let Some(label) = &edge.label else { return };
-    let at = Point::new(area.x + start, area.center().y + 6.5);
+    let at = Point::new(area.x + start, area.center().y + 0.36 * style.size);
     let ink = if edge.change.is_some() { &theme.ink } else { &theme.secondary };
     if edge.change == Some(Change::Removed) {
-        strike(canvas, label, at, LABEL, &theme.removed, Anchor::Start);
+        strike(canvas, label, at, style, &theme.removed, Anchor::Start);
     }
-    canvas.text(label, at, LABEL, ink, Anchor::Start);
+    canvas.text(label, at, style, ink, Anchor::Start);
 }
 
 /// Writes the title of a group after its sign, from `at` on the baseline.
@@ -267,7 +276,7 @@ pub fn strike(canvas: &mut Canvas, text: &str, at: Point, style: Style, color: &
     let start = if anchor == Anchor::Middle { at.x - width / 2.0 } else { at.x };
     let y = num(at.y - STRIKE_HEIGHT * style.size);
     let line = format!("M{} {y}L{} {y}", num(start - 2.0), num(start + width + 2.0));
-    canvas.path(&line, "none", Some((color, 2.0)));
+    canvas.path(&line, "none", Some((color, 0.09 * style.size)));
 }
 
 /// The changes that a diagram shows, in the order of its legend.

@@ -7,7 +7,7 @@ use crate::geometry::{Point, Rect, Size, crossing};
 use crate::model::{Change, Diagram, DiagramKind, Edge, Endpoint, Node, Role};
 use crate::shapes::{Content, ICON, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
-use crate::text::{Fonts, GROUP_TITLE, LABEL, NAME};
+use crate::text::{self, Fonts, GROUP_TITLE, LABEL, NAME};
 use crate::theme::Theme;
 
 const FRAME_RADIUS: f64 = 32.0;
@@ -124,7 +124,7 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     let upstream: Vec<bool> = (0..edges.len()).map(|link| reads_upstream(&drawing, link)).collect();
     for (link, (edge, area)) in edges.iter().zip(&drawing.labels).enumerate() {
         if let (true, Some(area)) = (is_delta, area) {
-            delta::draw_label(&mut canvas, edge, *area);
+            delta::draw_label(&mut canvas, edge, *area, text::label(diagram.crowding()));
             continue;
         }
         if let (Some(label), Some(area)) = (&edge.label, area) {
@@ -320,7 +320,7 @@ fn text(canvas: &mut Canvas, node: &Node, rect: Rect, content: &Content, paint: 
     if node.change == Some(Change::Removed) {
         for (row, line) in content.name.iter().enumerate() {
             let at = Point::new(center.x, first + NAME.line_height * row as f64);
-            delta::strike(canvas, line, at, NAME, paint.symbol, Anchor::Middle);
+            delta::strike(canvas, line, at, NAME, paint.seam, Anchor::Middle);
         }
     }
     let last = canvas.lines(&content.name, Point::new(center.x, first), NAME, ink, Anchor::Middle);

@@ -62,6 +62,11 @@ pub fn description(crowding: f64) -> Style {
     Style { size: 18.0 + (4.0 * crowding).min(2.0).round(), ..DESCRIPTION }
 }
 
+/// The labels of a diagram that says a lot on its links, for the same reason.
+pub fn label(crowding: f64) -> Style {
+    Style { size: description(crowding).size, ..LABEL }
+}
+
 pub struct Fonts {
     faces: [Face<'static>; 3],
 }

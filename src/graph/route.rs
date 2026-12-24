@@ -24,6 +24,8 @@ const SHARED_VERTEX: u32 = 900;
 const TITLE_STRIP: u32 = 60;
 const OFF_AXIS: u32 = 60;
 const UNMATCHED: u32 = 50;
+/// Each step out of a group that holds both ends.
+const EXCURSION: u32 = 30;
 const PASSES: usize = 4;
 
 /// The tiles a link goes through, and the sides it leaves from and arrives at.
@@ -164,6 +166,18 @@ impl<'a> Router<'a> {
         }
     }
 
+    /// The innermost group that holds both ends.
+    fn shared_group(&self, from: Endpoint, to: Endpoint) -> Option<Area> {
+        let around = |end: Endpoint| {
+            let parent = match end {
+                Endpoint::Node(node) => self.diagram.nodes[node].parent,
+                Endpoint::Group(group) => self.diagram.groups[group].parent,
+            };
+            self.diagram.ancestors(parent)
+        };
+        around(from).find(|&group| around(to).any(|other| other == group)).map(|group| self.grid.group(group))
+    }
+
     fn count(&mut self, route: &Route, add: bool) {
         for (i, &(x, y)) in route.tiles.iter().enumerate() {
             let usage = &mut self.usage[y * self.width + x];
@@ -205,12 +219,18 @@ impl<'a> Router<'a> {
         let mut previous = vec![usize::MAX; states];
         let mut queue = BinaryHeap::new();
         let index = |x: usize, y: usize, side: Side| (y * self.width + x) * 4 + side as usize;
+        let home = self.shared_group(from, to);
+        let is_in = |range: Range, track: usize| (range.first..=range.last).contains(&track);
+        let excursion = |x: usize, y: usize| match home {
+            Some(area) if !is_in(area.x, x) || !is_in(area.y, y) => EXCURSION,
+            _ => 0,
+        };
 
         for side in Side::ALL {
             let cost = self.side_cost(from, source, target, side, &taken[0]);
             for (x, y) in self.doors(from, side) {
                 let state = index(x, y, side);
-                let cost = cost + self.enter_cost(x, y, side);
+                let cost = cost + self.enter_cost(x, y, side) + excursion(x, y);
                 if !self.blocked[y * self.width + x] && cost < best[state] {
                     best[state] = cost;
                     queue.push(Reverse((cost, state)));
@@ -248,7 +268,7 @@ impl<'a> Router<'a> {
                 if self.blocked[ny * self.width + nx] {
                     continue;
                 }
-                let total = cost + turn + self.enter_cost(nx, ny, next);
+                let total = cost + turn + self.enter_cost(nx, ny, next) + excursion(nx, ny);
                 let state_next = index(nx, ny, next);
                 if total < best[state_next] {
                     best[state_next] = total;

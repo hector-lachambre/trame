@@ -1,0 +1,9 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure a5bb8e41dcb263ed
+grid {
+  .           .     employee      .        .
+  wiki        wiki  tickets       payroll  payroll
+  .           .     ticket-users  .        .
+  wiki-users  idp   idp           idp      directory
+}

@@ -9,9 +9,9 @@ use base64::engine::general_purpose::STANDARD;
 use crate::architecture_delta as delta;
 use crate::geometry::{Point, Rect, Size, corner_radii, length};
 use crate::icons::{self, Icon};
-use crate::model::{Change, Diagram, Stroke};
+use crate::model::{Change, Diagram, DiagramKind, Stroke};
 use crate::shapes::ceil8;
-use crate::text::{FONT_FAMILY, Fonts, LABEL, SUBTITLE, Style, TITLE, Weight};
+use crate::text::{self, FONT_FAMILY, Fonts, LABEL, SUBTITLE, Style, TITLE, Weight};
 use crate::theme::{Theme, is_light};
 
 pub const MARGIN: f64 = 48.0;
@@ -50,6 +50,11 @@ impl Sample {
             Self::Change(_) => 30.0,
         }
     }
+}
+
+/// The legend is written like the labels.
+fn legend_style(diagram: &Diagram) -> Style {
+    if diagram.kind == DiagramKind::ArchitectureDelta { text::label(diagram.crowding()) } else { LABEL }
 }
 
 /// Collects the elements of a drawing, in painting order.
@@ -210,7 +215,7 @@ impl<'a> Canvas<'a> {
                 if beside { Point::new(width - MARGIN - legend, 64.0) } else { Point::new(MARGIN, 112.0 + shift) };
             shift += if beside { 0.0 } else { 40.0 };
             for (sample, meaning, entry_width) in entries {
-                self.legend_entry(sample, meaning, at);
+                self.legend_entry(sample, meaning, at, legend_style(diagram));
                 at.x += entry_width + 32.0;
             }
         }
@@ -220,16 +225,19 @@ impl<'a> Canvas<'a> {
     fn legend_entries<'d>(&self, diagram: &'d Diagram) -> Vec<(Sample, &'d str, f64)> {
         let legend = &diagram.legend;
         let changes = delta::legend(diagram).into_iter().map(|change| (Sample::Change(change), Some(change.meaning())));
-        let written =
-            [(Sample::Highlight, legend.highlight.as_deref()), (Sample::Dashed, legend.dashed.as_deref())];
+        let written = [(Sample::Highlight, legend.highlight.as_deref()), (Sample::Dashed, legend.dashed.as_deref())];
         let entry = |(sample, meaning): (Sample, Option<&'d str>)| {
             let meaning = meaning?;
-            Some((sample, meaning, sample.width() + (self.fonts.width(meaning, LABEL) / 2.0).ceil() * 2.0))
+            Some((
+                sample,
+                meaning,
+                sample.width() + (self.fonts.width(meaning, legend_style(diagram)) / 2.0).ceil() * 2.0,
+            ))
         };
         changes.chain(written).filter_map(entry).collect()
     }
 
-    fn legend_entry(&mut self, sample: Sample, meaning: &str, at: Point) {
+    fn legend_entry(&mut self, sample: Sample, meaning: &str, at: Point, style: Style) {
         let theme = self.theme;
         match sample {
             Sample::Highlight => self.rect(Rect::new(at.x, at.y - 9.0, 28.0, 18.0), 6.0, &theme.accent, None),
@@ -239,7 +247,7 @@ impl<'a> Canvas<'a> {
             }
             Sample::Change(change) => delta::draw_sign(self, change, Point::new(at.x + 11.0, at.y), 11.0),
         }
-        self.text(meaning, Point::new(at.x + sample.width(), at.y + 6.0), LABEL, &theme.ink, Anchor::Start);
+        self.text(meaning, Point::new(at.x + sample.width(), at.y + 6.0), style, &theme.ink, Anchor::Start);
     }
 
     /// Wraps everything drawn so far into a standalone document.
