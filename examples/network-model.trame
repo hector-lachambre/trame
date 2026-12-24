@@ -1,0 +1,36 @@
+layers "Network model" [numbered]
+
+layer application [description: "Provides network services to applications"] {
+  component http "HTTP"
+  component dns
+  component smtp "SMTP"
+  component ssh "SSH"
+}
+layer presentation [description: "Negotiates how data is encoded"] {
+  component x226 "X.226"
+  component x236 "X.236"
+}
+layer session [description: "Coordinates dialogue between hosts"] {
+  component x225 "X.225"
+  component x235 "X.235"
+}
+layer transport [description: "Delivers data between processes"] {
+  component tcp "TCP"
+  component udp "UDP"
+  component sctp "SCTP"
+}
+layer network [description: "Routes packets across networks"] {
+  component ipv4 "IPv4"
+  component ipv6 "IPv6"
+  component icmp "ICMP"
+}
+layer data-link [description: "Transfers frames over a local link"] {
+  component ethernet
+  component ppp "PPP"
+  component hdlc "HDLC"
+}
+layer physical [description: "Transmits bits as physical signals"] {
+  component copper-100 "100BASE-TX"
+  component copper-1000 "1000BASE-T"
+  component fibre "10GBASE-SR"
+}

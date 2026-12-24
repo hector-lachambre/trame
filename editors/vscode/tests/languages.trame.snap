@@ -250,3 +250,56 @@
 >}
 #^ source.trame punctuation.section.block.trame
 >
+>layer shared "Shared services" [highlight] {
+#^^^^^ source.trame keyword.control.trame
+#     ^ source.trame
+#      ^^^^^^ source.trame variable.other.trame
+#            ^ source.trame
+#             ^ source.trame string.quoted.double.trame
+#              ^^^^^^^^^^^^^^^ source.trame string.quoted.double.trame
+#                             ^ source.trame string.quoted.double.trame
+#                              ^ source.trame
+#                               ^ source.trame punctuation.section.brackets.begin.trame
+#                                ^^^^^^^^^ source.trame storage.modifier.trame
+#                                         ^ source.trame punctuation.section.brackets.end.trame
+#                                          ^ source.trame
+#                                           ^ source.trame punctuation.section.block.trame
+>  component search [icon: search]
+#^^ source.trame
+#  ^^^^^^^^^ source.trame keyword.control.trame
+#           ^ source.trame
+#            ^^^^^^ source.trame variable.other.trame
+#                  ^ source.trame
+#                   ^ source.trame punctuation.section.brackets.begin.trame
+#                    ^^^^ source.trame entity.other.attribute-name.trame
+#                        ^ source.trame punctuation.separator.key-value.trame
+#                         ^ source.trame
+#                          ^^^^^^ source.trame constant.other.trame
+#                                ^ source.trame punctuation.section.brackets.end.trame
+>}
+#^ source.trame punctuation.section.block.trame
+>layer runtime { component kubernetes  component mesh "Service mesh" }
+#^^^^^ source.trame keyword.control.trame
+#     ^ source.trame
+#      ^^^^^^^ source.trame variable.other.trame
+#             ^ source.trame
+#              ^ source.trame punctuation.section.block.trame
+#               ^ source.trame
+#                ^^^^^^^^^ source.trame keyword.control.trame
+#                         ^ source.trame
+#                          ^^^^^^^^^^ source.trame variable.other.trame
+#                                    ^^ source.trame
+#                                      ^^^^^^^^^ source.trame keyword.control.trame
+#                                               ^ source.trame
+#                                                ^^^^ source.trame variable.other.trame
+#                                                    ^ source.trame
+#                                                     ^ source.trame string.quoted.double.trame
+#                                                      ^^^^^^^^^^^^ source.trame string.quoted.double.trame
+#                                                                  ^ source.trame string.quoted.double.trame
+#                                                                   ^ source.trame
+#                                                                    ^ source.trame punctuation.section.block.trame
+>across observability
+#^^^^^^ source.trame keyword.control.trame
+#      ^ source.trame
+#       ^^^^^^^^^^^^^ source.trame variable.other.trame
+>

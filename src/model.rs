@@ -53,6 +53,8 @@ pub enum Role {
     Period,
     /// A step in the life of an object.
     State,
+    /// What a layer is made of.
+    Component,
     /// Where this life starts and ends. Links name them, nothing declares them.
     Start,
     End,
@@ -182,6 +184,11 @@ pub struct Group {
     pub change: Option<Change>,
     /// Shown with the title of a lane.
     pub icon: Option<String>,
+    /// Shown with the name of a layer.
+    pub description: Option<String>,
+    pub highlighted: bool,
+    /// Its rank from the lowest one, in a kind that numbers its layers.
+    pub number: Option<usize>,
     pub parent: Option<GroupId>,
     pub span: Span,
 }

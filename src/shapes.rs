@@ -52,15 +52,7 @@ impl<'t> Paint<'t> {
     pub fn of(node: &Node, theme: &'t Theme) -> Self {
         let is_deep = matches!(node.role, Role::Store | Role::Queue | Role::Decision);
         if node.highlighted {
-            return Self {
-                fill: &theme.accent,
-                line: &theme.accent,
-                seam: &theme.on_accent,
-                name: &theme.on_accent,
-                description: &theme.on_accent_secondary,
-                symbol: &theme.on_accent,
-                width: OUTLINE_WIDTH,
-            };
+            return Self::highlighted(theme);
         }
         Self {
             fill: if is_deep { &theme.shape } else { &theme.surface },
@@ -69,6 +61,18 @@ impl<'t> Paint<'t> {
             name: &theme.ink,
             description: &theme.secondary,
             symbol: &theme.symbol,
+            width: OUTLINE_WIDTH,
+        }
+    }
+
+    pub fn highlighted(theme: &'t Theme) -> Self {
+        Self {
+            fill: &theme.accent,
+            line: &theme.accent,
+            seam: &theme.on_accent,
+            name: &theme.on_accent,
+            description: &theme.on_accent_secondary,
+            symbol: &theme.on_accent,
             width: OUTLINE_WIDTH,
         }
     }
@@ -126,7 +130,7 @@ pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> C
         Role::Entity if table::is_table(node) => table::measure(node, fonts),
         // With or without a description, states weigh the same.
         Role::State => boxed(Size { width: narrowest, height: height.max(88.0) }, 20.0),
-        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::Period => {
+        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::Period | Role::Component => {
             boxed(Size { width: narrowest, height }, 20.0)
         }
         Role::Queue => boxed(Size { width: narrowest, height }, 40.0),

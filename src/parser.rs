@@ -278,11 +278,12 @@ impl Builder {
         let end = statement.words.here();
         let block = statement.block.take();
         statement.end()?;
-        let Some(block) = block else {
+        let Some(block) = block.or_else(|| self.grammar.is_stacked.then(Vec::new)) else {
             return Err(example(Diagnostic::at(end, format!("expected `{{` and what the {word} holds"))));
         };
         let id = self.diagram.groups.len();
         self.declare(&name, span, Endpoint::Group(id))?;
+        let highlighted = self.highlight(&statement.options)?;
         self.diagram.groups.push(Group {
             title: title.unwrap_or_else(|| {
                 frame
@@ -293,6 +294,9 @@ impl Builder {
             name,
             frame,
             icon,
+            description: statement.options.text("description"),
+            highlighted,
+            number: None,
             change: change(&statement.options)?,
             parent: self.open_groups.last().copied(),
             span,
@@ -523,6 +527,12 @@ impl Builder {
                 }
                 "step"
             }
+            Numbered::Groups => {
+                let groups = self.diagram.groups.iter_mut().rev();
+                let counted = groups.filter(|group| group.frame.is_none() && is_kept(group.change));
+                counted.for_each(|group| group.number = numbers.next());
+                self.grammar.group_word()
+            }
         };
         if numbers.start == 1 {
             return Err(
@@ -622,13 +632,17 @@ impl Builder {
 
     fn validate(&self) -> Result<()> {
         let diagram = &self.diagram;
-        if diagram.nodes.is_empty() && self.grammar.keywords().any(|k| matches!(k.meaning, Meaning::Element(..))) {
+        let needs_elements = !self.grammar.is_stacked;
+        if needs_elements
+            && diagram.nodes.is_empty()
+            && self.grammar.keywords().any(|k| matches!(k.meaning, Meaning::Element(..)))
+        {
             return Err(
                 Diagnostic::new("the diagram has no element").help(format!("add one: `{} api`", self.first_element()))
             );
         }
         for (id, group) in diagram.groups.iter().enumerate() {
-            if !(0..diagram.nodes.len()).any(|node| diagram.group_contains(id, node)) {
+            if needs_elements && !(0..diagram.nodes.len()).any(|node| diagram.group_contains(id, node)) {
                 let word = self.grammar.group_word();
                 return Err(Diagnostic::at(group.span, format!("the {word} `{}` is empty", group.name))
                     .help("add an element to it, or remove it"));

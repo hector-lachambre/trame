@@ -47,7 +47,8 @@ compilations reuse it, which takes a few milliseconds, and the drawing stays the
 `trame`.
 
 A new title, icon, highlight or theme keeps the composition. A new element, group, link or phase makes the compiler look for another
-one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence, a timeline or a git graph.
+one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence, a timeline, a git
+graph or a stack of layers.
 
 ## Language
 
@@ -78,7 +79,8 @@ api ..> events
 - **Text:** what the drawing shows. Without it, `order-events` reads `Order events` and `api-key` reads `API key`.
 - **Options:** between brackets, in any order, separated by commas or by new lines. Some stand alone (`highlight`), the others have
   a value (`icon: browser`, `description: "…"`).
-- **Braces:** what the statement holds, for a group, a table or a section.
+- **Braces:** what the statement holds, for a group, a table or a section. A short block fits on one line, where the word that
+  opens its first statement also opens the next ones: `{ service api  service worker }`.
 
 | Statement | Meaning |
 |---|---|
@@ -100,7 +102,7 @@ api ..> events
 | `theme: dark`, `theme: "path.toml"` | The colours, `light` by default |
 | `links: curved` | Curves instead of right angles |
 | `legend-dashed: "…"`, `legend-highlight: "…"` | What the dashed links or the highlight mean |
-| `numbered` | A number on each step or on each link, see [Numbers](#numbers) |
+| `numbered` | A number on each step, link or layer, see [Numbers](#numbers) |
 | `delta` | Two versions in one drawing, see [Two versions](#two-versions) |
 
 The compiler refuses an option that a statement does not have, and tells which ones it has. A `#` starts a comment.
@@ -137,6 +139,7 @@ With `numbered` on its first line, a diagram has numbers that a page can refer t
 - **`flowchart` and `swimlane`:** the steps are numbered, in the order the links of the source name them. The order of the links is
   therefore the order of the process, whatever the lane each step is declared in. Decisions, events and stores have no number.
 - **`architecture`, `aws` and `sequence`:** the links are numbered, in the order of the source.
+- **`layers`:** the layers are numbered from the lowest one, as those of the OSI model.
 
 In a [`delta`](#two-versions), what is removed has no number, so the numbers are those of the new version. The other kinds have
 no such option.
@@ -157,6 +160,7 @@ has its example below, and others in [examples/](examples).
 | `states` | `state`, with `start` and `end` in the links | From the initial state to the final one, loops beside their state |
 | `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
 | `git-graph` | `branch`, `commit` | One line per branch, time from left to right |
+| `layers` | `component`, in a `layer` or an `across` | Layers on top of each other, in the order of the source, and one or two beside them all |
 
 ### Architecture diagrams
 
@@ -497,6 +501,52 @@ tag given twice, a branch without a commit, or a branch that leaves another one 
 The first branch stays at the top, and the others are ordered to avoid crossings. A git graph has no `grid` and needs no lock
 file. Up to 30 commits, its texts stay readable on a page of 1200 pixels, as long as the names of the branches are short.
 
+### Layers
+
+A `layers` diagram shows what a system stands on: each layer uses the one under it.
+
+![Application platform](examples/application-platform.svg)
+
+```
+layers "Application platform"
+
+layer applications {
+  component shop "Web shop" [icon: shop]
+  component office "Back office" [icon: dashboard]
+}
+
+layer shared "Shared services" [highlight, description: "One team, one contract"] {
+  component identity [icon: person]
+  component payments [icon: card]
+  component search [icon: search]
+}
+
+layer runtime { component kubernetes  component mesh "Service mesh" }
+
+layer system "Operating system"
+
+across observability { component metrics  component logs  component traces }
+```
+
+| Statement | Meaning |
+|---|---|
+| `layer runtime "Runtime" { … }` | A layer, from the top one to the lowest one. Without components, its name takes the whole width |
+| `component search "Search"` | What a layer is made of, from left to right |
+| `across security "Security" { … }` | What concerns every layer: it stands beside them, over their whole height |
+
+A layer and an `across` take a `description` and a `highlight`, a component takes an `icon` too. The icons of a layer are drawn when
+each of its components has one.
+
+The components share the width of their layer, so two layers with as many components have the same columns. A row holds up to six of
+them, and a longer list takes several rows of close lengths. Up to two `across` stand on the right, in the order of the source.
+
+With `numbered`, each layer gets its number, from the lowest one:
+
+![The seven layers of the OSI model](examples/network-model.svg)
+
+The order of the source decides where everything goes: a stack has no links, no groups and no `grid`.
+Another example has wrapped rows and two `across`: [meter-firmware](examples/meter-firmware.svg).
+
 ## Two versions
 
 With `delta` on its first line, a diagram shows two versions in one drawing: what is added, removed and changed, and what stays.
@@ -546,8 +596,8 @@ entity order {
 A field whose `ref` points to another entity is written twice under the same name, `removed` then `added`.
 
 The other kinds have an example too: [flowchart](examples/release-process-change.svg), [swimlane](examples/expense-claim-change.svg),
-[states](examples/order-lifecycle-change.svg), [aws](examples/order-pipeline-change.svg) and
-[sequence](examples/sign-in-change.svg).
+[states](examples/order-lifecycle-change.svg), [aws](examples/order-pipeline-change.svg),
+[sequence](examples/sign-in-change.svg) and [layers](examples/hosting-change.svg).
 
 Changing only these options keeps the composition of the lock file.
 
@@ -571,14 +621,15 @@ same when they join the same ends with the same arrow. The title, the theme and 
 - A new title, type, icon or description, or a move to another group, makes an element `changed`. Its description says how:
   `PostgreSQL 14 to 17`, `was Billing`, `moved from Finance`. A text of more than three words is only given in its new version.
   A group and a table have no description, so they only get the sign, with both titles when it changes.
+- A layer that moves among the others is `changed`: `was above Runtime`.
 - A link is `changed` when its label is. A field is `changed` with its type or its options, and replaced when its `ref` points to
   another entity.
 - Messages are compared in their order. One that moves, into an `alt` for example, is removed from its place and added to the new one.
 - A warning tells what the drawing cannot show: a group that went away while its elements stay, or a removed link that the new
   version cannot hold, such as one between a group and an element that has joined it.
 
-When nothing changes, the command says so, writes nothing and succeeds. The order of the statements, a comment, a highlight or a
-`grid` is not a change.
+When nothing changes, the command says so, writes nothing and succeeds. The order of the statements is not a change, except for
+messages and layers, nor is a comment, a highlight or a `grid`.
 
 ## Spacing
 
@@ -613,7 +664,6 @@ A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). 
   the diagram split in two.
 - The first compilation of a small diagram takes less than a second, one of 28 elements about 12 seconds. With its lock
   file, any of them takes less than 50 milliseconds.
-- Layer stacks are not covered yet.
 
 ## Development
 

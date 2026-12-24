@@ -248,6 +248,8 @@ struct Merge<'a> {
     after: &'a Source,
     /// The same link in the new version.
     links: Vec<Option<usize>>,
+    /// The groups of both versions that stand elsewhere, in a kind where their order says something.
+    displaced: Vec<String>,
 }
 
 impl<'a> Merge<'a> {
@@ -261,7 +263,7 @@ impl<'a> Merge<'a> {
                 links[old] = (0..after.links.len()).find(same);
             }
         }
-        Self { before, after, links }
+        Self { before, after, links, displaced: displaced(before, after) }
     }
 
     fn write(self) -> Result<Option<Difference>> {
@@ -413,7 +415,7 @@ impl<'a> Merge<'a> {
         let gone = items.iter().filter(|item| self.kept(item).is_none());
         let held: Vec<(&Item, Line)> =
             gone.flat_map(|item| self.removed(item).into_iter().map(move |line| (item, line))).collect();
-        if held.iter().any(|(_, line)| line.holds_an_element()) {
+        if self.before.grammar().is_stacked || held.iter().any(|(_, line)| line.holds_an_element()) {
             line.block = Some(held.into_iter().map(|(_, line)| line).collect());
             return vec![line];
         }
@@ -435,7 +437,8 @@ impl<'a> Merge<'a> {
         let description = |declaration: &Declaration| declaration.statement.options.text(DESCRIPTION.name);
         let held = old.map_or(&[][..], |old| block(&old.statement));
         line.block = match &new.statement.block {
-            Some(block) if new.is_group => Some(self.block(held, block)),
+            None if new.is_group && held.is_empty() => None,
+            _ if new.is_group => Some(self.block(held, block(&new.statement))),
             Some(block) if old.is_none() => Some(block.iter().map(field).collect()),
             // A table that keeps no field shows those it had, unless a description takes their place.
             None if held.is_empty() || description(new).is_some() => None,
@@ -449,12 +452,16 @@ impl<'a> Merge<'a> {
         let has_new_title = old.title != new.title;
         let has_new_icon = old.word == new.word && old.icon != new.icon;
         let has_new_description = description(old) != description(new);
-        if !(has_moved || has_new_title || has_new_icon || has_new_description || old.word != new.word) {
+        let is_displaced = self.displaced.iter().any(|displaced| displaced == name);
+        if !(has_moved || is_displaced || has_new_title || has_new_icon || has_new_description || old.word != new.word)
+        {
             return line;
         }
         line.change = Some(Change::Changed);
-        // Neither a group nor a table has room for a description.
-        if new.is_group || line.block.is_some() {
+        // A table has no room for a description, nor have most groups.
+        let is_table = !new.is_group && line.block.is_some();
+        let keyword = self.after.grammar().keyword(&new.word);
+        if is_table || !keyword.is_some_and(|keyword| keyword.options.contains(&DESCRIPTION)) {
             line.text = if has_new_title { blend(Some(&old.title), Some(&new.title)) } else { line.text };
             return line;
         }
@@ -480,6 +487,13 @@ impl<'a> Merge<'a> {
                 (None, Some(group)) => format!("moved to {}", self.after.declarations[group].title),
                 (None, None) => String::new(),
             });
+        }
+        if is_displaced {
+            let layers = layers(self.before);
+            let under = layers.iter().skip_while(|layer| *layer != name).nth(1);
+            notes.push(under.map_or("was the lowest".to_owned(), |under| {
+                format!("was above {}", self.before.declarations[under].title)
+            }));
         }
         line.options = options(&new.statement, &[DESCRIPTION.name]);
         line.options.push(format!("{}: {}", DESCRIPTION.name, quoted(&notes.join(", "))));
@@ -548,6 +562,20 @@ impl<'a> Merge<'a> {
         let (old, new) = (old.map_or(&[][..], block), new.map_or(&[][..], block));
         Line { text, block: Some(self.flow(old, new)), ..Line::default() }
     }
+}
+
+/// The groups that stand on each other, from the top.
+fn layers(source: &Source) -> Vec<String> {
+    let layers = source.diagram.groups.iter().filter(|group| group.frame.is_none());
+    layers.filter(|_| source.grammar().is_stacked).map(|group| group.name.clone()).collect()
+}
+
+fn displaced(before: &Source, after: &Source) -> Vec<String> {
+    let (mut old, mut new) = (layers(before), layers(after));
+    old.retain(|name| new.contains(name));
+    new.retain(|name| old.contains(name));
+    let pairs = align(&old, &new, &[|old, new| old == new]);
+    pairs.into_iter().filter(|(old, _)| old.is_none()).filter_map(|(_, at)| Some(new[at?].clone())).collect()
 }
 
 /// A row of a diagram that is read in order.

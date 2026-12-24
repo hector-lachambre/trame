@@ -40,6 +40,8 @@ pub struct Grammar {
     pub own_link: OwnLink,
     /// Whether the same link can come back, since each one has its place in the source.
     pub is_ordered: bool,
+    /// Whether its groups stand on each other: their order says something, and one can hold nothing.
+    pub is_stacked: bool,
     /// Checks that an element or a group can stand in the group that is open: its keyword, its name, this group.
     pub check_place: fn(&str, &str, Option<&Group>, Span) -> Result<()>,
     pub check_link: fn(&Diagram, &Edge) -> Result<()>,
@@ -140,6 +142,7 @@ impl Grammar {
         discs: &[],
         own_link: OwnLink::Refused,
         is_ordered: false,
+        is_stacked: false,
         check_place: |_, _, _, _| Ok(()),
         check_link: |_, _| Ok(()),
         check_grid: |_, _| Ok(()),
