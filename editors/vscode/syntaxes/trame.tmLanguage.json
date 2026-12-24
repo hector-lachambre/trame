@@ -67,8 +67,14 @@
       "patterns": [{ "include": "#parts" }]
     },
     "statement": {
-      "match": "(?:^|(?<=\\}))\\s*([a-z][a-z-]*)(?=\\s|$)",
-      "captures": { "1": { "name": "keyword.control.trame" } }
+      "comment": "At the start of a line or of a block, then after another statement of a block that stands on one line.",
+      "patterns": [
+        {
+          "match": "(?:^|(?<=[{}]))\\s*([a-z][a-z-]*)(?=\\s|$)",
+          "captures": { "1": { "name": "keyword.control.trame" } }
+        },
+        { "name": "keyword.control.trame", "match": "(?<=\\s\\s|[\"\\]]\\s)[a-z][a-z-]*(?=\\s+[a-z])" }
+      ]
     },
     "names": {
       "comment": "The lines of a grid or of a phase are names.",

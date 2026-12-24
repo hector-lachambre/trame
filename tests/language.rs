@@ -122,6 +122,11 @@ fn blocks_can_stand_on_one_line() {
     let svg = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().svg;
     let lines = "architecture \"T\"\ngroup g {\nservice a\n}\nservice b\na -> b";
     assert_eq!(svg(lines), svg(&lines.replace("{\nservice a\n}", "{ service a }")));
+    let lines = "architecture \"T\"\ngroup g {\nservice a \"A\"\nservice service [icon: key]\nservice c\n}";
+    let one = "architecture \"T\"\ngroup g { service a \"A\" service service [icon: key]  service c }";
+    assert_eq!(svg(lines), svg(one));
+    // Outside a block, a line is one statement.
+    assert_error("architecture \"T\"\nservice a  service b", 2, "nothing is expected here", "");
 }
 
 #[test]
