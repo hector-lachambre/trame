@@ -72,9 +72,33 @@ legend dashed "Asynchronous"
 
 Names are in lower case, with hyphens between words.
 
-### Kinds
+### Icons
 
-The kind decides which roles exist and how the drawing is composed.
+`icon browser` takes an icon of the built-in line set, `icon aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
+`trame icons` lists the first ones, and `trame icons aws gateway` searches the second ones.
+
+The AWS icons come from the [official package](https://aws.amazon.com/architecture/icons/) of July 2026, converted by
+[assets/aws/import.py](assets/aws/import.py). Their drawing is never changed: a dark background gets the version that AWS made
+for it. They stay the property of AWS and are not covered by the licence of the code, see [Licence](#licence).
+
+### Grid
+
+Without a `grid`, the compiler composes. With one, the author decides which cell each element sits in, as with
+`grid-template-areas` in CSS. `.` is an empty cell, and a repeated name stretches the element.
+
+```
+grid {
+  web  api  orders
+  .    api  events
+}
+```
+
+`trame grid` prints the composition the compiler chose, which is the easiest starting point.
+
+## Kinds
+
+The kind decides which roles exist and how the drawing is composed. Each one
+has its example below, and others in [examples/](examples).
 
 | Kind | Roles | Composition |
 |---|---|---|
@@ -83,6 +107,136 @@ The kind decides which roles exist and how the drawing is composed.
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
 | `entities` | `entity` | Tables near the ones they are related to, with no direction |
+
+### Architecture diagrams
+
+Services, stores and queues, what they send to each other, and the groups they belong to.
+
+![Order processing](examples/order-processing.svg)
+
+```
+architecture "Order processing"
+highlight order
+
+person web title "Web shop" description "Next.js"
+
+group platform title "Commerce platform" {
+  service gateway title "API gateway" description "TLS, rate limits" icon gateway
+  service order title "Order service" description "validates and prices"
+  store orders description "PostgreSQL"
+  queue events title "Order events" description "Kafka topic"
+  service billing description "invoices and refunds"
+  service shipping description "labels and tracking"
+}
+
+external stripe description "card payments"
+external carrier title "Carrier API"
+
+web      ->  gateway           "HTTPS"
+gateway  ->  order             "POST /orders"
+order    ->  orders            "writes"
+order    ..> events            "order.created"
+events   ..> billing, shipping
+billing  ->  stripe            "charge"
+shipping ->  carrier           "book pickup"
+
+legend dashed "Asynchronous"
+```
+
+### Flowcharts
+
+Steps and decisions, from one event to another.
+
+![Life of a support ticket](examples/ticket.svg)
+
+```
+flowchart "Life of a support ticket"
+highlight investigate
+
+event opened
+step triage description "priority and owner" icon mail
+decision known title "Known problem?"
+step article title "Send the article" icon file
+step investigate description "logs, traces, reproduction" icon function
+decision fixable title "Fix needed?"
+step fix title "Ship a fix" icon pipeline
+event closed
+
+opened      -> triage
+triage      -> known
+known       -> article     "yes"
+known       -> investigate "no"
+investigate -> fixable
+fixable     -> fix         "yes"
+fixable     -> closed      "no"
+fix         -> closed
+article     -> closed
+```
+
+### AWS diagrams
+
+In an `aws` diagram each service is its official icon with its name underneath, and the groups have their official frames:
+`cloud`, `account`, `region`, `zone`, `vpc`, `public-subnet`, `private-subnet`, `security-group`, `auto-scaling-group`,
+`instance`, `data-center`, `server`, plus `group` for anything else.
+
+![Three-tier web application](examples/three-tier-web-application.svg)
+
+The source is in [three-tier-web-application.trame](examples/three-tier-web-application.trame). A smaller one:
+
+```
+aws "Orders API"
+
+person client icon aws/mobile-client
+
+region paris title "Region eu-west-3" {
+  service api title "API Gateway" icon aws/api-gateway
+  service orders title "DynamoDB" icon aws/dynamodb
+}
+
+client -> api     "HTTPS"
+api    -> orders
+```
+
+### Sequence diagrams
+
+The messages appear in the order of the source, and the participants in the order they are declared.
+
+![Password reset](examples/password-reset.svg)
+
+```
+sequence "Password reset"
+
+person user title "Account holder"
+service app title "Web application"
+service accounts title "Account service"
+queue mail title "Mail queue"
+
+user -> app "ask for a new password"
+app -> accounts "find the account"
+opt "the account exists" {
+  accounts -> accounts "create a one-time token"
+  accounts ->> mail "queue the message"
+}
+accounts ..> app "accepted"
+app ..> user "check your mailbox"
+
+section "Opening the link"
+user -> app "open the link"
+app -> accounts "verify the token"
+alt "the token is valid" {
+  accounts ..> app "valid"
+  app ..> user "choose a password"
+  else "it is more than 15 minutes old"
+  accounts ..> app "expired"
+  app ..> user "ask for a new link"
+}
+```
+
+`->` is a call, `..>` its reply, and `->>` an asynchronous message, whose sender does not wait. A reply that answers no call is
+reported as a warning.
+
+`alt`, `opt` and `loop` are the combined fragments of UML, with their condition. They can be nested. `else` starts the next
+case of an `alt`, and its condition is optional. `section` separates two parts of the exchange.
 
 ### Data models
 
@@ -109,6 +263,8 @@ entity supplier
 supplier 1..* -- * order "ships"
 ```
 
+The full source of the drawing is in [online-store.trame](examples/online-store.trame).
+
 Each line of an entity is a field: its name, its type, then `key`, `unique` or `null`. A type of several words goes between
 quotes: `"double precision"`.
 
@@ -121,83 +277,6 @@ notation.
 The label reads from the referenced entity to the one that holds the key ("customer places order"), or from left to right when
 the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
 UML.
-
-### Sequence diagrams
-
-The messages appear in the order of the source, and the participants in the order they are declared.
-
-![Password reset](examples/password-reset.svg)
-
-```
-sequence "Password reset"
-
-service app title "Web application"
-service accounts title "Account service"
-queue mail
-
-app -> accounts "find the account"
-opt "the account exists" {
-  accounts ->> mail "queue the message"
-}
-accounts ..> app "accepted"
-
-section "Opening the link"
-app -> accounts "verify the token"
-alt "the token is valid" {
-  accounts ..> app "valid"
-  else "it is more than 15 minutes old"
-  accounts ..> app "expired"
-}
-```
-
-`->` is a call, `..>` its reply, and `->>` an asynchronous message, whose sender does not wait. A reply that answers no call is
-reported as a warning.
-
-`alt`, `opt` and `loop` are the combined fragments of UML, with their condition. They can be nested. `else` starts the next
-case of an `alt`, and its condition is optional. `section` separates two parts of the exchange.
-
-### AWS diagrams
-
-In an `aws` diagram each service is its official icon with its name underneath, and the groups have their official frames:
-`cloud`, `account`, `region`, `zone`, `vpc`, `public-subnet`, `private-subnet`, `security-group`, `auto-scaling-group`,
-`instance`, `data-center`, `server`, plus `group` for anything else.
-
-```
-aws "Orders API"
-
-person client icon aws/mobile-client
-
-region paris title "Region eu-west-3" {
-  service api title "API Gateway" icon aws/api-gateway
-  service orders title "DynamoDB" icon aws/dynamodb
-}
-
-client -> api     "HTTPS"
-api    -> orders
-```
-
-### Icons
-
-`icon browser` takes an icon of the built-in line set, `icon aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
-`trame icons` lists the first ones, and `trame icons aws gateway` searches the second ones.
-
-The AWS icons come from the [official package](https://aws.amazon.com/architecture/icons/) of July 2026, converted by
-[assets/aws/import.py](assets/aws/import.py). Their drawing is never changed: a dark background gets the version that AWS made
-for it. They stay the property of AWS and are not covered by the licence of the code, see [Licence](#licence).
-
-### Grid
-
-Without a `grid`, the compiler composes. With one, the author decides which cell each element sits in, as with
-`grid-template-areas` in CSS. `.` is an empty cell, and a repeated name stretches the element.
-
-```
-grid {
-  web  api  orders
-  .    api  events
-}
-```
-
-`trame grid` prints the composition the compiler chose, which is the easiest starting point.
 
 ## Spacing
 

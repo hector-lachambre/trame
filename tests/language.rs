@@ -188,3 +188,28 @@ fn examples_are_up_to_date() {
     }
     assert!(count > 0);
 }
+
+/// The README shows an example of every kind: a drawing, and a source that compiles.
+#[test]
+fn every_kind_has_its_example() {
+    let readme = std::fs::read_to_string("README.md").unwrap();
+    let blocks: Vec<&str> = readme.split("```").skip(1).step_by(2).map(str::trim_start).collect();
+    let kinds = error("nothing \"T\"").help.unwrap();
+    for kind in kinds.split('`').skip(1).step_by(2) {
+        let start = format!("{kind} \"");
+        let sources: Vec<_> = blocks.iter().filter(|block| block.starts_with(&start)).collect();
+        assert!(!sources.is_empty(), "the README has no source for `{kind}`");
+        for source in sources {
+            let compiled = compile(source, Path::new("."), &Options::default());
+            assert!(compiled.is_ok(), "{}", compiled.unwrap_err().render("README.md", source));
+        }
+        let is_drawn = |path: std::path::PathBuf| {
+            let is_source = path.extension().is_some_and(|extension| extension == "trame");
+            is_source
+                && std::fs::read_to_string(&path).unwrap().starts_with(&start)
+                && readme.contains(&format!("(examples/{}.svg)", path.file_stem().unwrap().display()))
+        };
+        let mut examples = std::fs::read_dir("examples").unwrap();
+        assert!(examples.any(|entry| is_drawn(entry.unwrap().path())), "the README has no drawing for `{kind}`");
+    }
+}
