@@ -2,7 +2,7 @@
 
 use crate::entity;
 use crate::geometry::{Point, Rect, Side, Size};
-use crate::model::{Diagram, Endpoint, Node, Role};
+use crate::model::{Diagram, DiagramKind, Endpoint, Node, Role};
 use crate::states;
 use crate::svg::OUTLINE_WIDTH;
 use crate::text::{self, Fonts, NAME, Style};
@@ -84,8 +84,13 @@ pub fn is_frameless(node: &Node) -> bool {
     matches!(node.role, Role::Person | Role::External) && !node.highlighted
 }
 
-/// `tightness` goes from 0 for a small diagram to 1 for a large one, where the texts wrap earlier.
-pub fn measure(node: &Node, tightness: f64, fonts: &Fonts) -> Content {
+/// Widest line of an ordinary element. The steps of a process share the width of the page, so theirs is short.
+pub fn text_limit(diagram: &Diagram) -> f64 {
+    if diagram.kind == DiagramKind::Swimlane { 184.0 } else { TEXT_LIMIT - 64.0 * diagram.crowding() }
+}
+
+/// `tightness` goes from 0 for a small diagram to 1 for a large one, with narrower boxes.
+pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> Content {
     if node.role.is_disc() {
         return states::measure_disc(node.role);
     }
@@ -93,7 +98,7 @@ pub fn measure(node: &Node, tightness: f64, fonts: &Fonts) -> Content {
     let limit = match node.role {
         Role::Decision => QUESTION_LIMIT,
         Role::Icon => ICON_TEXT_LIMIT,
-        _ => TEXT_LIMIT - 64.0 * tightness,
+        _ => text_limit,
     };
     let name = fonts.wrap(&node.title, NAME, limit);
     let description_style = text::description(tightness);

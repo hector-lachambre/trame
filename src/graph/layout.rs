@@ -8,11 +8,15 @@ use std::collections::HashMap;
 use super::families::{Families, Kinship, weighted_median};
 use super::labels::BESIDE;
 use super::place::hubs;
+use super::profile::Flow;
 use super::route::Route;
 use super::tracks::{Area, Axis, Range, Track, TrackGrid};
 use crate::geometry::{Point, Rect, Side, Size, crossing};
 use crate::model::{Diagram, Endpoint, NodeId, Role};
 use crate::shapes;
+
+/// Cost of a crossing while the links of a track are sorted.
+const CROSSED: f64 = 1_000.0;
 
 /// Distances of the composition, in SVG units.
 pub mod spacing {
@@ -50,6 +54,9 @@ impl Frames {
     pub const ROOMY: Self = Self { padding: 32.0, strip: 72.0, title: Point { x: 32.0, y: 24.0 }, step: 16.0 };
     /// For the many nested groups of an AWS diagram. The title starts with an icon in the corner.
     pub const TIGHT: Self = Self { padding: 24.0, strip: 56.0, title: Point { x: 0.0, y: 0.0 }, step: 8.0 };
+
+    /// Lanes touch each other, and their titles stand apart.
+    pub const LANES: Self = Self { padding: 32.0, strip: 32.0, title: Point { x: 0.0, y: 0.0 }, step: 0.0 };
 
     pub fn padding(self, height: usize) -> f64 {
         self.padding + self.step(height)
@@ -94,6 +101,8 @@ pub struct Needs {
     /// Pairs of groups that play the same part, and take the same size.
     pub alike_groups: Vec<(usize, usize)>,
     pub frames: Frames,
+    /// Room for the titles of the lanes: its width when they are stacked, its height when they stand side by side.
+    pub lane_header: Size,
     /// Share of the usual spacing. A large diagram is tighter, so that its texts stay readable on a page.
     pub spacing: f64,
     /// Length of the symbol at both ends of a link, 0 for a plain arrow.
@@ -171,6 +180,8 @@ pub struct Layout {
     pub links: Vec<Vec<Point>>,
     pub segments: Vec<Segment>,
     pub crossings: usize,
+    /// The way a swimlane reads.
+    pub flow: Option<Flow>,
 }
 
 pub struct Dimensioner<'a> {
@@ -253,10 +264,41 @@ impl<'a> Dimensioner<'a> {
                     }
                 }
             }
+            if self.grid.flow.is_some() && best >= CROSSED {
+                improved |= self.exchange_links(slack, &mut best);
+            }
             if !improved {
                 break;
             }
         }
+    }
+
+    /// Two links that cross and run side by side through several tracks only get better once they trade places in all of them,
+    /// as the ones that gather parallel steps.
+    fn exchange_links(&mut self, slack: &Slack, best: &mut f64) -> bool {
+        let mut improved = false;
+        let links = self.layout(slack).links;
+        let crossed = |a: usize, b: usize| count_crossings(&[links[a].clone(), links[b].clone()]) > 0;
+        let pairs = (0..links.len()).flat_map(|a| (a + 1..links.len()).map(move |b| (a, b)));
+        for (a, b) in pairs.filter(|&(a, b)| crossed(a, b)) {
+            let kept = (self.rows.clone(), self.columns.clone());
+            let mut shared = 0;
+            for track in self.rows.iter_mut().chain(&mut self.columns) {
+                let place = |link: usize| track.iter().position(|&segment| self.segments[segment].link == link);
+                if let (Some(i), Some(j)) = (place(a), place(b)) {
+                    track.swap(i, j);
+                    shared += 1;
+                }
+            }
+            let tangle = if shared > 1 { Self::tangle(&self.layout(slack)) } else { f64::INFINITY };
+            if tangle < *best - 1e-6 {
+                *best = tangle;
+                improved = true;
+            } else {
+                (self.rows, self.columns) = kept;
+            }
+        }
+        improved
     }
 
     /// Whether two segments of a track share a part of it. The order of the others changes nothing.
@@ -273,7 +315,7 @@ impl<'a> Dimensioner<'a> {
 
     fn tangle(layout: &Layout) -> f64 {
         let length: f64 = layout.links.iter().map(|link| crate::geometry::length(link)).sum();
-        1_000.0 * layout.crossings as f64 + 5_000.0 * collinear(&layout.links) as f64 + length / 100.0
+        CROSSED * layout.crossings as f64 + 5_000.0 * collinear(&layout.links) as f64 + length / 100.0
     }
 
     /// Links that come from above start above, and so on.
@@ -359,7 +401,13 @@ impl<'a> Dimensioner<'a> {
                 Rect::new(center.x - width / 2.0, center.y - height / 2.0, width, height)
             })
             .collect();
-        let groups: Vec<Rect> = (0..self.diagram.groups.len()).map(|g| area(self.grid.group(g))).collect();
+        // A lane starts with its title.
+        let titled = |lane: Rect| match self.grid.flow {
+            None => lane,
+            Some(Flow::Rightward) => Rect::new(0.0, lane.y, lane.right(), lane.height),
+            Some(Flow::Downward) => Rect::new(lane.x, 0.0, lane.width, lane.bottom()),
+        };
+        let groups: Vec<Rect> = (0..self.diagram.groups.len()).map(|g| titled(area(self.grid.group(g)))).collect();
 
         let position = |index: usize| {
             let segment = &self.segments[index];
@@ -398,6 +446,7 @@ impl<'a> Dimensioner<'a> {
             links,
             segments: self.segments.clone(),
             crossings,
+            flow: self.grid.flow,
         }
     }
 
@@ -465,6 +514,11 @@ impl<'a> Dimensioner<'a> {
         if (segment.first && is_disc(from)) || (segment.last && is_disc(to)) {
             return ON_A_DISC;
         }
+        let on_vertex = |is_end: bool, end| is_end && shapes::is_decision(self.diagram, end);
+        // In a swimlane, a decision has a single link on each vertex, which goes right to its tip.
+        if self.grid.flow.is_some() && (on_vertex(segment.first, from) || on_vertex(segment.last, to)) {
+            return 1_000.0;
+        }
         if segment.first && segment.last { 3.0 } else { 1.0 }
     }
 
@@ -519,7 +573,7 @@ impl<'a> Dimensioner<'a> {
                 (self.grid.group(g).x, title.width + 2.0 * padding)
             }));
             // The links that come from above, in the first column, go down beside the title.
-            let titles = self.needs.group_titles.iter().enumerate();
+            let titles = self.needs.group_titles.iter().enumerate().filter(|_| self.grid.flow.is_none());
             wide.extend(titles.filter_map(|(g, title)| {
                 let (column, leftmost) = self.entered_column(g, offsets)?;
                 let frames = self.needs.frames;
@@ -527,6 +581,9 @@ impl<'a> Dimensioner<'a> {
                 let reach = frames.title(height).x + title.width + super::TITLE_CLEARANCE + GRID;
                 Some((Range { first: column, last: column }, 2.0 * (reach - leftmost - frames.padding(height))))
             }));
+        } else if self.grid.flow == Some(Flow::Rightward) {
+            let titles = self.needs.group_titles.iter().enumerate();
+            wide.extend(titles.map(|(g, title)| (self.grid.group(g).y, title.height + 4.0 * GRID)));
         }
         for (range, need) in wide {
             let cells: Vec<usize> = (range.first..=range.last).filter(|&t| axis.is_cell(t)).collect();
@@ -548,7 +605,11 @@ impl<'a> Dimensioner<'a> {
                 (sizes[a], sizes[b]) = (size, size);
             }
         }
-        let mut start = 0.0;
+        let mut start = match self.grid.flow {
+            Some(Flow::Rightward) if horizontal => self.needs.lane_header.width,
+            Some(Flow::Downward) if !horizontal => self.needs.lane_header.height,
+            _ => 0.0,
+        };
         sizes
             .into_iter()
             .enumerate()
@@ -661,7 +722,7 @@ impl Dimensioner<'_> {
             _ => None,
         };
         let neighbour = beside(track.checked_sub(1)).max(beside(Some(track + 1)));
-        let at_edge = [track == 0, track + 1 == axis.tracks.len()];
+        let at_edge = [track == 0, track + 1 == axis.tracks.len()].map(|is_last| is_last && frame.is_none());
         let opens_frame = !horizontal && axis.groups.iter().any(|group| group.first == track);
         let gap = match (frame, neighbour) {
             // The inside of a frame keeps its padding, which its title is aligned with.
@@ -725,9 +786,10 @@ fn lane_position(
     let free = size - (high - low);
     let [extra_before, extra_after] = slack[track];
     let common = (free - extra_before - extra_after) / 2.0;
-    let edge = if track == 0 {
+    let is_outside = matches!(axis.tracks[track], Track::Lane { frame: None, .. });
+    let edge = if is_outside && track == 0 {
         0.0
-    } else if track + 1 == axis.tracks.len() {
+    } else if is_outside && track + 1 == axis.tracks.len() {
         free
     } else {
         common + extra_before

@@ -21,10 +21,11 @@ pub enum DiagramKind {
     Timeline,
     GitGraph,
     States,
+    Swimlane,
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 9] = [
+    pub const ALL: [(&'static str, DiagramKind); 10] = [
         ("architecture", DiagramKind::Architecture),
         ("architecture-delta", DiagramKind::ArchitectureDelta),
         ("flowchart", DiagramKind::Flowchart),
@@ -34,6 +35,7 @@ impl DiagramKind {
         ("timeline", DiagramKind::Timeline),
         ("git-graph", DiagramKind::GitGraph),
         ("states", DiagramKind::States),
+        ("swimlane", DiagramKind::Swimlane),
     ];
 
     pub fn parse(word: &str) -> Option<Self> {
@@ -55,7 +57,13 @@ impl DiagramKind {
             Self::Timeline => &[Event, Period],
             Self::GitGraph => &[],
             Self::States => &[State],
+            Self::Swimlane => &[Step, Decision, Event, Store],
         }
+    }
+
+    /// What gathers elements.
+    pub fn group_word(self) -> &'static str {
+        if self == Self::Swimlane { "lane" } else { "group" }
     }
 }
 
@@ -235,6 +243,8 @@ pub struct Group {
     /// The preset it follows, in an AWS diagram.
     pub frame: Option<&'static Frame>,
     pub change: Option<Change>,
+    /// Shown with the title of a lane.
+    pub icon: Option<String>,
     pub parent: Option<GroupId>,
     pub span: Span,
 }

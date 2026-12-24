@@ -3,6 +3,7 @@
 mod audit;
 mod families;
 mod labels;
+mod lanes;
 mod layout;
 mod place;
 mod profile;
@@ -14,8 +15,10 @@ mod tracks;
 pub use families::Families;
 use families::Kinship;
 pub use labels::{LABEL_CLEARANCE, outline};
+pub use lanes::flow as lane_flow;
 pub use layout::{Frames, Needs};
 pub use place::alike_groups;
+pub use profile::Flow;
 pub use render::{FRAME_ICON, render};
 
 use std::collections::{HashMap, HashSet};
@@ -27,6 +30,7 @@ use crate::geometry::{Point, Rect, Side, Size, corner_radii, rounded};
 use crate::model::{Cells, Diagram, DiagramKind, Edge, Endpoint, GroupId, LinkStyle, NodeId};
 use crate::states::{self, Loop, Surroundings};
 use crate::svg::END_RUN;
+use crate::swimlane;
 use layout::{Dimensioner, Layout, Slack};
 use route::Route;
 use tracks::{Track, TrackGrid};
@@ -47,6 +51,9 @@ const NEIGHBOURS: usize = 64;
 const KEPT: usize = 128;
 /// A draft this far behind the best one is dropped before its labels are placed.
 const HOPELESS: f64 = 60.0;
+const CROSSING: f64 = 90.0;
+/// Ways to route the links of a swimlane that are drawn to the end.
+const WAYS: usize = 3;
 const FINISHED_TOGETHER: usize = 4;
 const BEND_RADIUS: f64 = 32.0;
 const TITLE_CLEARANCE: f64 = 10.0;
@@ -99,6 +106,8 @@ pub struct Drawing {
     pub groups: Vec<Rect>,
     /// Where the title of each group is written.
     pub titles: Vec<Rect>,
+    /// Room kept for the titles of the lanes.
+    pub lane_header: Size,
     pub links: Vec<Path>,
     pub labels: Vec<Option<Rect>>,
     /// The transitions of the states to themselves.
@@ -154,6 +163,33 @@ fn angular(diagram: &Diagram, corners: Vec<Point>) -> Path {
     if diagram.kind == DiagramKind::Entities { Path::Relation(corners) } else { Path::Angular(corners) }
 }
 
+/// Finds compositions, from nothing or around one that looks good.
+trait Search: Sync {
+    fn compose(&self) -> Vec<place::Candidate>;
+    fn neighbours(&self, origin: &place::Candidate, count: usize, seed: u64) -> Vec<place::Candidate>;
+}
+
+impl Search for place::Problem<'_> {
+    fn compose(&self) -> Vec<place::Candidate> {
+        place::compose(self)
+    }
+
+    fn neighbours(&self, origin: &place::Candidate, count: usize, seed: u64) -> Vec<place::Candidate> {
+        place::neighbours(self, origin, count, seed)
+    }
+}
+
+impl Search for lanes::Problem<'_> {
+    fn compose(&self) -> Vec<place::Candidate> {
+        self.compose()
+    }
+
+    fn neighbours(&self, origin: &place::Candidate, count: usize, seed: u64) -> Vec<place::Candidate> {
+        // Fewer than for a graph: the lanes leave less to choose, and each one is routed in several ways.
+        self.neighbours(origin, count / 2, seed)
+    }
+}
+
 struct Draft {
     candidate: place::Candidate,
     grid: TrackGrid,
@@ -164,15 +200,23 @@ struct Draft {
 }
 
 pub fn draw(diagram: &Diagram, needs: &Needs) -> Result<Drawing> {
-    let problem = place::Problem::new(diagram);
-    let candidates = match &diagram.grid {
-        Some(cells) => vec![place::Candidate::imposed(cells.clone())],
-        None => place::compose(&problem),
+    let search = |search: &dyn Search| {
+        let mut drafts = drafts(diagram, needs, search.compose(), f64::INFINITY);
+        refine(search, diagram, needs, &mut drafts);
+        drafts
     };
-    let mut drafts = drafts(diagram, needs, candidates, f64::INFINITY);
-    if diagram.grid.is_none() {
-        refine(&problem, needs, &mut drafts);
-    }
+    let mut drafts = match &diagram.grid {
+        Some(cells) => drafts(diagram, needs, vec![place::Candidate::imposed(cells.clone())], f64::INFINITY),
+        None if diagram.kind == DiagramKind::Swimlane => {
+            // Each direction gets its best drawing before they are compared.
+            let flows = [Flow::Rightward, Flow::Downward];
+            let mut drafts: Vec<Draft> =
+                flows.into_iter().flat_map(|flow| search(&lanes::Problem::new(diagram, flow))).collect();
+            drafts.sort_by(|a, b| a.score.total_cmp(&b.score));
+            drafts
+        }
+        None => search(&place::Problem::new(diagram)),
+    };
     // The last steps can still refuse a composition: fall back on the next best one.
     let mut refusal = None;
     while !drafts.is_empty() {
@@ -191,7 +235,7 @@ pub fn draw(diagram: &Diagram, needs: &Needs) -> Result<Drawing> {
 }
 
 /// Improves the best drafts by drawing their neighbours for real, until nothing gets better.
-fn refine(problem: &place::Problem, needs: &Needs, drafts: &mut Vec<Draft>) {
+fn refine(search: &dyn Search, diagram: &Diagram, needs: &Needs, drafts: &mut Vec<Draft>) {
     let mut idle = 0;
     let mut seen: HashSet<Vec<Cells>> = drafts.iter().map(|draft| draft.candidate.cells.clone()).collect();
     for round in 0..REFINING_ROUNDS {
@@ -205,13 +249,13 @@ fn refine(problem: &place::Problem, needs: &Needs, drafts: &mut Vec<Draft>) {
             REFINED
         });
         let origins: Vec<_> = origins.map(|draft| &draft.candidate).enumerate().collect();
-        let around = |(i, origin)| place::neighbours(problem, origin, NEIGHBOURS, (round * LEADS + i) as u64);
+        let around = |(i, origin)| search.neighbours(origin, NEIGHBOURS, (round * LEADS + i) as u64);
         let neighbours = in_parallel(origins, around)
             .into_iter()
             .flatten()
             .filter(|candidate| seen.insert(candidate.cells.clone()))
             .collect();
-        drafts.extend(self::drafts(problem.diagram, needs, neighbours, best + HOPELESS));
+        drafts.extend(self::drafts(diagram, needs, neighbours, best + HOPELESS));
         drafts.sort_by(|a, b| a.score.total_cmp(&b.score));
         if !spread {
             drafts.truncate(KEPT);
@@ -249,28 +293,60 @@ fn in_parallel<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R + Sync) ->
 /// Draws a candidate, unless its score is already past `limit`.
 fn draft(diagram: &Diagram, needs: &Needs, candidate: place::Candidate, limit: f64) -> Option<Draft> {
     let grid = TrackGrid::new(diagram, &candidate.cells);
-    let routes = route::route(diagram, &grid)?;
-    let mut slack = Slack::new(&grid, routes.len());
-    let mut dimensioner = Dimensioner::new(diagram, &grid, needs, &routes);
+    let routes = route::route(diagram, &grid, route::Preference::default())?;
+    if grid.flow.is_none() {
+        return draft_routed(diagram, needs, &candidate, &grid, routes, limit);
+    }
+    // Little is left to choose in a swimlane but the way of its links, so several ways are compared.
+    let sketch = |routes: &[Route]| {
+        let layout = Dimensioner::new(diagram, &grid, needs, routes).layout(&Slack::new(&grid, routes.len()));
+        // Its links are not sorted yet: most of the crossings can still go.
+        let untangled = (CROSSING + lanes::CROSSING) * layout.crossings as f64;
+        assess(diagram, needs, &candidate.cells, &layout, routes) + 0.5 * candidate.structure - untangled
+    };
+    if sketch(&routes) > limit + HOPELESS {
+        return None;
+    }
+    let mut ways: Vec<_> =
+        route::alternatives(diagram, &grid, routes).into_iter().map(|way| (sketch(&way), way)).collect();
+    ways.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let promising = |way: &(f64, Vec<Route>)| way.0 <= limit + HOPELESS;
+    let draft = |(_, routes)| draft_routed(diagram, needs, &candidate, &grid, routes, limit);
+    let mut drafts: Vec<Draft> = ways.into_iter().take_while(promising).filter_map(draft).take(WAYS).collect();
+    drafts.sort_by(|a, b| a.score.total_cmp(&b.score));
+    drafts.into_iter().next()
+}
+
+/// Finishes a draft whose links are routed.
+fn draft_routed(
+    diagram: &Diagram,
+    needs: &Needs,
+    candidate: &place::Candidate,
+    grid: &TrackGrid,
+    routes: Vec<Route>,
+    limit: f64,
+) -> Option<Draft> {
+    let mut slack = Slack::new(grid, routes.len());
+    let mut dimensioner = Dimensioner::new(diagram, grid, needs, &routes);
     dimensioner.untangle(&slack);
     let score = |layout: &Layout| assess(diagram, needs, &candidate.cells, layout, &routes) + 0.5 * candidate.structure;
     // Making room for the labels is slow, and only makes a drawing larger.
     if score(&dimensioner.layout(&slack)) > limit {
         return None;
     }
-    let (layout, loops) = grow(&grid, needs, &dimensioner, &mut slack, |layout| {
+    let (layout, loops) = grow(grid, needs, &dimensioner, &mut slack, |layout| {
         layout.links.iter().map(|link| angular(diagram, link.clone()).drawn()).collect()
     })?;
     let score = score(&layout) + 0.5 * loops.iter().map(|own| own.cost).sum::<f64>();
-    Some(Draft { candidate, grid, routes, slack, layout, score })
+    Some(Draft { candidate: candidate.clone(), grid: grid.clone(), routes, slack, layout, score })
 }
 
 /// Cost of a finished drawing. Lower is better.
 fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, routes: &[Route]) -> f64 {
-    let titles = place_titles(needs, &layout.groups, &layout.links);
+    let titles = place_titles(needs, layout, &layout.links);
     let moved =
         |(g, title): &(usize, &Rect)| title.x > layout.groups[*g].x + needs.frames.title(needs.group_heights[*g]).x;
-    let displaced = titles.iter().enumerate().filter(moved).count();
+    let displaced = titles.iter().enumerate().filter(|_| layout.flow.is_none()).filter(moved).count();
     let blocked = titles.iter().filter(|title| layout.links.iter().any(|link| title.hit_by_line(link))).count();
     geometry(layout, routes, &profile::Profile::of(diagram))
         + 45.0 * displaced as f64
@@ -278,6 +354,7 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
         + INTRUSION * intrusions(needs, layout) as f64
         + EXCURSION * excursions(diagram, layout) as f64
         + hugging(layout)
+        + lanes::cost(layout, &needs.foreign_groups)
         + congestion(layout)
         + 14.0 * bent_resources(diagram, routes) as f64
         + main_path_bends(diagram, routes)
@@ -288,6 +365,10 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
 
 /// Links that go through a group they have nothing to do with.
 fn intrusions(needs: &Needs, layout: &Layout) -> usize {
+    // The only way from a lane to another goes through the ones between them.
+    if layout.flow.is_some() {
+        return 0;
+    }
     let through = |(line, foreign): (&Vec<Point>, &Vec<GroupId>)| {
         foreign.iter().filter(|&&group| layout.groups[group].hit_by_line(line)).count()
     };
@@ -296,6 +377,10 @@ fn intrusions(needs: &Needs, layout: &Layout) -> usize {
 
 /// Links that leave a group that holds both of their ends.
 fn excursions(diagram: &Diagram, layout: &Layout) -> usize {
+    // Lanes have their own rule for the links that wander.
+    if layout.flow.is_some() {
+        return 0;
+    }
     let holds = |group: GroupId, end: Endpoint| match end {
         Endpoint::Node(node) => diagram.group_contains(group, node),
         Endpoint::Group(other) => diagram.ancestors(Some(other)).skip(1).any(|ancestor| ancestor == group),
@@ -312,6 +397,9 @@ fn excursions(diagram: &Diagram, layout: &Layout) -> usize {
 fn hugging(layout: &Layout) -> f64 {
     const CLOSE: f64 = 40.0;
     const TOGETHER: f64 = 160.0;
+    if layout.flow.is_some() {
+        return 0.0;
+    }
     let cost = |run: &[Point], side: &[Point]| {
         let shared = |a: (f64, f64), b: (f64, f64)| a.0.max(a.1).min(b.0.max(b.1)) - a.0.min(a.1).max(b.0.min(b.1));
         let is_upright = |line: &[Point]| (line[0].x - line[1].x).abs() < 1.0;
@@ -415,7 +503,7 @@ fn geometry(layout: &Layout, routes: &[Route], profile: &profile::Profile) -> f6
     // The page adds its margins and its title.
     let ratio = (width + 96.0) / (height + 176.0);
     let stretch = place::excess(ratio, profile.ratio);
-    90.0 * layout.crossings as f64
+    CROSSING * layout.crossings as f64
         + routes.iter().map(bends).sum::<f64>()
         + length / 90.0
         + layout.links.iter().map(|link| detour(link) + remoteness(link)).sum::<f64>()
@@ -523,7 +611,7 @@ fn place_loops(
 ) -> std::result::Result<Vec<Loop>, Vec<(NodeId, Side)>> {
     let around = Surroundings {
         nodes: &layout.nodes,
-        titles: &place_titles(needs, &layout.groups, links),
+        titles: &place_titles(needs, layout, links),
         frames: &layout.groups,
         links,
         bounds: Rect::new(0.0, 0.0, layout.size.width, layout.size.height),
@@ -538,7 +626,11 @@ fn place_labels(
     loops: &[Loop],
     strict: bool,
 ) -> std::result::Result<Vec<Option<Rect>>, Vec<usize>> {
-    let titles = place_titles(needs, &layout.groups, links);
+    // The header of a lane is kept for its title, even where the title leaves room.
+    let titles = match layout.flow {
+        Some(flow) => layout.groups.iter().map(|lane| swimlane::header(*lane, needs.lane_header, flow)).collect(),
+        None => place_titles(needs, layout, links),
+    };
     let mut symbols: Vec<Rect> =
         if needs.symbol > 0.0 { links.iter().flat_map(|link| symbols(link)).collect() } else { Vec::new() };
     symbols.extend(loops.iter().flat_map(Loop::areas).map(|area| area.inflate(LOOP_CLEARANCE)));
@@ -568,8 +660,12 @@ fn symbols(link: &[Point]) -> [Rect; 2] {
 }
 
 /// Writes each group title at the left of its strip, or at the first place no link goes through.
-fn place_titles(needs: &Needs, groups: &[Rect], links: &[Vec<Point>]) -> Vec<Rect> {
+fn place_titles(needs: &Needs, layout: &Layout, links: &[Vec<Point>]) -> Vec<Rect> {
     let place = |(g, group): (usize, &Rect)| {
+        if let Some(flow) = layout.flow {
+            let Size { width, height } = needs.group_titles[g];
+            return Rect::centered(swimlane::header(*group, needs.lane_header, flow).center(), width, height);
+        }
         let (start, title) = (needs.frames.title(needs.group_heights[g]), needs.group_titles[g]);
         let left = Rect::new(group.x + start.x, group.y + start.y, title.width, title.height);
         let room = (group.width - 2.0 * start.x - title.width).max(0.0);
@@ -578,7 +674,7 @@ fn place_titles(needs: &Needs, groups: &[Rect], links: &[Vec<Point>]) -> Vec<Rec
             .find(|area| links.iter().all(|link| !area.inflate(TITLE_CLEARANCE).hit_by_line(link)))
             .unwrap_or(left)
     };
-    groups.iter().enumerate().map(place).collect()
+    layout.groups.iter().enumerate().map(place).collect()
 }
 
 /// Widens the lane where the label of `link` lacks room.
@@ -617,7 +713,15 @@ fn make_room(
     // Between two frames, a relation needs its label in the space that separates them.
     let framed = |track: usize| matches!(axis.tracks[track], Track::Lane { frame: Some(_), .. });
     let leaves_a_frame = needs.symbol > 0.0 && (low..=high).any(framed);
-    let missing = need + 2.0 * needs.symbol - run(position);
+    // A label stands in a single lane, so only the longest piece of the run in one of them counts.
+    let (a, b) = (layout.links[link][position], layout.links[link][position + 1]);
+    let piece = |lane: &Rect| {
+        let (low, high) = if along { (lane.x, lane.right()) } else { (lane.y, lane.bottom()) };
+        let (a, b) = if along { (a.x, b.x) } else { (a.y, b.y) };
+        (a.max(b).min(high) - a.min(b).max(low)).max(0.0)
+    };
+    let clear = layout.flow.and_then(|_| layout.groups.iter().map(piece).reduce(f64::max));
+    let missing = need + 2.0 * needs.symbol - clear.unwrap_or(run(position));
     if missing <= 0.0 && !leaves_a_frame && attempt.is_multiple_of(2) {
         // Long enough, but a neighbour is in the way.
         let is_twin = |other: &&layout::Segment| {
@@ -671,7 +775,7 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
             return angular().collect();
         }
         let mut obstacles = layout.nodes.clone();
-        obstacles.extend(place_titles(needs, &layout.groups, &layout.links).into_iter().map(|t| t.inflate(-6.0)));
+        obstacles.extend(place_titles(needs, layout, &layout.links).into_iter().map(|t| t.inflate(-6.0)));
         let curves = relax::relax(&layout.links, &obstacles);
         curves.into_iter().zip(angular()).map(|(curve, angular)| curve.map_or(angular, Path::Curve)).collect()
     };
@@ -687,12 +791,13 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
     let lines: Vec<Vec<Point>> = links.iter().map(Path::drawn).collect();
     let loops = place_loops(needs, &layout, &lines, false).map_err(|_| crowded(diagram))?;
     let labels = place_labels(needs, &layout, &lines, &loops, false).map_err(|_| crowded(diagram))?;
-    let titles = place_titles(needs, &layout.groups, &lines);
+    let titles = place_titles(needs, &layout, &lines);
     let drawing = Drawing {
         size: layout.size,
         nodes: layout.nodes,
         groups: layout.groups,
         titles,
+        lane_header: needs.lane_header,
         links,
         labels,
         loops,

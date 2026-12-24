@@ -1,0 +1,12 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 35af3d58ed5440bd
+grid {
+  need       .         .
+  profile    publish   .
+  .          screen    apply
+  interview  .         .
+  suitable   contract  .
+  .          refuse    sign
+  .          closed    hired
+}

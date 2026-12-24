@@ -1,0 +1,22 @@
+swimlane "Expense claim"
+highlight approve
+
+lane employee {
+  step submit title "Submit the claim"
+  step correct title "Correct the claim"
+}
+
+lane manager {
+  decision approve title "Within budget?"
+}
+
+lane finance title "Finance team" {
+  step pay title "Pay the claim"
+  event paid title "Claim paid"
+}
+
+submit -> approve
+approve -> pay "yes"
+approve -> correct "no"
+correct -> approve
+pay -> paid

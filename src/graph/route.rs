@@ -8,6 +8,7 @@ use std::collections::{BinaryHeap, HashSet};
 
 use super::families::node_links;
 use super::place::{hubs, parallels, passages};
+use super::profile::Flow;
 use super::tracks::{Area, Axis, Range, TrackGrid};
 use crate::geometry::Side;
 use crate::model::{Diagram, Endpoint, NodeId, Role};
@@ -27,6 +28,8 @@ const UNMATCHED: u32 = 50;
 /// Each step out of a group that holds both ends.
 const EXCURSION: u32 = 30;
 const MISALIGNED: u32 = 45;
+const WANDERING: u32 = 30;
+const WRONG_GATE: u32 = 400;
 const PASSES: usize = 4;
 
 /// The tiles a link goes through, and the sides it leaves from and arrives at.
@@ -67,6 +70,8 @@ struct Router<'a> {
     hubs: Vec<usize>,
     /// Pairs of links that lead to parallel elements from the same one, or from them to the same one.
     branches: HashSet<(usize, usize)>,
+    /// The side by which the process enters each parallel step, and the one by which it leaves.
+    gates: Vec<Option<(Side, Side)>>,
     blocked: Vec<bool>,
     title_strip: Vec<bool>,
     /// Where the title of a group is written when nothing is in the way.
@@ -76,14 +81,45 @@ struct Router<'a> {
     passing: Vec<usize>,
 }
 
+/// What a way of routing the links puts before the rest.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Preference {
+    /// Two links that want the same side of an element settle it in the favour of the first one: this one.
+    first: Option<usize>,
+    /// Parallel steps are entered by one side and left by the other, so that no link crosses another between them.
+    gated: bool,
+}
+
+/// The usual routes, then the ones found with other preferences.
+pub fn alternatives(diagram: &Diagram, grid: &TrackGrid, usual: Vec<Route>) -> Vec<Vec<Route>> {
+    // A link with a single turn, or none, already has one of the best ways.
+    let turns = |route: &Route| route.directions.windows(2).filter(|pair| pair[0] != pair[1]).count();
+    let entered = route(diagram, grid, Preference { first: None, gated: true }).filter(|routes| *routes != usual);
+    let gated = entered.is_some();
+    let base = entered.as_ref().unwrap_or(&usual);
+    let detours = (0..base.len()).filter(|&link| turns(&base[link]) > 1);
+    let others: Vec<_> =
+        detours.filter_map(|link| route(diagram, grid, Preference { first: Some(link), gated })).collect();
+    let mut found = vec![usual];
+    for routes in entered.into_iter().chain(others) {
+        if !found.contains(&routes) {
+            found.push(routes);
+        }
+    }
+    found
+}
+
 /// Routes every link. `None` when one of them has no way through.
-pub fn route(diagram: &Diagram, grid: &TrackGrid) -> Option<Vec<Route>> {
+pub fn route(diagram: &Diagram, grid: &TrackGrid, preference: Preference) -> Option<Vec<Route>> {
     let mut router = Router::new(diagram, grid);
+    if preference.gated {
+        router.set_gates();
+    }
     let edges: Vec<_> = diagram.edges().collect();
     let areas: Vec<_> = edges.iter().map(|edge| (router.area(edge.from), router.area(edge.to))).collect();
     // Short links have the least freedom, so they choose first.
     let mut order: Vec<usize> = (0..edges.len()).collect();
-    order.sort_by_key(|&e| (distance(areas[e].0, areas[e].1), e));
+    order.sort_by_key(|&e| (preference.first != Some(e), distance(areas[e].0, areas[e].1), e));
 
     let links = node_links(diagram);
     let mut routes: Vec<Option<Route>> = vec![None; edges.len()];
@@ -162,12 +198,41 @@ impl<'a> Router<'a> {
             height,
             hubs: hubs(diagram),
             branches,
+            gates: vec![None; diagram.nodes.len()],
             blocked,
             title_strip,
             title_corner,
             usage: vec![Usage::default(); width * height],
             passing: passages(diagram).into_iter().flat_map(|(before, after)| [before, after]).collect(),
         }
+    }
+
+    /// Parallel steps in a column are entered from the side of the step before them, those in a row from above or
+    /// below.
+    fn set_gates(&mut self) {
+        let links = node_links(self.diagram);
+        for (a, b) in parallels(self.diagram, &links) {
+            let Some(&(before, _)) = links.iter().find(|link| link.1 == a) else { continue };
+            let (own, other, before) = (self.grid.nodes[a], self.grid.nodes[b], self.grid.nodes[before]);
+            let facing = |own: Range, before: Range, sides: (Side, Side)| {
+                let after = (before.last < own.first).then_some(sides);
+                after.or((before.first > own.last).then_some((sides.1, sides.0)))
+            };
+            let gate = if own.x == other.x {
+                facing(own.x, before.x, (Side::Left, Side::Right))
+            } else if own.y == other.y {
+                facing(own.y, before.y, (Side::Top, Side::Bottom))
+            } else {
+                None
+            };
+            (self.gates[a], self.gates[b]) = (gate, gate);
+        }
+    }
+
+    fn gate_cost(&self, endpoint: Endpoint, side: Side, is_exit: bool) -> u32 {
+        let Endpoint::Node(node) = endpoint else { return 0 };
+        let gate = self.gates[node].map(|(entry, exit)| if is_exit { exit } else { entry });
+        if gate.is_none_or(|gate| gate == side) { 0 } else { WRONG_GATE }
     }
 
     fn area(&self, endpoint: Endpoint) -> Area {
@@ -226,12 +291,13 @@ impl<'a> Router<'a> {
     /// `inner` holds the elements inside both ends that the link should be in line with, when they are groups.
     fn search(&self, from: Endpoint, to: Endpoint, taken: &TakenSides, inner: [Option<NodeId>; 2]) -> Option<Route> {
         let (source, target) = (self.area(from), self.area(to));
+        let ends = [source, target];
         let states = self.width * self.height * 4;
         let mut best = vec![u32::MAX; states];
         let mut previous = vec![usize::MAX; states];
         let mut queue = BinaryHeap::new();
         let index = |x: usize, y: usize, side: Side| (y * self.width + x) * 4 + side as usize;
-        let home = self.shared_group(from, to);
+        let home = self.shared_group(from, to).filter(|_| self.grid.flow.is_none());
         let is_in = |range: Range, track: usize| (range.first..=range.last).contains(&track);
         let excursion = |x: usize, y: usize| match home {
             Some(area) if !is_in(area.x, x) || !is_in(area.y, y) => EXCURSION,
@@ -239,11 +305,14 @@ impl<'a> Router<'a> {
         };
 
         for side in Side::ALL {
-            let cost = self.side_cost(from, source, target, side, &taken[0]);
+            let cost = self.side_cost(from, source, target, side, &taken[0]) + self.gate_cost(from, side, true);
             for (x, y) in self.doors(from, side) {
                 let state = index(x, y, side);
-                let cost =
-                    cost + self.enter_cost(x, y, side) + excursion(x, y) + self.misaligned(inner[0], (x, y), side);
+                let cost = cost
+                    + self.enter_cost(x, y, side)
+                    + self.wander_cost(x, y, side, ends)
+                    + excursion(x, y)
+                    + self.misaligned(inner[0], (x, y), side);
                 if !self.blocked[y * self.width + x] && cost < best[state] {
                     best[state] = cost;
                     queue.push(Reverse((cost, state)));
@@ -252,7 +321,7 @@ impl<'a> Router<'a> {
         }
         let mut goals = vec![u32::MAX; states];
         for side in Side::ALL {
-            let cost = self.side_cost(to, target, source, side, &taken[1]);
+            let cost = self.side_cost(to, target, source, side, &taken[1]) + self.gate_cost(to, side, false);
             for (x, y) in self.doors(to, side) {
                 goals[index(x, y, side.opposite())] = cost + self.misaligned(inner[1], (x, y), side);
             }
@@ -273,6 +342,7 @@ impl<'a> Router<'a> {
                     continue;
                 }
                 let turn = if next == direction { 0 } else { BEND + self.turn_cost(x, y) };
+                let turn = turn + self.pass_cost(x, y, direction, next);
                 let arrival = goals[index(x, y, next)];
                 if arrival != u32::MAX && goal.is_none_or(|(total, ..)| cost + turn + arrival < total) {
                     goal = Some((cost + turn + arrival, state, next));
@@ -281,7 +351,11 @@ impl<'a> Router<'a> {
                 if self.blocked[ny * self.width + nx] {
                     continue;
                 }
-                let total = cost + turn + self.enter_cost(nx, ny, next) + excursion(nx, ny);
+                let total = cost
+                    + turn
+                    + self.enter_cost(nx, ny, next)
+                    + self.wander_cost(nx, ny, next, ends)
+                    + excursion(nx, ny);
                 let state_next = index(nx, ny, next);
                 if total < best[state_next] {
                     best[state_next] = total;
@@ -351,7 +425,31 @@ impl<'a> Router<'a> {
         };
         let on_title = if side.is_horizontal() { self.title_strip[tile] } else { self.title_corner[tile] };
         let strip = if on_title { TITLE_STRIP } else { 0 };
-        length + strip + CROSSING * across + SHARED_LANE * along + TURNING * usage.turning
+        let crossing = if self.grid.flow.is_some() { 0 } else { CROSSING * across };
+        length + strip + crossing + SHARED_LANE * along + TURNING * usage.turning
+    }
+
+    /// A link crosses the lanes on its way, but only runs along those of its two ends.
+    fn wander_cost(&self, x: usize, y: usize, side: Side, ends: [Area; 2]) -> u32 {
+        let holds = |range: Range, track: usize| range.first <= track && track <= range.last;
+        let (lanes, track, across): (_, _, fn(&Area) -> Range) = match self.grid.flow {
+            Some(Flow::Rightward) if side.is_horizontal() => (&self.grid.y.groups, y, |area| area.y),
+            Some(Flow::Downward) if !side.is_horizontal() => (&self.grid.x.groups, x, |area| area.x),
+            _ => return 0,
+        };
+        let is_foreign = |lane: &Range| !ends.iter().any(|end| holds(*lane, across(end).first));
+        if lanes.iter().any(|lane| holds(*lane, track) && is_foreign(lane)) { WANDERING } else { 0 }
+    }
+
+    /// In a swimlane, several links often reach an element by the same side. The one that turns to join the others
+    /// runs beside them: only a link that goes straight on is sure to cross them.
+    fn pass_cost(&self, x: usize, y: usize, direction: Side, next: Side) -> u32 {
+        if self.grid.flow.is_none() {
+            return 0;
+        }
+        let usage = self.usage[y * self.width + x];
+        let across = if direction.is_horizontal() { usage.vertical } else { usage.horizontal };
+        if next == direction { 2 * CROSSING * across } else { TURNING * across }
     }
 
     fn turn_cost(&self, x: usize, y: usize) -> u32 {

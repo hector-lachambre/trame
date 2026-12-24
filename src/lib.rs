@@ -20,6 +20,7 @@ mod sequence;
 mod shapes;
 mod states;
 mod svg;
+mod swimlane;
 mod text;
 mod theme;
 mod timeline;
@@ -141,11 +142,16 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
     // From 10 to 22 elements, boxes and gaps shrink so that the texts stay readable on a page.
     let is_aws = diagram.kind == DiagramKind::Aws;
     let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
+    let is_swimlane = diagram.kind == DiagramKind::Swimlane;
     let tightness = diagram.crowding();
-    let mut contents: Vec<Content> = diagram.nodes.iter().map(|node| shapes::measure(node, tightness, fonts)).collect();
+    let text_limit = shapes::text_limit(diagram);
+    let mut contents: Vec<Content> =
+        diagram.nodes.iter().map(|node| shapes::measure(node, tightness, text_limit, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
     entity::settle(diagram, &mut contents, fonts);
     architecture_delta::settle(diagram, &mut contents);
+    let lane_titles: Vec<Size> =
+        diagram.groups.iter().filter(|_| is_swimlane).map(|lane| swimlane::measure_title(lane, fonts)).collect();
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
@@ -169,20 +175,29 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
             .collect(),
         loops: states::loops(diagram, fonts),
         conditions: diagram.edges().map(|edge| shapes::is_decision(diagram, edge.from)).collect(),
-        group_titles: diagram
-            .groups
-            .iter()
-            .map(|group| Size {
-                width: fonts.width(&group.title, GROUP_TITLE)
-                    + if is_aws { FRAME_ICON + 12.0 } else { architecture_delta::title_offset(group.change) },
-                height: if is_aws { FRAME_ICON } else { GROUP_TITLE.line_height },
-            })
-            .collect(),
+        lane_header: if is_swimlane { swimlane::measure_header(&lane_titles) } else { Size::default() },
+        group_titles: if is_swimlane {
+            lane_titles
+        } else {
+            diagram
+                .groups
+                .iter()
+                .map(|group| Size {
+                    width: fonts.width(&group.title, GROUP_TITLE)
+                        + if is_aws { FRAME_ICON + 12.0 } else { architecture_delta::title_offset(group.change) },
+                    height: if is_aws { FRAME_ICON } else { GROUP_TITLE.line_height },
+                })
+                .collect()
+        },
         group_heights: (0..diagram.groups.len()).map(|group| diagram.group_height(group)).collect(),
         families: graph::Families::new(diagram),
         foreign_groups: graph::foreign_groups(diagram),
         alike_groups: if is_aws { graph::alike_groups(diagram) } else { Vec::new() },
-        frames: if is_aws { Frames::TIGHT } else { Frames::ROOMY },
+        frames: match diagram.kind {
+            DiagramKind::Aws => Frames::TIGHT,
+            DiagramKind::Swimlane => Frames::LANES,
+            _ => Frames::ROOMY,
+        },
         spacing: 1.0 - 0.35 * tightness,
         between_labels: if diagram.kind == DiagramKind::States {
             states::BETWEEN_LABELS

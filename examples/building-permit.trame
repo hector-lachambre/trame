@@ -1,0 +1,44 @@
+swimlane "Building permit"
+subtitle "Processing of an application by a town council"
+highlight decide
+
+lane applicant icon person {
+  step prepare title "Prepare the application"
+  step complete title "Add the missing documents"
+  step appeal title "Lodge an appeal"
+  event start title "Works can start"
+}
+lane office title "Planning office" {
+  step register title "Register the application"
+  decision full title "Application complete?"
+  step study title "Examine the project" description "land use plan, height, access"
+  step gather title "Draft the opinion"
+  step notify title "Notify the decision"
+  store archive title "Permit register"
+}
+lane services title "Consulted services" {
+  step fire title "Fire safety opinion"
+  step heritage title "Heritage opinion"
+  step network title "Water and power opinion"
+}
+lane mayor title "Mayor's office" {
+  decision decide title "Permit granted?"
+  step sign title "Sign the permit"
+  step refuse title "State the grounds for refusal"
+}
+prepare -> register
+register -> full
+full -> complete "no"
+complete -> register
+full -> study "yes"
+study -> fire, heritage, network
+fire, heritage, network -> gather
+gather -> decide
+decide -> sign "yes"
+decide -> refuse "no"
+sign, refuse -> notify
+notify -> start "granted"
+notify -> appeal "refused"
+appeal ..> decide "within 2 months"
+notify ..> archive
+legend dashed "Optional or record only"

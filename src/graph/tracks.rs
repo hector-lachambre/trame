@@ -4,6 +4,8 @@
 //! cells, is a single lane until a group frame passes through it: each frame splits the channel in
 //! two, so a link always has a lane on either side of a frame and never runs along it.
 
+use super::lanes;
+use super::profile::Flow;
 use crate::model::{Cells, Diagram, GroupId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,12 +35,14 @@ pub struct Axis {
 }
 
 impl Axis {
-    /// `groups` gives the first and last cell of each group, `inside(a, b)` whether `a` is nested in `b`.
+    /// `groups` gives the first and last cell of each group, `inside(a, b)` whether `a` is nested in `b`, `joined`
+    /// whether the groups touch each other and the edges of the drawing, as the lanes of a swimlane do.
     fn new(
         cells: usize,
         groups: &[(usize, usize)],
         heights: &[usize],
         inside: impl Fn(GroupId, GroupId) -> bool,
+        joined: bool,
     ) -> Self {
         let rank = |same_side: &dyn Fn(GroupId) -> bool| -> Vec<usize> {
             let mut ranks = vec![0; groups.len()];
@@ -58,7 +62,8 @@ impl Axis {
             let after = closing.iter().copied().max().unwrap_or(0);
             let before = opening.iter().copied().max().unwrap_or(0);
             let start = tracks.len();
-            for lane in 0..=after + before {
+            let is_shared = |lane: &usize| joined && *lane == after && after + before > 0;
+            for lane in (0..=after + before).filter(|lane| !is_shared(lane)) {
                 // The frames on this rank close when the lane comes before the open one, and open after it.
                 let (ranks, rank) =
                     if lane < after { (&closing, lane + 1) } else { (&opening, after + before + 1 - lane) };
@@ -106,22 +111,34 @@ pub struct TrackGrid {
     pub x: Axis,
     pub y: Axis,
     pub nodes: Vec<Area>,
+    /// The way a swimlane reads.
+    pub flow: Option<Flow>,
 }
 
 impl TrackGrid {
     pub fn new(diagram: &Diagram, cells: &[Cells]) -> Self {
-        let frames: Vec<Cells> = (0..diagram.groups.len()).map(|g| group_cells(diagram, cells, g)).collect();
         let bounds = cells.iter().copied().reduce(Cells::union).expect("a diagram has at least one node");
+        let flow = lanes::flow_of(diagram, cells);
+        let frame = |group: GroupId| {
+            let held = group_cells(diagram, cells, group);
+            match flow {
+                None => held,
+                // A lane goes from one end of the process to the other.
+                Some(Flow::Rightward) => Cells { left: 0, right: bounds.right, ..held },
+                Some(Flow::Downward) => Cells { top: 0, bottom: bounds.bottom, ..held },
+            }
+        };
+        let frames: Vec<Cells> = (0..diagram.groups.len()).map(frame).collect();
         let inside = |inner: GroupId, outer: GroupId| {
             inner != outer && diagram.ancestors(Some(inner)).any(|ancestor| ancestor == outer)
         };
         let columns: Vec<_> = frames.iter().map(|f| (f.left, f.right)).collect();
         let rows: Vec<_> = frames.iter().map(|f| (f.top, f.bottom)).collect();
         let heights: Vec<usize> = (0..diagram.groups.len()).map(|g| diagram.group_height(g)).collect();
-        let x = Axis::new(bounds.right + 1, &columns, &heights, inside);
-        let y = Axis::new(bounds.bottom + 1, &rows, &heights, inside);
+        let x = Axis::new(bounds.right + 1, &columns, &heights, inside, flow.is_some());
+        let y = Axis::new(bounds.bottom + 1, &rows, &heights, inside, flow.is_some());
         let nodes = cells.iter().map(|c| Area { x: x.span(c.left, c.right), y: y.span(c.top, c.bottom) }).collect();
-        Self { x, y, nodes }
+        Self { x, y, nodes, flow }
     }
 
     pub fn group(&self, group: GroupId) -> Area {

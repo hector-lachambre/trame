@@ -27,7 +27,7 @@ const NEARBY: f64 = 45.0;
 const MISREAD: f64 = 36.0;
 
 /// A deterministic pseudo random generator (SplitMix64).
-struct Random(u64);
+pub struct Random(pub u64);
 
 impl Random {
     fn next(&mut self) -> u64 {
@@ -38,11 +38,11 @@ impl Random {
         z ^ (z >> 31)
     }
 
-    fn below(&mut self, bound: usize) -> usize {
+    pub fn below(&mut self, bound: usize) -> usize {
         (self.next() % bound as u64) as usize
     }
 
-    fn unit(&mut self) -> f64 {
+    pub fn unit(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1_u64 << 53) as f64
     }
 }
@@ -1066,7 +1066,7 @@ fn exchange(spots: &mut [Spot], first: i32, count: i32, axis: fn(&mut Spot) -> &
 }
 
 /// The step of the flow each node belongs to.
-fn layers(count: usize, links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<i32> {
+pub fn layers(count: usize, links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<i32> {
     let mut layer = vec![0; count];
     for _ in 0..count {
         for (&(from, to), &backward) in links.iter().zip(backward) {
@@ -1159,7 +1159,7 @@ pub fn resources(links: &[(NodeId, NodeId)]) -> Vec<(NodeId, NodeId)> {
 }
 
 /// Whether each link goes to an element that only leads back to earlier ones.
-fn returning(links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<bool> {
+pub fn returning(links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<bool> {
     let leads_back = |link: usize| {
         let mut next = (0..links.len()).filter(|&other| links[other].0 == links[link].1).peekable();
         next.peek().is_some() && next.all(|other| backward[other])

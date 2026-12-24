@@ -1,6 +1,6 @@
 //! Paints a laid out graph.
 
-use super::{BEND_RADIUS, Drawing, Path, outline};
+use super::{BEND_RADIUS, Drawing, Path, lanes, outline};
 use crate::architecture_delta as delta;
 use crate::entity;
 use crate::geometry::{Point, Rect, Size, crossing};
@@ -8,6 +8,7 @@ use crate::model::{Change, Diagram, DiagramKind, Edge, Endpoint, Node, Role};
 use crate::shapes::{Content, ICON, LID, Paint, is_frameless};
 use crate::states;
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, Link, MARGIN, OUTLINE_WIDTH, num};
+use crate::swimlane;
 use crate::text::{self, Fonts, GROUP_TITLE, LABEL, NAME, label_height};
 use crate::theme::Theme;
 
@@ -36,7 +37,11 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     let edges: Vec<&Edge> = diagram.edges().collect();
     let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
 
-    for (group, frame) in drawing.groups.iter().enumerate() {
+    if let Some(flow) = lanes::flow_of(diagram, &drawing.cells) {
+        swimlane::draw_lanes(&mut canvas, &drawing.groups, drawing.lane_header, flow);
+    }
+    let is_swimlane = diagram.kind == DiagramKind::Swimlane;
+    for (group, frame) in drawing.groups.iter().enumerate().filter(|_| !is_swimlane) {
         match diagram.groups[group].frame {
             Some(preset) => canvas.frame(*frame, preset.color.unwrap_or(&theme.ink), preset.stroke),
             None => {
@@ -111,6 +116,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         delta::draw_badge(&mut canvas, node, *rect, icon, backdrop(Point::new(rect.right(), rect.y)));
     }
     for (group, area) in diagram.groups.iter().zip(&drawing.titles) {
+        if is_swimlane {
+            swimlane::draw_title(&mut canvas, group, *area);
+            continue;
+        }
         let Some(preset) = group.frame else {
             let at = Point::new(area.x, area.bottom() - 7.0);
             match group.change {

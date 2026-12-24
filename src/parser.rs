@@ -12,6 +12,7 @@ use crate::git_graph::{self, History};
 use crate::icons;
 use crate::model::*;
 use crate::states;
+use crate::swimlane;
 use crate::timeline::calendar::{Date, Dates};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -297,8 +298,8 @@ impl Parser {
             }
         }
         if let Some(&group) = self.open_groups.last() {
-            let group = &self.diagram.groups[group];
-            return Err(Diagnostic::at(group.span, format!("the group `{}` is never closed", group.name))
+            let (word, group) = (self.diagram.kind.group_word(), &self.diagram.groups[group]);
+            return Err(Diagnostic::at(group.span, format!("the {word} `{}` is never closed", group.name))
                 .help("add a `}` on its own line after its last element"));
         }
         if let Some((operator, span, _)) = self.open_fragments.last() {
@@ -333,7 +334,10 @@ impl Parser {
             }
             return match self.open_groups.pop() {
                 Some(_) => Ok(()),
-                None => Err(Diagnostic::at(span, "there is no open group to close here")),
+                None => Err(Diagnostic::at(
+                    span,
+                    format!("there is no open {} to close here", self.diagram.kind.group_word()),
+                )),
             };
         }
         let Some((word, span)) = line.word() else {
@@ -375,6 +379,10 @@ impl Parser {
                 }
                 if self.diagram.kind == DiagramKind::Timeline {
                     return Err(no_link_in_a_timeline(span));
+                }
+                if self.diagram.kind == DiagramKind::Swimlane {
+                    return Err(Diagnostic::at(span, "the links of a swimlane always have right angles")
+                        .help("remove this line"));
                 }
                 let (style, at) = line.expect_word("`curved` or `orthogonal`")?;
                 let style = match style.as_str() {
@@ -422,7 +430,7 @@ impl Parser {
             "section" => {
                 if self.diagram.kind != DiagramKind::Sequence {
                     return Err(Diagnostic::at(span, "sections only exist in a sequence diagram and in a timeline")
-                        .help("use `group` to gather elements"));
+                        .help(format!("use `{}` to gather elements", self.diagram.kind.group_word())));
                 }
                 if let Some((operator, ..)) = self.open_fragments.last() {
                     return Err(Diagnostic::at(span, format!("a section cannot start inside `{}`", operator.name()))
@@ -437,16 +445,25 @@ impl Parser {
                     .help("start the source with `git-graph`"));
             }
             "grid" => return self.read_grid(line, span),
+            "group" | "lane" if self.diagram.kind == DiagramKind::Swimlane => {
+                self.check_place(&word, "", span)?;
+                return self.group(None, line, span);
+            }
             "group" => return self.group(None, line, span),
             _ if self.change_named(&word).is_some() => {
                 return Err(Diagnostic::at(span, format!("`{word}` does not start a line"))
                     .help(format!("write it last: `service api {word}`")));
             }
+            "lane" => {
+                return Err(Diagnostic::at(span, "lanes only exist in a swimlane")
+                    .help("start the source with `swimlane`, or use `group`"));
+            }
             _ => {
                 let kind = self.diagram.kind;
                 let roles = kind.roles().iter().map(|role| role.name());
                 let frames = aws::FRAMES.iter().filter(|_| kind == DiagramKind::Aws).map(|frame| frame.keyword);
-                let keywords = STATEMENTS.into_iter().chain(roles).chain(frames);
+                let lane = (kind == DiagramKind::Swimlane).then_some("lane");
+                let keywords = STATEMENTS.into_iter().chain(roles).chain(frames).chain(lane);
                 let error = Diagnostic::at(span, format!("`{word}` is not a statement"));
                 return Err(match closest(&word, keywords) {
                     Some(keyword) => error.help(format!("did you mean `{keyword}`?")),
@@ -482,6 +499,7 @@ impl Parser {
             return Err(Diagnostic::at(span, "the name comes before the date").help(dated_example(role)));
         }
         self.check_name(&name, span)?;
+        self.check_place(role.name(), &name, span)?;
         let dates = if kind == DiagramKind::Timeline { Some(self.dates(role, &mut line)?) } else { None };
         let allowed: &[&str] = if matches!(role, Role::Entity | Role::State) { &FIELDS[..2] } else { &FIELDS };
         let fields = self.fields(&mut line, allowed)?;
@@ -721,17 +739,24 @@ impl Parser {
             return Err(Diagnostic::at(keyword, format!("`{}` only exists in an AWS diagram", frame.keyword))
                 .help("start the source with `aws`, or use `group`"));
         }
-        let (name, span) = line.expect_word("the name of the group")?;
+        let is_lane = kind == DiagramKind::Swimlane;
+        let word = kind.group_word();
+        let example = |error: Diagnostic| error.help(format!("such as `{word} finance title \"Finance team\" {{`"));
+        let (name, span) = line.expect_word(&format!("the name of the {word}")).map_err(example)?;
         self.check_name(&name, span)?;
-        let fields = self.fields(&mut line, &["title"])?;
-        line.expect_open()?;
+        let fields = self.fields(&mut line, if is_lane { &["title", "icon"] } else { &["title"] })?;
+        if let Some((icon, span)) = fields.icon.as_ref().filter(|(icon, _)| icon != "none") {
+            check_icon(icon, *span)?;
+        }
+        line.expect_open().map_err(example)?;
         line.end()?;
         let id = self.diagram.groups.len();
         self.declare(&name, span, Endpoint::Group(id))?;
         let parent = self.open_groups.last().copied();
         let title = fields.title.unwrap_or_else(|| frame.map_or_else(|| title_from(&name), |f| f.title.to_owned()));
         let frame = frame.or((kind == DiagramKind::Aws).then_some(&aws::GENERIC));
-        self.diagram.groups.push(Group { name, title, frame, change: fields.change, parent, span });
+        let icon = fields.icon.map(|(icon, _)| icon).filter(|icon| icon != "none");
+        self.diagram.groups.push(Group { name, title, frame, icon, change: fields.change, parent, span });
         self.open_groups.push(id);
         Ok(())
     }
@@ -739,7 +764,12 @@ impl Parser {
     /// Reads `title "…"`, `description "…"` and `icon …`, up to the end of the line or to a `{`.
     fn fields(&self, line: &mut Line, allowed: &[&str]) -> Result<Fields> {
         let mut fields = Fields::default();
-        let example = allowed.iter().take(2).map(|field| format!("`{field} \"…\"`")).collect::<Vec<_>>().join(" or ");
+        let example = allowed
+            .iter()
+            .filter(|field| **field != "icon")
+            .map(|field| format!("`{field} \"…\"`"))
+            .collect::<Vec<_>>()
+            .join(" or ");
         loop {
             let here = line.here();
             if line.text().is_some() {
@@ -816,6 +846,15 @@ impl Parser {
         }
     }
 
+    /// In a swimlane, every element is in a lane, and nothing but elements.
+    fn check_place(&self, what: &str, name: &str, span: Span) -> Result<()> {
+        if self.diagram.kind != DiagramKind::Swimlane {
+            return Ok(());
+        }
+        let open = self.open_groups.last().map(|&lane| &self.diagram.groups[lane]);
+        swimlane::check_place(what, name, open, span)
+    }
+
     /// Names are lower case words joined by hyphens, different from the words of the language.
     fn check_name(&self, name: &str, span: Span) -> Result<()> {
         if let Some(role) = states::disc(self.diagram.kind, name) {
@@ -825,7 +864,8 @@ impl Parser {
             || FIELDS.contains(&name)
             || Role::parse(name).is_some()
             || self.change_named(name).is_some()
-            || (self.diagram.kind == DiagramKind::Aws && aws::frame_of(name).is_some());
+            || (self.diagram.kind == DiagramKind::Aws && aws::frame_of(name).is_some())
+            || (self.diagram.kind == DiagramKind::Swimlane && name == "lane");
         if is_reserved {
             return Err(Diagnostic::at(span, format!("`{name}` is a word of the language, not a name"))
                 .help(format!("give a more precise name, such as `main-{name}`")));
@@ -1090,7 +1130,8 @@ impl Parser {
                 .help("highlight the one state the diagram is about"));
         }
         let Endpoint::Node(node) = self.lookup(&target)? else {
-            return Err(Diagnostic::at(target.1, format!("`{}` is a group", target.0))
+            let word = self.diagram.kind.group_word();
+            return Err(Diagnostic::at(target.1, format!("`{}` is a {word}", target.0))
                 .help("highlight the one element the diagram is about"));
         };
         self.diagram.nodes[node].highlighted = true;
@@ -1112,7 +1153,8 @@ impl Parser {
             }
             for (x, name) in row.iter().enumerate().filter(|(_, (name, _))| name != ".") {
                 let Endpoint::Node(node) = self.lookup(name)? else {
-                    return Err(Diagnostic::at(name.1, format!("`{}` is a group", name.0))
+                    let word = self.diagram.kind.group_word();
+                    return Err(Diagnostic::at(name.1, format!("`{}` is a {word}", name.0))
                         .help("place its elements instead, the frame follows them"));
                 };
                 let cell = Cells::single(x, y);
@@ -1139,6 +1181,9 @@ impl Parser {
             resolved.push(cells);
         }
         self.diagram.grid = Some(resolved);
+        if self.diagram.kind == DiagramKind::Swimlane {
+            return swimlane::check_grid(&self.diagram, span);
+        }
         self.validate_group_cells()
     }
 
@@ -1173,7 +1218,9 @@ impl Parser {
         }
         for (id, group) in diagram.groups.iter().enumerate() {
             if !(0..diagram.nodes.len()).any(|node| diagram.group_contains(id, node)) {
-                return Err(Diagnostic::at(group.span, format!("the group `{}` is empty", group.name)));
+                let word = diagram.kind.group_word();
+                return Err(Diagnostic::at(group.span, format!("the {word} `{}` is empty", group.name))
+                    .help("add an element to it, or remove it"));
             }
         }
         for &(entry, span) in &self.legends {
@@ -1199,6 +1246,9 @@ impl Parser {
         let diagram = &self.diagram;
         if diagram.kind == DiagramKind::States {
             states::check_transition(diagram, edge)?;
+        }
+        if diagram.kind == DiagramKind::Swimlane {
+            swimlane::check_link(diagram, edge)?;
         }
         if edge.from == edge.to {
             return match diagram.kind {

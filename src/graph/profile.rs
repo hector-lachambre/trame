@@ -139,6 +139,8 @@ impl Profile {
                 span: 1,
                 ..architecture
             },
+            // The lanes give a swimlane its proportions.
+            DiagramKind::Swimlane => Self { ratio: (0.6, 3.4), span: 1, ..architecture },
             DiagramKind::Aws => Self { alike_groups: true, twins: 150.0, ..architecture },
             DiagramKind::Architecture
             | DiagramKind::ArchitectureDelta

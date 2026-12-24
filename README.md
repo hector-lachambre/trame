@@ -69,6 +69,8 @@ legend dashed "Asynchronous"
 | `grid {` ... `}` | An imposed composition, see below |
 | `section "…"`, `a ->> b`, `alt "…" {` ... `}` | A divider, an asynchronous message and a fragment, in a [sequence](#sequence-diagrams) |
 | `entity <name> {` ... `}`, `a 1 -- * b` | A table and a relation, in a [data model](#data-models) |
+| `lane <name> [title "…"] [icon …] {` ... `}` | A participant and its steps, in a [swimlane](#swimlanes) |
+| `state <name>`, `start -> a`, `a -> end` | A state, the initial one and the final one, in a [state machine](#state-machines) |
 | `event <name> <date>`, `period <name> <date> to <date>` | What happens and what lasts, in a [timeline](#timelines) |
 | `branch`, `commit`, `merge` | The history of a [git graph](#git-graphs) |
 
@@ -110,6 +112,7 @@ has its example below, and others in [examples/](examples).
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
 | `entities` | `entity` | Tables near the ones they are related to, with no direction |
+| `swimlane` | `step`, `decision`, `event`, `store`, in a `lane` | One lane for each participant of a process, across the page or side by side |
 | `states` | `state`, with `start` and `end` in the links | From the initial state to the final one, loops beside their state |
 | `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
 | `git-graph` | none, it has `branch`, `commit` and `merge` | One line per branch, time from left to right |
@@ -320,6 +323,46 @@ notation.
 The label reads from the referenced entity to the one that holds the key ("customer places order"), or from left to right when
 the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
 UML.
+
+### Swimlanes
+
+A `swimlane` diagram shows a process that goes through several people, teams or systems, with one lane for each.
+
+![Recruitment](examples/recruitment.svg)
+
+```
+swimlane "Expense claim"
+highlight approve
+
+lane employee {
+  step submit title "Submit the claim"
+  step correct title "Correct the claim"
+}
+
+lane manager {
+  decision approve title "Within budget?"
+}
+
+lane finance title "Finance team" icon file {
+  step pay title "Pay the claim"
+  event paid title "Claim paid"
+}
+
+submit -> approve
+approve -> pay "yes"
+approve -> correct "no"
+correct -> approve
+pay -> paid
+```
+
+The elements are those of a flowchart: `step`, `decision`, `event` and `store`. Each one stands in the lane of the one who does
+it, between the braces. A lane has a name, and may have a title and an icon. The lanes are drawn in the order of the source.
+
+Links join two elements, in one direction. `..>` draws a dashed one, explained by `legend dashed`.
+
+A process reads from left to right, and its lanes lie one above the other. When it is too long for the width of a page, the
+compiler places the lanes side by side and the process reads downward. In a `grid`, give each lane its own rows for the first
+layout, or its own columns for the second one.
 
 ### State machines
 
