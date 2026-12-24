@@ -110,6 +110,7 @@ has its example below, and others in [examples/](examples).
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
 | `entities` | `entity` | Tables near the ones they are related to, with no direction |
+| `states` | `state`, with `start` and `end` in the links | From the initial state to the final one, loops beside their state |
 | `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
 | `git-graph` | none, it has `branch`, `commit` and `merge` | One line per branch, time from left to right |
 
@@ -320,6 +321,55 @@ The label reads from the referenced entity to the one that holds the key ("custo
 the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
 UML.
 
+### State machines
+
+A `states` diagram shows the life of one object: its states, and what makes it go from one to another.
+
+![Order lifecycle](examples/order-lifecycle.svg)
+
+```
+states "Order lifecycle"
+highlight paid
+
+state draft description "the customer edits it"
+state submitted
+state paid
+state cancelled
+
+start -> draft
+draft -> submitted "submit [cart not empty]"
+draft -> draft "add an item"
+submitted -> paid "payment received / send the receipt"
+submitted -> cancelled "cancel"
+paid -> end
+cancelled -> end
+```
+
+`state` is the only element. `start` and `end` are used in transitions without being declared: `start` leads to one state, and
+any number of states lead to `end`. Up to three transitions share the same final disc, beyond that each one has its own.
+
+A label follows the UML form `event [guard] / action`. It is free text: a long one takes several lines, broken before its guard
+or its action when possible. A transition from a state to itself is drawn as a loop and needs a label.
+
+`group` makes a composite state. `start` and `end` written between its braces are its own, and transitions can leave from the
+group itself or lead to it:
+
+```
+group payment title "Payment" {
+  state ready
+  state sent
+
+  start -> ready
+  ready -> sent "daily batch"
+  sent -> end "transfer executed"
+}
+
+submitted -> payment "approve"
+payment -> cancelled "cancel"
+```
+
+A transition is always written `->`: dashed links and links that go both ways mean nothing here.
+
 ### Timelines
 
 A `timeline` diagram shows what happened or what is planned: a roadmap, an incident report, the history of a project.
@@ -418,12 +468,12 @@ A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). 
 
 ## Limits
 
-- Outside sequences and data models, an element has no link to itself.
+- Outside sequences, data models and state machines, an element has no link to itself.
 - Up to about 17 elements, the texts stay readable on a page of 1200 pixels. With 28, the page has to be 1600 pixels wide, or
   the diagram split in two.
 - The first compilation of a small diagram takes less than a second, one of 28 elements about 12 seconds. With its lock
   file, any of them takes less than 50 milliseconds.
-- Layer stacks and state machines are not covered yet.
+- Layer stacks are not covered yet.
 
 ## Development
 

@@ -166,6 +166,18 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 - A label that reads upward or leftward gets a solid triangle of 10 with a gap of 6, ahead of the text on a flat run, between the text and the line on an upright one. Two relations between the same entities both get one as soon as one of them needs it.
 - The relation of an entity with itself goes around its top right corner.
 
+## State machines
+
+- A state is a box of radius 20, at least 88 high with or without a description, so that a row of states has one height. The highlighted one is solid `accent`, as elsewhere.
+- The initial state is a solid disc of 28, the final one a ring of 36 with an edge of 2.75 and a disc of 22 inside. Both are in `link`, the colour of the transitions.
+- Three transitions at most share a final disc. With more of them, each one ends on its own disc.
+- A composite state is a frame, with its title at the top left and its own discs inside. The main path enters and leaves the frame in line with these discs.
+- Labels are 18 Medium in `ink`. Beyond 192 wide they take several lines of 24, broken before `[guard]` and `/ action` first. Several lines are centred above or below a flat run, and start from the line beside an upright one. A shorter label can take two lines beside an upright run that has no room for one.
+- Two labels of different transitions, one under the other, keep 20 between them, so that they never read as a single text.
+- A transition of a state to itself leaves one side, goes 40 away and comes back 36 further, clockwise, with corners of 16. Its label is 12 from it. It keeps 18 of clear space, and rather uses a side without any other transition.
+- The main path, from the start to the end, reads down or to the right with as few bends as possible. Going back is normal and costs no more than any other transition.
+- No colour of its own: the kind only uses `link`, `ink`, `accent`, `outline`, `shape` and the frame colours.
+
 ## Timelines
 
 - The scale is 1104 wide up to 10 entries and 1504 from 22 on, 48 less inside frames. It is proportional to time, starts on a graduation and stops where the last text ends. The finest graduation with room for its labels is taken, never finer than the dates of the source: minutes, hours, days, weeks from Monday, months, quarters, years and up to thousands of years.

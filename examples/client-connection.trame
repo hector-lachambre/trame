@@ -1,0 +1,21 @@
+states "Client connection"
+subtitle "Reconnection after a network failure"
+highlight connected
+
+state disconnected
+state connecting description "handshake in progress"
+state connected description "messages flow both ways"
+state waiting title "Waiting to retry" description "delay doubled each time"
+state closed
+
+start -> disconnected
+disconnected -> connecting "connect"
+connecting -> connected "handshake accepted"
+connecting -> waiting "timeout"
+waiting -> connecting "delay elapsed [attempts < 5]"
+waiting -> disconnected "delay elapsed [attempts = 5] / notify the user"
+connected -> connected "message received / dispatch it"
+connected -> connected "ping / pong"
+connected -> waiting "connection lost"
+connected -> closed "close"
+closed -> end

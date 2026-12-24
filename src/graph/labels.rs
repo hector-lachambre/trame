@@ -20,20 +20,27 @@ pub const BESIDE: f64 = SIDE_GAP + STRANGER_CLEARANCE + 1.0;
 /// Distance between two positions tried for a label.
 const SAMPLING: f64 = 4.0;
 const CONDITION_REACH: f64 = 64.0;
-const LABEL_CLEARANCE: f64 = 6.0;
+/// Space that two labels always need.
+pub const LABEL_CLEARANCE: Size = Size { width: 6.0, height: 6.0 };
 /// Room kept free of labels at both ends of a link.
 const END: f64 = 10.0;
+/// Cost of a label on two lines that could take one.
+const BROKEN: f64 = 5.0;
 
 pub struct Obstacles<'a> {
     pub nodes: &'a [Rect],
     pub titles: &'a [Rect],
     pub frames: &'a [Rect],
+    /// The labels that already have a place.
+    pub labels: &'a [Rect],
     /// The symbols at the ends of the links.
     pub symbols: &'a [Rect],
     /// For each link, the frames that hold neither of its ends.
     pub foreign: &'a [Vec<usize>],
     /// The drawing without its labels.
     pub bounds: Rect,
+    /// Space to leave between two labels when there is room, side by side and one above the other.
+    pub between_labels: Size,
 }
 
 /// A link and the box around it, which spares most of the intersection tests.
@@ -59,10 +66,10 @@ impl<'a> Line<'a> {
 
 /// Places every label, or returns the links whose label has no valid position.
 ///
-/// When `strict`, a position that another link could claim is not valid either.
+/// When `strict`, a position that another link could claim is not valid either, nor one right under another label.
 pub fn place(
     links: &[Vec<Point>],
-    sizes: &[Option<Size>],
+    [sizes, narrow]: [&[Option<Size>]; 2],
     conditions: &[bool],
     obstacles: &Obstacles,
     strict: bool,
@@ -75,7 +82,11 @@ pub fn place(
         .filter_map(|(link, size)| {
             size.map(|size| {
                 (link, {
-                    let mut found = candidates(link, size, conditions[link], &lines, &sampled, obstacles);
+                    let mut found = candidates(link, size, false, conditions[link], &lines, &sampled, obstacles);
+                    if let Some(size) = narrow[link] {
+                        found.extend(candidates(link, size, true, conditions[link], &lines, &sampled, obstacles));
+                        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    }
                     found.retain(|choice| !(strict && is_ambiguous(choice.1, link, &lines)));
                     found
                 })
@@ -91,8 +102,17 @@ pub fn place(
     let mut placed: Vec<Option<Rect>> = vec![None; links.len()];
     let mut failed = Vec::new();
     for (link, candidates) in choices {
-        let free = |rect: &Rect| placed.iter().flatten().all(|other| !other.inflate(LABEL_CLEARANCE).overlaps(*rect));
-        match candidates.into_iter().map(|(_, rect)| rect).find(|rect| free(rect)) {
+        let find = |Size { width, height }: Size| {
+            let around =
+                |rect: Rect| Rect::centered(rect.center(), rect.width + 2.0 * width, rect.height + 2.0 * height);
+            let others = || placed.iter().flatten().chain(obstacles.labels);
+            let is_free = |rect: &Rect| others().all(|other| !around(*other).overlaps(*rect));
+            candidates.iter().map(|(_, rect)| *rect).find(is_free)
+        };
+        // Two labels side by side can do with less, but one under the other they would read as a single text.
+        let stacked = Size { height: obstacles.between_labels.height, ..LABEL_CLEARANCE };
+        let least = if strict { stacked } else { LABEL_CLEARANCE };
+        match find(obstacles.between_labels).or_else(|| find(least)) {
             Some(rect) => placed[link] = Some(rect),
             None => failed.push(link),
         }
@@ -100,10 +120,11 @@ pub fn place(
     if failed.is_empty() { Ok(placed) } else { Err(failed) }
 }
 
-/// Valid positions, best first.
+/// Valid positions, best first. A narrow label is on two lines to fit beside its link, where nothing is comfortable.
 fn candidates(
     link: usize,
     size: Size,
+    is_narrow: bool,
     is_condition: bool,
     links: &[Line],
     sampled: &[Vec<Point>],
@@ -118,13 +139,21 @@ fn candidates(
         if anchor.distance(line[0]) < END || anchor.distance(line[steps]) < END {
             continue;
         }
-        for (penalty, rect) in around(anchor, size, line, stride) {
+        for (penalty, rect) in around(anchor, size, line, stride).into_iter().skip(if is_narrow { 2 } else { 0 }) {
             // A label far from the point it annotates reads as someone else's.
             let detachment = distance_to(rect, anchor) - GAP;
             if detachment > 12.0 || !is_free(rect, links, obstacles) {
                 continue;
             }
-            let cramped = if is_cramped(rect, obstacles) { 24.0 } else { 0.0 };
+            // Between two links, a narrow label would be halfway.
+            if is_narrow && is_ambiguous(rect.inflate(STRANGER_CLEARANCE), link, links) {
+                continue;
+            }
+            let cramped = match is_narrow {
+                true => BROKEN,
+                false if is_cramped(rect, obstacles) => 24.0,
+                false => 0.0,
+            };
             let ambiguous = if is_ambiguous(rect, link, links) { 45.0 } else { 0.0 };
             // Inside a group that the link only goes through, the label seems to belong to it.
             let strays = obstacles.foreign[link].iter().any(|&frame| obstacles.frames[frame].overlaps(rect));
@@ -145,7 +174,7 @@ fn candidates(
     found
 }
 
-/// The four ways to sit next to a point of the line without touching the line.
+/// The four ways to sit next to a point of the line without touching the line: above, below, then on each side.
 fn around(anchor: Point, size: Size, line: &[Point], stride: f64) -> [(f64, Rect); 4] {
     let Size { width, height } = size;
     let beside_x = Rect::new(anchor.x - width / 2.0, f64::MIN / 4.0, width, f64::MAX / 2.0);
@@ -171,8 +200,8 @@ fn around(anchor: Point, size: Size, line: &[Point], stride: f64) -> [(f64, Rect
     }
     [
         (0.0, Rect::new(anchor.x - width / 2.0, top - GAP - height, width, height)),
-        (3.0, Rect::new(right + SIDE_GAP, anchor.y - height / 2.0, width, height)),
         (5.0, Rect::new(anchor.x - width / 2.0, bottom + GAP, width, height)),
+        (3.0, Rect::new(right + SIDE_GAP, anchor.y - height / 2.0, width, height)),
         (6.0, Rect::new(left - SIDE_GAP - width, anchor.y - height / 2.0, width, height)),
     ]
 }

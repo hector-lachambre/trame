@@ -1,0 +1,15 @@
+states "Order lifecycle"
+highlight paid
+
+state draft description "the customer edits it"
+state submitted
+state paid
+state cancelled
+
+start -> draft
+draft -> submitted "submit [cart not empty]"
+draft -> draft "add an item"
+submitted -> paid "payment received / send the receipt"
+submitted -> cancelled "cancel"
+paid -> end
+cancelled -> end

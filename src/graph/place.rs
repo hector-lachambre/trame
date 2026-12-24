@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use super::families::{Families, node_links};
 use super::profile::{Flow, Profile};
 use crate::geometry::{Point, Rect};
-use crate::model::{Cells, Diagram, DiagramKind, Endpoint, GroupId, Node, NodeId};
+use crate::model::{Cells, Diagram, DiagramKind, Endpoint, GroupId, Node, NodeId, Role};
 use crate::shapes::keeps_own_size;
 
 /// Half of them read rightward, the other half downward.
@@ -23,6 +23,8 @@ const SHAPES: i32 = 5;
 const MISSHAPEN: f64 = 30.0;
 /// How much worse than its origin the estimate of a neighbour can be: a real drawing may prove it wrong.
 const NEARBY: f64 = 45.0;
+/// Cost of a way through a disc that the eye would not follow.
+const MISREAD: f64 = 36.0;
 
 /// A deterministic pseudo random generator (SplitMix64).
 struct Random(u64);
@@ -56,6 +58,14 @@ impl Spot {
     fn covering(cells: &Cells) -> Self {
         let range = |low: usize, high: usize| (low as i32, high as i32);
         Self { x: range(cells.left, cells.right), y: range(cells.top, cells.bottom) }
+    }
+
+    /// Whether it stands on the straight line that joins two others.
+    fn is_between(self, a: Self, b: Self) -> bool {
+        let covers = |own: (i32, i32), a: (i32, i32), b: (i32, i32)| steps(own, a) == 0 && steps(own, b) == 0;
+        let splits =
+            |own: (i32, i32), a: (i32, i32), b: (i32, i32)| steps(a, own).signum() * steps(own, b).signum() > 0;
+        (covers(self.y, a.y, b.y) && splits(self.x, a.x, b.x)) || (covers(self.x, a.x, b.x) && splits(self.y, a.y, b.y))
     }
 
     fn single(x: i32, y: i32) -> Self {
@@ -186,6 +196,8 @@ pub struct Problem<'a> {
     hubs: Vec<NodeId>,
     /// Links of the longest path from the origin, without the parallel branches.
     spine: Vec<usize>,
+    /// The links before and after each disc of a group.
+    passages: Vec<(usize, usize)>,
     /// Pairs of elements that attract each other, with the cost of each cell between them.
     relatives: Vec<(NodeId, NodeId, f64)>,
     /// Members of two groups that play the same part, side by side.
@@ -318,7 +330,8 @@ impl<'a> Problem<'a> {
             frames: (0..diagram.groups.len()).map(|group| Frame::new(diagram, &links, group)).collect(),
             hubs: hubs(diagram),
             // Parallel branches spread on both sides of the path, which is neither a turn nor a step back.
-            spine: spine(count, &links, &backward).into_iter().filter(|&link| !forks(links[link])).collect(),
+            passages: passages(diagram),
+            spine: spine(diagram, &links, &backward).into_iter().filter(|&link| !forks(links[link])).collect(),
             alike: alike.into_iter().map(|(a, b)| (members(diagram, a), members(diagram, b))).collect(),
             parallels,
             ranks: ranks(diagram, &links),
@@ -634,6 +647,7 @@ impl<'a> Problem<'a> {
             + self.unlike_groups(read);
         cost += self.scattering(read)
             + self.climbs(spots)
+            + self.misreadings(spots)
             + self.eccentricity(spots)
             + self.proportions(spots)
             + width_cost(spots)
@@ -790,7 +804,8 @@ impl<'a> Problem<'a> {
         let left = spots.iter().map(|spot| spot.x.0).min().unwrap_or(0);
         let top = spots.iter().map(|spot| spot.y.0).min().unwrap_or(0);
         let origin = spots[self.origin];
-        let start = 3.0 * f64::from(origin.x.0 - left) + 4.0 * f64::from(origin.y.0 - top);
+        let away = 3.0 * f64::from(origin.x.0 - left) + 4.0 * f64::from(origin.y.0 - top);
+        let start = self.profile.corner * away;
         let turns = self.opening.iter().map(|&link| {
             let (from, to) = self.links[link];
             match (steps(spots[from].x, spots[to].x), steps(spots[from].y, spots[to].y)) {
@@ -867,6 +882,48 @@ impl<'a> Problem<'a> {
             steps(spots[from].y, spots[to].y) < 0
         };
         self.profile.climb * self.spine.iter().filter(goes_up).count() as f64
+    }
+
+    /// The way through a disc of a group is in line with what is outside, without turning back. What only looks like its
+    /// next step, because the arrow into the disc points at it, costs as much as turning back.
+    fn misreadings(&self, spots: &[Spot]) -> f64 {
+        let step = |link: usize| {
+            let (from, to) = self.links[link];
+            [steps(spots[from].x, spots[to].x).signum(), steps(spots[from].y, spots[to].y).signum()]
+        };
+        let misread = |&(before, after): &(usize, usize)| {
+            let [into, out] = [before, after].map(step);
+            let is_start = self.diagram.nodes[self.links[after].0].role == Role::Start;
+            let turns_back = (0..2).any(|axis| into[axis] * out[axis] < 0);
+            let is_askew = |step: [i32; 2]| step[0] != 0 && step[1] != 0;
+            let is_rival =
+                |&link: &usize| link != after && self.links[link].0 == self.links[after].0 && step(link) == into;
+            // The arrow at the edge of the group points at the disc, not at an element in front of it.
+            let (from, to) = self.links[if is_start { before } else { after }];
+            let is_hidden = (0..spots.len())
+                .any(|node| node != from && node != to && spots[node].is_between(spots[from], spots[to]));
+            let rivals = (0..self.links.len()).filter(is_rival).count();
+            let misleading = usize::from(turns_back) + usize::from(is_hidden) + rivals;
+            // Another way in leads to the same disc, and not to the element that its arrow would point at.
+            let disc = self.links[after].0;
+            let group = self.diagram.nodes[disc].parent.expect("a passage goes through the disc of a group");
+            let faces = |from: NodeId, node: NodeId| {
+                let aligned = steps(spots[from].x, spots[node].x) == 0 || steps(spots[from].y, spots[node].y) == 0;
+                node != disc && aligned && self.diagram.group_contains(group, node)
+            };
+            let strays = (0..self.links.len())
+                .filter(|&link| {
+                    is_start && link != before && self.links[link].1 == disc && {
+                        let [x, y] = step(link);
+                        x != 0 && y != 0 && (0..spots.len()).any(|node| faces(self.links[link].0, node))
+                    }
+                })
+                .count();
+            // The arrow of the disc itself is the shortest one, and has no reason to turn.
+            let own = if is_start { out } else { into };
+            2 * (misleading + usize::from(is_askew(own))) + strays + usize::from(is_askew(into) || is_askew(out))
+        };
+        MISREAD * self.passages.iter().map(misread).sum::<usize>() as f64
     }
 
     /// The main path is a straight line, as far as possible.
@@ -1021,10 +1078,34 @@ fn layers(count: usize, links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<i3
     layer
 }
 
-/// The longest path that follows the flow, the first declared one when several are as long.
-fn spine(count: usize, links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<usize> {
+/// The links of the main path of a diagram.
+pub fn main_path(diagram: &Diagram) -> Vec<usize> {
+    let links = node_links(diagram);
+    spine(diagram, &links, &backward_links(diagram.nodes.len(), &links))
+}
+
+/// The way in through the initial disc of each group, and the way out through its final one: the links before and after
+/// the disc. With several ways, the one of the main path counts, or else the first one that goes forward.
+pub fn passages(diagram: &Diagram) -> Vec<(usize, usize)> {
+    let links = node_links(diagram);
+    let backward = backward_links(diagram.nodes.len(), &links);
+    let spine = spine(diagram, &links, &backward);
+    let is_inner = |&node: &NodeId| diagram.nodes[node].role.is_disc() && diagram.nodes[node].parent.is_some();
+    let first = |is_there: &dyn Fn((NodeId, NodeId)) -> bool| {
+        (0..links.len())
+            .filter(|&link| is_there(links[link]))
+            .min_by_key(|&link| (!spine.contains(&link), backward[link], link))
+    };
+    let around = |disc| Some((first(&|(_, to)| to == disc)?, first(&|(from, _)| from == disc)?));
+    (0..diagram.nodes.len()).filter(is_inner).filter_map(around).collect()
+}
+
+/// The longest path that follows the flow, the first declared one when several are as long. A life goes to its end.
+fn spine(diagram: &Diagram, links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<usize> {
+    let count = diagram.nodes.len();
     let layer = layers(count, links, backward);
-    let mut node = (0..count).rev().max_by_key(|&n| layer[n]).unwrap_or(0);
+    let is_end = |n: NodeId| diagram.nodes[n].role == Role::End && diagram.nodes[n].parent.is_none();
+    let mut node = (0..count).rev().max_by_key(|&n| (is_end(n), layer[n])).unwrap_or(0);
     let mut path = Vec::new();
     while let Some(link) = (0..links.len()).find(|&l| {
         let (from, to) = links[l];
@@ -1040,6 +1121,10 @@ fn spine(count: usize, links: &[(NodeId, NodeId)], backward: &[bool]) -> Vec<usi
 /// Pairs of sibling groups of the same kind that hold the same elements.
 /// Elements linked to most of the others.
 pub fn hubs(diagram: &Diagram) -> Vec<NodeId> {
+    // A state goes through many others, but its life still has a direction.
+    if diagram.kind == DiagramKind::States {
+        return Vec::new();
+    }
     let links = node_links(diagram);
     let count = diagram.nodes.len();
     let degree = |node: NodeId| links.iter().filter(|&&(from, to)| from == node || to == node).count();
@@ -1103,6 +1188,10 @@ fn ranks(diagram: &Diagram, links: &[(NodeId, NodeId)]) -> Vec<Vec<NodeId>> {
 
 /// Elements of the same group that come after the same ones and lead to the same ones.
 pub fn parallels(diagram: &Diagram, links: &[(NodeId, NodeId)]) -> Vec<(NodeId, NodeId)> {
+    // An object is in one state at a time: two ways to the same state are a choice, and the first one is the main path.
+    if diagram.kind == DiagramKind::States {
+        return Vec::new();
+    }
     let count = diagram.nodes.len();
     let together = |&(a, b): &(NodeId, NodeId)| diagram.nodes[a].parent == diagram.nodes[b].parent;
     let ends = |node: NodeId| {

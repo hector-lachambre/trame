@@ -1,0 +1,11 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure eda9d0d7400f570f
+grid {
+  start  draft      validation-circuit/start  validation  .
+  .      .          validation-circuit/end    control     .
+  .      rejected   .                         question    .
+  .      withdrawn  payment/start             ready       ordered
+  .      .          .                         blocked     payment/end
+  .      end        .                         archived    posted
+}

@@ -5,7 +5,7 @@
 
 use super::place::backward_links;
 use crate::architecture_delta;
-use crate::model::{Diagram, Endpoint, NodeId, Role};
+use crate::model::{Diagram, Edge, Endpoint, Node, NodeId, Role};
 
 /// A neighbour shared by more elements than this says little about them.
 const CROWD: usize = 4;
@@ -135,18 +135,26 @@ impl Families {
 fn are_peers(a: Role, b: Role) -> bool {
     let stores = |role| matches!(role, Role::Store | Role::Queue);
     let outside = |role| matches!(role, Role::Person | Role::External);
-    stores(a) == stores(b) && outside(a) == outside(b) && (a == Role::Event) == (b == Role::Event)
+    stores(a) == stores(b)
+        && outside(a) == outside(b)
+        && (a == Role::Event) == (b == Role::Event)
+        && a.is_disc() == b.is_disc()
 }
 
-/// Links between nodes. A link to a group stands for one link to its first element.
+/// Links between nodes. A link to a group stands for one link to its first element, or to the disc it starts from,
+/// and a link from a group for one link from its final disc.
 pub fn node_links(diagram: &Diagram) -> Vec<(NodeId, NodeId)> {
-    let representative = |endpoint| match endpoint {
+    let representative = |endpoint, disc: Role| match endpoint {
         Endpoint::Node(node) => node,
-        Endpoint::Group(group) => (0..diagram.nodes.len())
-            .find(|&node| diagram.group_contains(group, node))
-            .expect("the parser refuses empty groups"),
+        Endpoint::Group(group) => {
+            let is_disc = |node: &Node| node.role == disc && node.parent == Some(group);
+            let is_state = |&node: &NodeId| diagram.group_contains(group, node) && !diagram.nodes[node].role.is_disc();
+            let first = || (0..diagram.nodes.len()).find(is_state);
+            diagram.nodes.iter().position(is_disc).or_else(first).expect("the parser refuses empty groups")
+        }
     };
-    diagram.edges().map(|edge| (representative(edge.from), representative(edge.to))).collect()
+    let ends = |edge: &Edge| (representative(edge.from, Role::End), representative(edge.to, Role::Start));
+    diagram.edges().map(ends).collect()
 }
 
 /// The preferred gap that satisfies most of the pairs on both sides of it.

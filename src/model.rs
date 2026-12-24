@@ -20,10 +20,11 @@ pub enum DiagramKind {
     Entities,
     Timeline,
     GitGraph,
+    States,
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 8] = [
+    pub const ALL: [(&'static str, DiagramKind); 9] = [
         ("architecture", DiagramKind::Architecture),
         ("architecture-delta", DiagramKind::ArchitectureDelta),
         ("flowchart", DiagramKind::Flowchart),
@@ -32,6 +33,7 @@ impl DiagramKind {
         ("entities", DiagramKind::Entities),
         ("timeline", DiagramKind::Timeline),
         ("git-graph", DiagramKind::GitGraph),
+        ("states", DiagramKind::States),
     ];
 
     pub fn parse(word: &str) -> Option<Self> {
@@ -52,6 +54,7 @@ impl DiagramKind {
             Self::Entities => &[Entity],
             Self::Timeline => &[Event, Period],
             Self::GitGraph => &[],
+            Self::States => &[State],
         }
     }
 }
@@ -88,10 +91,15 @@ pub enum Role {
     Entity,
     /// What lasts, in a timeline.
     Period,
+    /// A step in the life of an object.
+    State,
+    /// Where this life starts and ends. Links name them, nothing declares them.
+    Start,
+    End,
 }
 
 impl Role {
-    pub const ALL: [(&'static str, Role); 10] = [
+    pub const ALL: [(&'static str, Role); 11] = [
         ("service", Role::Service),
         ("step", Role::Step),
         ("store", Role::Store),
@@ -102,6 +110,7 @@ impl Role {
         ("event", Role::Event),
         ("entity", Role::Entity),
         ("period", Role::Period),
+        ("state", Role::State),
     ];
 
     pub fn parse(word: &str) -> Option<Role> {
@@ -120,8 +129,14 @@ impl Role {
             Role::Queue => Some("queue"),
             Role::Person => Some("person"),
             Role::External => Some("external"),
-            Role::Step | Role::Decision | Role::Event | Role::Icon | Role::Entity | Role::Period => None,
+            Role::Step | Role::Decision | Role::Event | Role::Icon | Role::Entity | Role::Period | Role::State => None,
+            Role::Start | Role::End => None,
         }
+    }
+
+    /// Whether it is a small disc, that a link can only touch in the middle of a side.
+    pub fn is_disc(self) -> bool {
+        matches!(self, Role::Start | Role::End)
     }
 }
 
@@ -169,6 +184,8 @@ pub struct Node {
     pub fields: Vec<Field>,
     /// The relation of an entity with itself.
     pub own_relation: Option<Relation>,
+    /// The transitions of a state to itself.
+    pub loops: Vec<Edge>,
     pub parent: Option<GroupId>,
     pub span: Span,
 }

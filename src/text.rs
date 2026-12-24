@@ -67,6 +67,11 @@ pub fn label(crowding: f64) -> Style {
     Style { size: description(crowding).size, ..LABEL }
 }
 
+/// Height of a label, from the top of the capitals to the bottom of the descenders.
+pub fn label_height(lines: usize) -> f64 {
+    19.0 + LABEL.line_height * lines.saturating_sub(1) as f64
+}
+
 pub struct Fonts {
     faces: [Face<'static>; 3],
 }

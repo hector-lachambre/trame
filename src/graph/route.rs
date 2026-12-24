@@ -7,10 +7,10 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
 
 use super::families::node_links;
-use super::place::{hubs, parallels};
+use super::place::{hubs, parallels, passages};
 use super::tracks::{Area, Axis, Range, TrackGrid};
 use crate::geometry::Side;
-use crate::model::{Diagram, Endpoint, Role};
+use crate::model::{Diagram, Endpoint, NodeId, Role};
 use crate::shapes::keeps_own_size;
 
 const BEND: u32 = 40;
@@ -26,6 +26,7 @@ const OFF_AXIS: u32 = 60;
 const UNMATCHED: u32 = 50;
 /// Each step out of a group that holds both ends.
 const EXCURSION: u32 = 30;
+const MISALIGNED: u32 = 45;
 const PASSES: usize = 4;
 
 /// The tiles a link goes through, and the sides it leaves from and arrives at.
@@ -71,6 +72,8 @@ struct Router<'a> {
     /// Where the title of a group is written when nothing is in the way.
     title_corner: Vec<bool>,
     usage: Vec<Usage>,
+    /// Links that are the way in or out of a group, through one of its discs.
+    passing: Vec<usize>,
 }
 
 /// Routes every link. `None` when one of them has no way through.
@@ -82,6 +85,7 @@ pub fn route(diagram: &Diagram, grid: &TrackGrid) -> Option<Vec<Route>> {
     let mut order: Vec<usize> = (0..edges.len()).collect();
     order.sort_by_key(|&e| (distance(areas[e].0, areas[e].1), e));
 
+    let links = node_links(diagram);
     let mut routes: Vec<Option<Route>> = vec![None; edges.len()];
     for _ in 0..PASSES {
         let before = routes.clone();
@@ -90,7 +94,8 @@ pub fn route(diagram: &Diagram, grid: &TrackGrid) -> Option<Vec<Route>> {
                 router.count(route, false);
             }
             let sides = router.taken_sides(&edges, &routes, e);
-            let route = router.search(edges[e].from, edges[e].to, &sides)?;
+            let discs = if router.passing.contains(&e) { [Some(links[e].0), Some(links[e].1)] } else { [None; 2] };
+            let route = router.search(edges[e].from, edges[e].to, &sides, discs)?;
             router.count(&route, true);
             routes[e] = Some(route);
         }
@@ -99,6 +104,11 @@ pub fn route(diagram: &Diagram, grid: &TrackGrid) -> Option<Vec<Route>> {
         }
     }
     routes.into_iter().collect()
+}
+
+/// Whether each side of an element has a single point for the links.
+fn is_pointed(role: Role) -> bool {
+    role == Role::Decision || role.is_disc()
 }
 
 fn distance(a: Area, b: Area) -> usize {
@@ -156,6 +166,7 @@ impl<'a> Router<'a> {
             title_strip,
             title_corner,
             usage: vec![Usage::default(); width * height],
+            passing: passages(diagram).into_iter().flat_map(|(before, after)| [before, after]).collect(),
         }
     }
 
@@ -212,7 +223,8 @@ impl<'a> Router<'a> {
         taken
     }
 
-    fn search(&self, from: Endpoint, to: Endpoint, taken: &TakenSides) -> Option<Route> {
+    /// `inner` holds the elements inside both ends that the link should be in line with, when they are groups.
+    fn search(&self, from: Endpoint, to: Endpoint, taken: &TakenSides, inner: [Option<NodeId>; 2]) -> Option<Route> {
         let (source, target) = (self.area(from), self.area(to));
         let states = self.width * self.height * 4;
         let mut best = vec![u32::MAX; states];
@@ -230,7 +242,8 @@ impl<'a> Router<'a> {
             let cost = self.side_cost(from, source, target, side, &taken[0]);
             for (x, y) in self.doors(from, side) {
                 let state = index(x, y, side);
-                let cost = cost + self.enter_cost(x, y, side) + excursion(x, y);
+                let cost =
+                    cost + self.enter_cost(x, y, side) + excursion(x, y) + self.misaligned(inner[0], (x, y), side);
                 if !self.blocked[y * self.width + x] && cost < best[state] {
                     best[state] = cost;
                     queue.push(Reverse((cost, state)));
@@ -241,7 +254,7 @@ impl<'a> Router<'a> {
         for side in Side::ALL {
             let cost = self.side_cost(to, target, source, side, &taken[1]);
             for (x, y) in self.doors(to, side) {
-                goals[index(x, y, side.opposite())] = cost;
+                goals[index(x, y, side.opposite())] = cost + self.misaligned(inner[1], (x, y), side);
             }
         }
 
@@ -289,6 +302,16 @@ impl<'a> Router<'a> {
         tiles.reverse();
         directions.reverse();
         Some(Route { tiles, directions })
+    }
+
+    /// A group is entered in line with its initial disc, and left in line with its final one.
+    fn misaligned(&self, inner: Option<NodeId>, (x, y): (usize, usize), side: Side) -> u32 {
+        let is_out = |node: NodeId| {
+            let Area { x: columns, y: rows } = self.grid.nodes[node];
+            let (range, track) = if side.is_horizontal() { (rows, y) } else { (columns, x) };
+            !(range.first..=range.last).contains(&track)
+        };
+        if inner.is_some_and(is_out) { MISALIGNED } else { 0 }
     }
 
     fn neighbour(&self, x: usize, y: usize, side: Side) -> Option<(usize, usize)> {
@@ -362,7 +385,7 @@ impl<'a> Router<'a> {
             (_, true) => AWAY_EXIT,
             _ => SIDEWAYS_EXIT,
         };
-        let pointed = matches!(endpoint, Endpoint::Node(n) if self.diagram.nodes[n].role == Role::Decision);
+        let pointed = matches!(endpoint, Endpoint::Node(n) if is_pointed(self.diagram.nodes[n].role));
         let share = if pointed { SHARED_VERTEX } else { SHARED_SIDE };
         // Parallel branches meet an element on the same side, or face each other.
         let is_matched = taken.1.is_none_or(|branch| branch.is_horizontal() == side.is_horizontal());

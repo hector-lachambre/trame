@@ -1,0 +1,50 @@
+states "Life of an expense report"
+subtitle "From the first receipt to the accounting archive"
+highlight validation
+
+state draft description "lines and receipts"
+
+group validation-circuit title "Validation" {
+  state validation title "Waiting for the manager" description "reminder after 3 days"
+  state control title "Accounting control" description "receipts and VAT"
+  state question title "Waiting for the employee" description "a question is open"
+
+  start -> validation
+  validation -> validation "3 days elapsed / send a reminder"
+  validation -> control "approve"
+  control -> question "ask a question"
+  question -> control "answer"
+  control -> end "accept"
+}
+
+group payment title "Payment" {
+  state ready title "Ready to pay"
+  state ordered title "Transfer ordered" description "file sent to the bank"
+  state blocked description "bank details refused"
+
+  start -> ready
+  ready -> ordered "daily batch / create the transfer"
+  ordered -> blocked "transfer refused"
+  blocked -> ready "bank details corrected"
+  ordered -> end "transfer executed"
+}
+
+state rejected description "reason given"
+state withdrawn
+state posted description "in the ledger"
+state archived description "kept for 10 years"
+
+start -> draft "create"
+draft -> draft "add a line"
+draft -> draft "attach a receipt / read its amount"
+draft -> validation-circuit "submit [at least one line]"
+draft -> withdrawn "delete"
+validation-circuit -> rejected "reject"
+validation-circuit -> draft "take back"
+rejected -> draft "correct"
+rejected -> withdrawn "give up"
+validation-circuit -> payment "validated"
+payment -> posted "paid / write the entry"
+posted -> archived "year closed"
+archived -> end "10 years elapsed / delete"
+withdrawn -> end

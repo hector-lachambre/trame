@@ -28,6 +28,10 @@ pub struct Profile {
     pub interposed: f64,
     /// Cost of a turn on the main path.
     pub spine: f64,
+    /// How much the first element belongs in the top left corner.
+    pub corner: f64,
+    /// What a bend of the main path costs on top of the others, once it is drawn.
+    pub detour: f64,
     /// Cost of a step of the main path that goes up the page.
     pub climb: f64,
     /// Cost of two interchangeable links that do not mirror each other.
@@ -82,6 +86,8 @@ impl Profile {
             obstacle: 35.0,
             interposed: 0.0,
             spine: 0.0,
+            corner: 1.0,
+            detour: 0.0,
             climb: 0.0,
             twins: 18.0,
             width: 75.0,
@@ -100,6 +106,23 @@ impl Profile {
                 crossing: 14.0,
                 obstacle: 13.0,
                 spine: 12.0,
+                climb: 60.0,
+                vacancy: 0.0,
+                group_vacancy: 0.0,
+                span: 1,
+                ..architecture
+            },
+            // The life of an object is a path, and going back is a normal part of it.
+            DiagramKind::States => Self {
+                ratio: (0.8, 1.8),
+                fold: 5.0,
+                bend: 8.0,
+                askew: 4.0,
+                crossing: 30.0,
+                obstacle: 20.0,
+                spine: 12.0,
+                corner: 3.0,
+                detour: 8.0,
                 climb: 60.0,
                 vacancy: 0.0,
                 group_vacancy: 0.0,
