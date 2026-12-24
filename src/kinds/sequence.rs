@@ -387,7 +387,9 @@ fn lane_centers(diagram: &Diagram, fonts: &Fonts) -> (Labels, Vec<f64>, f64) {
             let (a, b) = (self::lane(edge.from), self::lane(edge.to));
             match (a.min(b), a.max(b)) {
                 (from, to) if from == to => {
-                    (from + 1 == lane).then(|| centers[from] + self_call_width(&labels, label, fonts) + 24.0)
+                    // The last lane has its own on the left.
+                    let is_between = from + 1 == lane || (from == lane && lane + 1 == lanes);
+                    is_between.then(|| centers[lane - 1] + self_call_width(&labels, label, fonts) + 24.0)
                 }
                 (from, to) => (to == lane).then(|| centers[from] + labels.width(label, fonts) + 48.0),
             }
@@ -407,9 +409,11 @@ fn name_width(node: &Node, fonts: &Fonts) -> f64 {
 /// The narrowest equal lane that fits every name and every message.
 fn lane_pitch(diagram: &Diagram, labels: &Labels, fonts: &Fonts) -> f64 {
     let names = diagram.nodes.iter().map(|node| name_width(node, fonts) + 48.0);
+    // A single lifeline is in the middle, and only has half of its lane on the side of its calls to itself.
+    let shares = if diagram.nodes.len() == 1 { 2.0 } else { 1.0 };
     let messages =
         diagram.edges().zip(&labels.all).map(|(edge, label)| match lane(edge.from).abs_diff(lane(edge.to)) {
-            0 => self_call_width(labels, label, fonts) + 24.0,
+            0 => shares * (self_call_width(labels, label, fonts) + 24.0),
             lanes => (labels.width(label, fonts) + 48.0) / lanes as f64,
         });
     ceil8(names.chain(messages).fold(NARROWEST_LANE, f64::max))
