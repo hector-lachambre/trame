@@ -1,20 +1,20 @@
-git-graph "Trunk-based development"
-subtitle "Short branches, merged within a day, and a release cut from the trunk"
-highlight main
+git-graph "Trunk-based development" [
+  subtitle: "Short branches, merged within a day, and a release cut from the trunk"
+]
 
-branch main
+branch main [highlight]
 commit main "Set up the pipeline"
-branch pricing from main title "pricing-rules"
+branch pricing "pricing-rules" [from: main]
 commit pricing "Round to the cent"
-merge pricing into main
-branch export from main title "csv-export"
+pricing -> main
+branch export "csv-export" [from: main]
 commit export "Stream the rows"
 commit export
-merge export into main
+export -> main
 commit main "Enable the export flag"
-branch release from main title "release/14"
+branch release "release/14" [from: main]
 commit main "Upgrade the runtime"
-commit release "Backport the runtime fix" tag "14.0.1"
-branch audit from main title "audit-log"
+commit release "Backport the runtime fix" [tag: "14.0.1"]
+branch audit "audit-log" [from: main]
 commit audit "Record each sign-in"
-merge audit into main
+audit -> main

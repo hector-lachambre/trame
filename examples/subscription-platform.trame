@@ -1,88 +1,87 @@
 entities "Subscription platform"
-highlight subscription
 
 group identity {
   entity organisation {
-    id    uuid  key
+    id    uuid  [key]
     name  text
-    slug  text  unique
+    slug  text  [unique]
   }
   entity account {
-    id        uuid  key
-    email     text  unique
+    id        uuid  [key]
+    email     text  [unique]
     locale    text
   }
   entity membership {
-    organisation_id  uuid  key -> organisation
-    account_id       uuid  key -> account
-    role_id          uuid  -> role
+    organisation_id  uuid  [key, ref: organisation]
+    account_id       uuid  [key, ref: account]
+    role_id          uuid  [ref: role]
   }
   entity role {
-    id    uuid  key
+    id    uuid  [key]
     name  text
   }
   entity api-key {
-    id               uuid         key
-    organisation_id  uuid         -> organisation
-    hash             text         unique
-    expires_at       timestamptz  null
+    id               uuid         [key]
+    organisation_id  uuid         [ref: organisation]
+    hash             text         [unique]
+    expires_at       timestamptz  [null]
   }
 }
 
 group billing {
   entity plan {
-    id        uuid           key
+    id        uuid           [key]
     name      text
     price     numeric(12,2)
     interval  text
   }
-  entity subscription {
-    id               uuid         key
-    organisation_id  uuid         -> organisation "subscribes"
-    plan_id          uuid         -> plan
+  entity subscription [highlight] {
+    id               uuid         [key]
+    organisation_id  uuid         [ref: organisation, label: "subscribes"]
+    plan_id          uuid         [ref: plan]
     status           text
     renews_at        timestamptz
   }
   entity invoice {
-    id               uuid           key
-    subscription_id  uuid           -> subscription
+    id               uuid           [key]
+    subscription_id  uuid           [ref: subscription]
     total            numeric(12,2)
     issued_on        date
   }
   entity invoice-line {
-    invoice_id  uuid           key -> invoice
-    position    integer        key
+    invoice_id  uuid           [key, ref: invoice]
+    position    integer        [key]
     label       text
     amount      numeric(12,2)
   }
   entity payment {
-    id          uuid  key
-    invoice_id  uuid  -> invoice
+    id          uuid  [key]
+    invoice_id  uuid  [ref: invoice]
     status      text
   }
 }
 
 group usage {
   entity project {
-    id               uuid  key
-    organisation_id  uuid  -> organisation "owns"
+    id               uuid  [key]
+    organisation_id  uuid  [ref: organisation, label: "owns"]
     name             text
   }
   entity environment {
-    id          uuid  key
-    project_id  uuid  -> project
+    id          uuid  [key]
+    project_id  uuid  [ref: project]
     name        text
   }
   entity usage-record {
-    id              bigint       key
-    environment_id  uuid         -> environment
-    metric_id       uuid         -> metric
+    id              bigint       [key]
+    environment_id  uuid         [ref: environment]
+    metric_id       uuid         [ref: metric]
     quantity        bigint
     recorded_at     timestamptz
   }
   entity metric {
-    id    uuid  key
-    name  text  unique
+    id    uuid  [key]
+    name  text  [unique]
     unit  text
   }
 }

@@ -1,40 +1,40 @@
-git-graph "Six weeks of a mobile application"
-subtitle "Two versions, one hotfix and the features they carry"
-highlight main
+git-graph "Six weeks of a mobile application" [
+  subtitle: "Two versions, one hotfix and the features they carry"
+]
 
-branch main
-commit main "Import the project" tag "3.0.0"
-branch develop from main
+branch main [highlight]
+commit main "Import the project" [tag: "3.0.0"]
+branch develop [from: main]
 commit develop "Raise the minimum system version"
-branch offline from develop title "feature/offline-mode"
+branch offline "feature/offline-mode" [from: develop]
 commit offline "Store the timetable"
 commit offline "Sync in the background"
-branch tickets from develop title "feature/tickets"
+branch tickets "feature/tickets" [from: develop]
 commit tickets "Show the ticket code"
-merge offline into develop
+offline -> develop
 commit tickets "Add the wallet pass"
 commit develop "Update the dependencies"
-merge tickets into develop
-branch release from develop title "release/3.1"
-commit release tag "3.1.0-beta"
+tickets -> develop
+branch release "release/3.1" [from: develop]
+commit release [tag: "3.1.0-beta"]
 commit develop "Rename the settings"
 commit release "Fix the dark theme"
-merge release into main tag "3.1.0"
-merge release into develop
-branch hotfix from main title "hotfix/expired-token"
+release -> main [tag: "3.1.0"]
+release -> develop
+branch hotfix "hotfix/expired-token" [from: main]
 commit hotfix "Refresh the token"
-merge hotfix into main tag "3.1.1"
-merge hotfix into develop
-branch map from develop title "feature/station-map"
+hotfix -> main [tag: "3.1.1"]
+hotfix -> develop
+branch map "feature/station-map" [from: develop]
 commit map "Draw the platforms"
 commit map "Add the lifts"
-branch alerts from develop title "feature/alerts"
+branch alerts "feature/alerts" [from: develop]
 commit alerts "Subscribe to a line"
-merge map into develop
+map -> develop
 commit alerts "Group the messages"
-merge alerts into develop
-branch next from develop title "release/3.2"
+alerts -> develop
+branch next "release/3.2" [from: develop]
 commit next "Translate the alerts"
-commit next tag "3.2.0-beta"
-merge next into main "Release" tag "3.2.0"
-merge next into develop
+commit next [tag: "3.2.0-beta"]
+next -> main "Release" [tag: "3.2.0"]
+next -> develop

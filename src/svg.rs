@@ -6,10 +6,10 @@ use std::fmt::Write;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use crate::architecture_delta as delta;
+use crate::delta;
 use crate::geometry::{Point, Rect, Size, corner_radii, length};
 use crate::icons::{self, Icon};
-use crate::model::{Change, Diagram, DiagramKind, Stroke};
+use crate::model::{Change, Diagram, Stroke};
 use crate::shapes::ceil8;
 use crate::text::{self, FONT_FAMILY, Fonts, LABEL, SUBTITLE, Style, TITLE, Weight};
 use crate::theme::{Theme, is_light};
@@ -54,7 +54,7 @@ impl Sample {
 
 /// The legend is written like the labels.
 fn legend_style(diagram: &Diagram) -> Style {
-    if diagram.kind == DiagramKind::ArchitectureDelta { text::label(diagram.crowding()) } else { LABEL }
+    if diagram.delta { text::label(diagram.crowding()) } else { LABEL }
 }
 
 /// Collects the elements of a drawing, in painting order.

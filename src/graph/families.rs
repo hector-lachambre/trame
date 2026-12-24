@@ -4,7 +4,7 @@
 //! in the composition and sets the size of the gap between two rows or two columns.
 
 use super::place::backward_links;
-use crate::architecture_delta;
+use crate::delta;
 use crate::model::{Diagram, Edge, Endpoint, Node, NodeId, Role};
 
 /// A neighbour shared by more elements than this says little about them.
@@ -74,7 +74,7 @@ impl Families {
         let dashed: Vec<bool> = diagram.edges().map(|edge| edge.dashed).collect();
         let forward: Vec<usize> = (0..links.len()).filter(|&link| !backward[link]).collect();
         let degree = |node: NodeId| links.iter().filter(|&&(from, to)| from == node || to == node).count();
-        let replacements = architecture_delta::replacements(diagram);
+        let replacements = delta::replacements(diagram);
         let mut kinships = vec![Kinship::Stranger; count * count];
         for a in 0..count {
             for b in a + 1..count {

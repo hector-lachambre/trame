@@ -32,7 +32,7 @@ fn discs(svg: &str) -> (usize, usize) {
 fn a_transition_is_a_plain_arrow() {
     assert_error("draft ..> paid", 4, "a dashed link means nothing between states", "write `->`");
     assert_error("draft <-> paid", 4, "a transition goes one way", "one `->` line for each way");
-    assert_error("[*] -> draft", 4, "a name never holds a bracket", "`start` or `end`");
+    assert_error("[*] -> draft", 4, "not an option", "`start` or `end`");
     assert_error("draft -> paid : pay", 4, "unexpected character `:`", "between double quotes");
     assert_error("draft -> paid pay", 4, "a label is a text", "between double quotes");
 }
@@ -41,8 +41,8 @@ fn a_transition_is_a_plain_arrow() {
 fn start_and_end_are_only_written_in_transitions() {
     assert_error("state start", 4, "`start` is already the initial state", "without declaring it");
     assert_error("state end", 4, "`end` is already the final state", "without declaring it");
-    assert_error("start", 4, "only written in a transition", "`start -> draft`");
-    assert_error("start -> draft\nhighlight start", 5, "cannot be highlighted", "highlight the one state");
+    assert_error("start", 4, "only written in a link", "`start -> draft`");
+    assert_error("start [highlight]", 4, "only written in a link", "`start -> draft`");
 }
 
 #[test]
@@ -70,8 +70,8 @@ fn the_discs_of_a_group_stay_inside() {
 
 #[test]
 fn only_states_belong_in_the_diagram() {
-    assert_error("service api", 4, "`service` does not belong in `states`", "`state`");
-    assert_error("state other icon browser", 4, "unknown field `icon`", "`description");
+    assert_error("service api", 4, "`service` is not a statement of `states`", "`state`");
+    assert_error("state other [icon: browser]", 4, "`icon` is not an option of `state`", "`description`");
     assert_error("draft -> payd", 4, "`payd` is not declared", "did you mean `paid`");
 }
 
@@ -143,18 +143,16 @@ fn random_states(seed: u64) -> String {
     let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 3);
     let count = 2 + random.below(5);
     let grouped = if random.below(2) == 0 { 0 } else { 1 + random.below(count - 1) };
-    let mut source = format!("states \"Random {seed}\"\n");
-    if random.below(4) == 0 {
-        source.push_str("links curved\n");
-    }
+    let options = if random.below(4) == 0 { " [links: curved]" } else { "" };
+    let mut source = format!("states \"Random {seed}\"{options}\n");
     for state in 0..count {
         if grouped > 0 && state == 1 {
-            source.push_str("group g title \"In progress\" {\nstart -> n1\n");
+            source.push_str("group g \"In progress\" {\nstart -> n1\n");
         }
         let description = random.pick(&["", "", "waits for the payment", "locked"]);
         let _ = writeln!(
             source,
-            "state n{state} title \"{}\" description \"{description}\"",
+            "state n{state} \"{}\" [description: \"{description}\"]",
             random.pick(&["Open", "Waiting for approval"])
         );
         for _ in 0..[0, 0, 0, 0, 1, 1, 2, 3][random.below(8)] {

@@ -1,11 +1,11 @@
-//! Two versions of an architecture in one drawing: what is added, removed and changed, and what stays.
+//! Two versions of a diagram in one drawing: what is added, removed and changed, and what stays.
 //!
 //! A change is a sign before it is a colour: a plus, a minus or a tilde, and a line through the name of what
 //! goes away. What stays the same steps back.
 
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::geometry::{Point, Rect, Size};
-use crate::model::{Change, Diagram, DiagramKind, Edge, Endpoint, Node, NodeId, Role};
+use crate::model::{Change, Diagram, Edge, Endpoint, Node, NodeId, Role};
 use crate::shapes::{Content, LID, Paint, is_frameless};
 use crate::svg::{Anchor, Canvas, LINK_WIDTH, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, Style};
@@ -41,7 +41,7 @@ pub fn check(diagram: &Diagram, header: Span) -> Result<()> {
         match (group.change, change) {
             (Some(Change::Removed), change) if change != Some(Change::Removed) => {
                 return Err(Diagnostic::at(span, format!("`{name}` stays in `{}`, which is removed", group.name))
-                    .help("end its line with `removed`, or declare it where it stands in the new version"));
+                    .help("add `[removed]` to it, or declare it where it stands in the new version"));
             }
             (Some(Change::Added), Some(Change::Removed)) => {
                 return Err(Diagnostic::at(span, format!("`{name}` is removed from `{}`, which is added", group.name))
@@ -67,7 +67,7 @@ pub fn check(diagram: &Diagram, header: Span) -> Result<()> {
         .chain(edges.iter().map(|edge| edge.change));
     if changes.flatten().next().is_none() {
         return Err(Diagnostic::at(header, "nothing changes in this diagram")
-            .help("end a line with `added`, `removed` or `changed`, or start the source with `architecture`"));
+            .help("give `[added]`, `[removed]` or `[changed]` to an element or a link, or remove `delta`"));
     }
     Ok(())
 }
@@ -93,7 +93,7 @@ fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {
         return Ok(());
     }
     Err(Diagnostic::at(edge.span, format!("`{name}` is {change}, and this link is not"))
-        .help(format!("end the line with `{change}`")))
+        .help(format!("add `[{change}]` to it")))
 }
 
 /// What is said to change without a word about how.
@@ -106,7 +106,7 @@ pub fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
     let changed = |&(change, _): &(Option<Change>, Span)| change == Some(Change::Changed);
     elements
         .filter(changed)
-        .map(|(_, span)| warning(span, "say it in a description: `description \"PostgreSQL 14 to 17\"`"))
+        .map(|(_, span)| warning(span, "say it in a description: `[description: \"PostgreSQL 14 to 17\"]`"))
         .chain(links.filter(changed).map(|(_, span)| warning(span, "say it in the label: `\"HTTP to gRPC\"`")))
         .collect()
 }
@@ -281,7 +281,7 @@ pub fn strike(canvas: &mut Canvas, text: &str, at: Point, style: Style, color: &
 
 /// The changes that a diagram shows, in the order of its legend.
 pub fn legend(diagram: &Diagram) -> Vec<Change> {
-    if diagram.kind != DiagramKind::ArchitectureDelta {
+    if !diagram.delta {
         return Vec::new();
     }
     let is_used = |change: Change| {

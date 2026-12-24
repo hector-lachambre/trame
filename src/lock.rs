@@ -26,7 +26,7 @@ pub fn read<'a>(lock: &'a str, diagram: &Diagram) -> Option<&'a str> {
 /// Identifies what a composition depends on: the elements, their groups and their links. Texts,
 /// icons and colours are left out.
 fn fingerprint(diagram: &Diagram) -> u64 {
-    let mut structure = diagram.kind.name().to_owned();
+    let mut structure = format!("{}{}", diagram.kind.name(), if diagram.delta { "-delta" } else { "" });
     for node in &diagram.nodes {
         let _ = write!(structure, "\n{} {:?} {:?}", node.name, node.role, node.parent);
     }

@@ -1,16 +1,15 @@
 architecture "Integration hub"
-highlight hub
 
-service hub title "Integration hub" description "one contract per system"
-service erp title "ERP" description "finance"
-service crm title "CRM" description "accounts"
-service hr title "HR system"
-service wms title "Warehouse management"
-service tms title "Transport management"
-service pim title "Product information"
-service bi title "Reporting"
-service shop title "Web shop"
-service pos title "Point of sale"
+service hub "Integration hub" [highlight, description: "one contract per system"]
+service erp "ERP" [description: "finance"]
+service crm "CRM" [description: "accounts"]
+service hr "HR system"
+service wms "Warehouse management"
+service tms "Transport management"
+service pim "Product information"
+service bi "Reporting"
+service shop "Web shop"
+service pos "Point of sale"
 external bank
 external customs
 external carriers

@@ -8,7 +8,7 @@ use rustybuzz::{Face, UnicodeBuffer};
 use trame::{Diagnostic, Options, compile, grid};
 
 const START: &str = "git-graph \"T\"\nbranch main\ncommit main\n";
-const DEVELOP: &str = "git-graph \"T\"\nbranch main\ncommit main\nbranch develop from main\ncommit develop\n";
+const DEVELOP: &str = "git-graph \"T\"\nbranch main\ncommit main\nbranch develop [from: main]\ncommit develop\n";
 
 fn error(source: &str) -> Diagnostic {
     compile(source, Path::new("."), &Options::default()).expect_err("the source is wrong")
@@ -27,72 +27,72 @@ fn svg(source: &str) -> String {
 
 #[test]
 fn a_branch_is_created_before_it_is_used() {
-    assert_error(&format!("{START}commit develop"), 4, "no branch `develop` yet", "`branch develop from main`");
+    assert_error(&format!("{START}commit develop"), 4, "no branch `develop` yet", "`branch develop [from: main]`");
     assert_error(&format!("{START}commit mian"), 4, "no branch `mian` yet", "`main`");
-    assert_error(&format!("{START}highlight develop"), 4, "no branch `develop`", "create it");
+    assert_error(&format!("{START}branch a [from: develop]"), 4, "no branch `develop`", "create it");
     assert_error("git-graph \"T\"\ncommit main", 2, "no branch `main` yet", "`branch main`");
-    assert_error(&format!("{START}branch develop"), 4, "where `develop` starts", "`branch develop from main`");
-    assert_error(&format!("{START}branch main from main"), 4, "created twice", "own name");
+    assert_error(&format!("{START}branch develop"), 4, "where `develop` starts", "`branch develop [from: main]`");
+    assert_error(&format!("{START}branch main [from: main]"), 4, "created twice", "own name");
 }
 
 #[test]
 fn a_branch_has_commits() {
-    assert_error("git-graph \"T\"\nbranch main\nbranch develop from main", 3, "`main` has no commit", "`commit main`");
-    let unused = format!("{START}branch develop from main\n");
+    let late = "git-graph \"T\"\nbranch main\nbranch develop [from: main]";
+    assert_error(late, 3, "`main` has no commit", "`commit main`");
+    let unused = format!("{START}branch develop [from: main]\n");
     assert_error(&unused, 4, "`develop` has no commit", "remove the branch");
-    assert_error(&format!("{unused}branch search from develop"), 5, "no commit of its own", "name `main`");
-    assert_error(&format!("{unused}merge develop into main"), 5, "no commit of its own", "`commit develop`");
+    assert_error(&format!("{unused}branch search [from: develop]"), 5, "no commit of its own", "name `main`");
+    assert_error(&format!("{unused}develop -> main"), 5, "no commit of its own", "`commit develop`");
     assert!(error("git-graph \"T\"").message.contains("no branch"));
 }
 
 #[test]
 fn a_merge_brings_something() {
-    assert_error(&format!("{DEVELOP}merge develop into develop"), 6, "into itself", "another branch");
-    let merge = "merge develop into main\n";
+    assert_error(&format!("{DEVELOP}develop -> develop"), 6, "into itself", "another branch");
+    let merge = "develop -> main\n";
     assert_error(&format!("{DEVELOP}{merge}{merge}"), 7, "nothing new for `main`", "remove it");
-    assert_error(&format!("{DEVELOP}merge main into develop"), 6, "nothing new for `develop`", "commit on `main`");
+    assert_error(&format!("{DEVELOP}main -> develop"), 6, "nothing new for `develop`", "commit on `main`");
     // What came through a third branch counts too.
-    let through = "branch next from main\ncommit next\nmerge develop into next\nmerge next into main\n";
+    let through = "branch next [from: main]\ncommit next\ndevelop -> next\nnext -> main\n";
     assert_error(&format!("{DEVELOP}{through}{merge}"), 10, "nothing new for `main`", "");
-    assert_error(&format!("{DEVELOP}merge develop main"), 6, "expected `into`", "`merge develop into main`");
+    assert_error(&format!("{DEVELOP}develop ..> main"), 6, "a merge is written `->`", "`develop -> main`");
+    assert_error(&format!("{DEVELOP}merge develop into main"), 6, "not a statement", "`develop -> main`");
 }
 
 #[test]
-fn a_real_name_goes_in_the_title() {
-    let help = "`branch feature-search title \"feature/search\"`";
-    assert_error(&format!("{START}branch feature/search from main"), 4, "not a valid name", help);
-    assert_error(
-        &format!("{START}branch release-1.2 from main"),
-        4,
-        "`release-1.2` is not",
-        "`branch release-1-2 title",
-    );
-    let declared = format!("{START}branch feature-search title \"feature/search\" from main\n");
+fn a_real_name_goes_in_the_text() {
+    let help = "`branch feature-search \"feature/search\"`";
+    assert_error(&format!("{START}branch feature/search [from: main]"), 4, "not a valid name", help);
+    let help = "`branch release-1-2 \"release-1.2\"`";
+    assert_error(&format!("{START}branch release-1.2 [from: main]"), 4, "`release-1.2` is not", help);
+    let declared = format!("{START}branch feature-search \"feature/search\" [from: main]\n");
     assert_error(&format!("{declared}commit feature/search"), 5, "no branch", "`feature-search`");
     assert!(svg(&format!("{declared}commit feature-search")).contains(">feature/search<"));
-    assert_error(&format!("{START}branch merge from main"), 4, "word of the language", "`main-merge`");
+    // A word of the language is a name like any other.
+    svg(&format!("{START}branch commit [from: main]\ncommit commit\ncommit -> main"));
 }
 
 #[test]
-fn a_commit_has_a_message_then_a_tag() {
+fn a_commit_has_a_message_and_a_tag() {
     assert_error(&format!("{START}commit \"Fix\""), 4, "expected the branch", "`commit main");
-    assert_error(&format!("{START}commit main tag \"1\" \"Fix\""), 4, "comes before the tag", "\"Release\" tag");
-    assert_error(&format!("{START}commit main tag 1.0"), 4, "expected the tag", "double quotes");
-    assert_error(&format!("{START}commit main tag \"\""), 4, "the tag is empty", "remove");
-    assert_error(&format!("{START}commit main tag \"1\"\ncommit main tag \"1\""), 5, "given twice", "single commit");
-    assert_error(&format!("{START}commit main as \"1\""), 4, "unknown field `as`", "a tag");
+    assert_error(&format!("{START}commit main [tag: \"1\"] \"Fix\""), 4, "comes before the options", "");
+    assert_error(&format!("{START}commit main [tag: 1.0]"), 4, "is a text", "double quotes");
+    assert_error(&format!("{START}commit main [tag: \"\"]"), 4, "the tag is empty", "remove");
+    let twice = format!("{START}commit main [tag: \"1\"]\ncommit main [tag: \"1\"]");
+    assert_error(&twice, 5, "given twice", "single commit");
+    assert_error(&format!("{START}commit main [as: \"1\"]"), 4, "`as` is not an option of `commit`", "tag");
     assert_error(&format!("{START}commit main \"漢\""), 4, "font has no", "");
 }
 
 #[test]
 fn other_kinds_and_git_commands_are_explained() {
-    assert_error(&format!("{START}checkout main"), 4, "no current branch", "names its branch");
+    assert_error(&format!("{START}checkout main"), 4, "not a statement", "names its own");
     assert_error(&format!("{START}commt main"), 4, "not a statement", "`commit`");
-    assert_error(&format!("{START}service api"), 4, "not a statement", "`merge`");
-    assert_error(&format!("{START}main -> main"), 4, "not a statement", "`merge`");
-    assert_error(&format!("{START}grid {{\nmain\n}}"), 4, "has no grid", "left to right");
-    assert_error(&format!("{START}legend highlight \"Production\""), 4, "never uses", "remove");
-    assert_error("architecture \"T\"\nservice a\ncommit main", 3, "only exists in a git graph", "`git-graph`");
+    assert_error(&format!("{START}service api"), 4, "not a statement", "`branch`, `commit`");
+    assert_error(&format!("{START}grid {{\nmain\n}}"), 4, "not a statement", "left to right");
+    let legend = START.replace("\"T\"", "\"T\" [legend-highlight: \"Production\"]");
+    assert_error(&legend, 1, "never uses", "remove");
+    assert_error("architecture \"T\"\nservice a\ncommit main", 3, "not a statement", "`git-graph`");
     assert!(grid(START, &Options::default()).unwrap_err().message.contains("no grid"));
 }
 
@@ -106,7 +106,7 @@ fn only_the_highlighted_branch_has_the_accent() {
     const ACCENT: &str = "#244EDD";
     assert!(!svg(DEVELOP).contains(ACCENT));
     // Its curve, its line, its name and its commit, drawn with an outline.
-    assert_eq!(svg(&format!("{DEVELOP}highlight develop")).matches(ACCENT).count(), 5);
+    assert_eq!(svg(&DEVELOP.replace("[from", "[highlight, from")).matches(ACCENT).count(), 5);
 }
 
 struct Random(u64);
@@ -129,12 +129,12 @@ fn random_history(seed: u64) -> String {
     const TITLES: [&str; 5] = ["develop", "feature/search", "hotfix/expired-token", "release/2.4", "ci"];
     let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 3);
     let count = 2 + random.below(29);
-    let mut source = format!("git-graph \"Random {seed}\"\nbranch b0 title \"main\"\ncommit b0 \"Start\"\n");
+    let mut source = format!("git-graph \"Random {seed}\"\nbranch b0 \"main\"\ncommit b0 \"Start\"\n");
     // The commits that each branch holds: a merge has to bring a new one.
     let mut held = vec![BTreeSet::from([0])];
     for commit in 1..count {
         let extra = match random.below(4) {
-            0 => format!("\"{}\" tag \"{commit}.0.0\"", random.pick(&MESSAGES)),
+            0 => format!("\"{}\" [tag: \"{commit}.0.0\"]", random.pick(&MESSAGES)),
             _ => format!("\"{}\"", random.pick(&MESSAGES)),
         };
         let branches = held.len();
@@ -144,12 +144,12 @@ fn random_history(seed: u64) -> String {
             0 | 1 if branches < 8 => {
                 let title = random.pick(&TITLES);
                 let _ =
-                    writeln!(source, "branch b{branches} from b{branch} title \"{title}\"\ncommit b{branches} {extra}");
+                    writeln!(source, "branch b{branches} \"{title}\" [from: b{branch}]\ncommit b{branches} {extra}");
                 held.push(held[branch].clone());
                 held[branches].insert(commit);
             }
             2 | 3 if !held[other].is_subset(&held[branch]) => {
-                let _ = writeln!(source, "merge b{other} into b{branch} {extra}");
+                let _ = writeln!(source, "b{other} -> b{branch} {extra}");
                 let brought = held[other].clone();
                 held[branch].extend(brought);
                 held[branch].insert(commit);
@@ -279,7 +279,7 @@ fn nothing_touches_a_text() {
     for seed in 0..80 {
         let source = random_history(seed);
         audit(&svg(&source)).unwrap_or_else(|problem| panic!("{problem}\n{source}"));
-        commits += source.matches("commit ").count();
+        commits += source.matches("commit ").count() + source.matches("->").count();
     }
     assert!(commits > 500, "the histories are long enough to mean something");
 }

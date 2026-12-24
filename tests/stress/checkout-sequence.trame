@@ -1,13 +1,13 @@
 sequence "Checkout with strong authentication"
 
 person buyer
-service shop icon browser
-service gateway title "API gateway" icon gateway
+service shop [icon: browser]
+service gateway "API gateway" [icon: gateway]
 service orders
 service stock
 service payments
-external bank title "Issuing bank"
-queue bus title "Event bus"
+external bank "Issuing bank"
+queue bus "Event bus"
 
 buyer -> shop "confirm the basket"
 shop -> gateway "POST /orders"
@@ -23,17 +23,19 @@ orders ..> gateway "202 with the challenge"
 gateway ..> shop "challenge address"
 shop ..> buyer "show the challenge"
 
-section "Strong authentication"
-buyer -> bank "one-time code"
-bank ..> buyer "accepted"
-bank ->> payments "authorised"
-payments ->> orders "payment authorised"
+section "Strong authentication" {
+  buyer -> bank "one-time code"
+  bank ..> buyer "accepted"
+  bank ->> payments "authorised"
+  payments ->> orders "payment authorised"
+}
 
-section "Confirmation"
-orders -> payments "capture"
-payments ..> orders "captured"
-orders -> stock "confirm the reservation"
-stock ..> orders "confirmed"
-orders ->> bus "order.confirmed"
-bus ->> shop "order.confirmed"
-shop ->> buyer "confirmation page"
+section "Confirmation" {
+  orders -> payments "capture"
+  payments ..> orders "captured"
+  orders -> stock "confirm the reservation"
+  stock ..> orders "confirmed"
+  orders ->> bus "order.confirmed"
+  bus ->> shop "order.confirmed"
+  shop ->> buyer "confirmation page"
+}

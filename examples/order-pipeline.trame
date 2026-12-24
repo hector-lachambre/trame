@@ -1,18 +1,18 @@
-aws "Serverless order processing"
+aws "Serverless order processing" [legend-dashed: "Asynchronous"]
 
-person client title "Mobile application" icon aws/mobile-client
+person client "Mobile application" [icon: aws/mobile-client]
 
 cloud main {
-  service api title "API Gateway" description "REST API" icon aws/api-gateway
-  service intake title "Lambda" description "validate the order" icon aws/lambda
-  service orders title "DynamoDB" description "orders" icon aws/dynamodb
-  service events title "EventBridge" icon aws/eventbridge
-  service invoices title "Lambda" description "create the invoice" icon aws/lambda
-  service archive title "S3" description "invoices" icon aws/s3
-  service queue-shipping title "SQS" description "shipping" icon aws/sqs
+  service api "API Gateway" [description: "REST API", icon: aws/api-gateway]
+  service intake "Lambda" [description: "validate the order", icon: aws/lambda]
+  service orders "DynamoDB" [description: "orders", icon: aws/dynamodb]
+  service events "EventBridge" [icon: aws/eventbridge]
+  service invoices "Lambda" [description: "create the invoice", icon: aws/lambda]
+  service archive "S3" [description: "invoices", icon: aws/s3]
+  service queue-shipping "SQS" [description: "shipping", icon: aws/sqs]
 }
 
-external carrier title "Carrier API"
+external carrier "Carrier API"
 
 client         ->  api            "POST /orders"
 api            ->  intake
@@ -21,5 +21,3 @@ orders         ..> events         "stream"
 events         ..> invoices, queue-shipping
 invoices       ->  archive
 queue-shipping ->  carrier
-
-legend dashed "Asynchronous"

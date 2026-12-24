@@ -1,9 +1,8 @@
 states "Order lifecycle"
-highlight paid
 
-state draft description "the customer edits it"
+state draft [description: "the customer edits it"]
 state submitted
-state paid
+state paid [highlight]
 state cancelled
 
 start -> draft

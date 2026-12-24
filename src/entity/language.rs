@@ -1,0 +1,123 @@
+//! The fields of an entity, and the relations between two of them.
+
+use crate::diagnostic::{Diagnostic, Result, Span};
+use crate::grammar::*;
+use crate::model::{Count, Diagram, Edge, Endpoint, Field, Relation, Role};
+use crate::parser::Builder;
+use crate::source::{Choice, Statement, Token, Word};
+
+const KEY: Choice = Choice::flag("key");
+const UNIQUE: Choice = Choice::flag("unique");
+const NULL: Choice = Choice::flag("null");
+const REF: Choice = Choice::word("ref", "customer");
+const LABEL: Choice = Choice::text("label");
+
+pub const GRAMMAR: Grammar = Grammar {
+    options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    keywords: &[&[own("entity", &[DESCRIPTION, HIGHLIGHT], entity), GROUP, GRID]],
+    link: Some((relation, &[])),
+    check_link,
+    ..Grammar::GRAPH
+};
+
+fn entity(builder: &mut Builder, mut statement: Statement) -> Result<()> {
+    let block = statement.block.take();
+    let node = builder.element("entity", Role::Entity, Icon::None, &mut statement)?;
+    statement.end()?;
+    let Some(block) = block else { return Ok(()) };
+    let name = builder.diagram.nodes[node].name.clone();
+    if let Some(at) = statement.options.span(DESCRIPTION.name) {
+        return Err(Diagnostic::at(at, format!("`{name}` has a description and fields"))
+            .help("a table has no room for a description: keep one of them"));
+    }
+    let mut fields: Vec<(Field, Statement)> = Vec::new();
+    for mut statement in block {
+        let field = field(&mut statement)?;
+        if fields.iter().any(|(other, _)| other.name == field.name) {
+            let message = format!("`{name}` already has a field `{}`", field.name);
+            return Err(Diagnostic::at(statement.span, message));
+        }
+        fields.push((field, statement));
+    }
+    let keys = fields.iter().filter(|(field, _)| field.key).count();
+    for (field, Statement { options, span: at, .. }) in &fields {
+        let Some(target) = options.value(REF.name) else { continue };
+        let is_alone = field.unique || (field.key && keys == 1);
+        let relation = Relation {
+            from: if field.null { Count::ZeroOrOne } else { Count::One },
+            to: if is_alone { Count::ZeroOrOne } else { Count::ZeroOrMany },
+        };
+        relate(builder, &target, &(name.clone(), *at), relation, options.text(LABEL.name), target.1)?;
+    }
+    builder.diagram.nodes[node].fields = fields.into_iter().map(|(field, _)| field).collect();
+    Ok(())
+}
+
+/// `customer_id uuid [null, ref: customer, label: "places"]`.
+fn field(statement: &mut Statement) -> Result<Field> {
+    let (name, _) = statement.words.expect("the name of a field")?;
+    // A type of several words is a text.
+    let kind = statement.words.word().map(|(kind, _)| kind).or_else(|| statement.text());
+    if let Some(Token::Word(word)) = statement.words.peek() {
+        let error = Diagnostic::at(statement.words.here(), format!("`{word}` says nothing about a field"));
+        return Err(error.help("after its name and its type, a field has options: `[key]`, `[unique]`, `[null]`"));
+    }
+    if statement.words.peek().is_some_and(Token::is_link) {
+        return Err(Diagnostic::at(statement.words.here(), "a field points to an entity with an option")
+            .help("write `[ref: customer]`"));
+    }
+    statement.end()?;
+    let options = &statement.options;
+    options.check("a field", &[KEY, UNIQUE, NULL, REF, LABEL])?;
+    let has = |choice: Choice| options.has(choice.name);
+    if has(KEY) && has(NULL) {
+        return Err(Diagnostic::at(statement.span, "a key is never null").help("remove `key` or `null`"));
+    }
+    if let Some(span) = options.span(LABEL.name).filter(|_| !has(REF)) {
+        return Err(Diagnostic::at(span, "this label belongs to no relation").help("add the entity: `[ref: customer]`"));
+    }
+    Ok(Field { name, kind, key: has(KEY), unique: has(UNIQUE), null: has(NULL), foreign: has(REF) })
+}
+
+/// `customer 1 -- * order "places"`.
+fn relation(builder: &mut Builder, mut statement: Statement) -> Result<()> {
+    const EXAMPLE: &str = "write how many on each side: `customer 1 -- * order`";
+    let words = &mut statement.words;
+    let from = words.expect("the first entity")?;
+    if matches!(words.peek(), Some(Token::Arrow { .. } | Token::Send | Token::Comma)) {
+        return Err(Diagnostic::at(words.here(), "entities are joined by relations").help(EXAMPLE));
+    }
+    let missing = |span: Span| Diagnostic::at(span, "expected `1`, `0..1`, `*` or `1..*`").help(EXAMPLE);
+    let first = words.count().ok_or_else(|| missing(words.here()))?;
+    if !words.take(&Token::Relation) {
+        return Err(Diagnostic::at(words.here(), "expected `--`").help(EXAMPLE));
+    }
+    let second = words.count().ok_or_else(|| missing(words.here()))?;
+    let to = words.expect("the other entity")?;
+    let label = statement.text();
+    statement.end()?;
+    relate(builder, &from, &to, Relation { from: first, to: second }, label, from.1)
+}
+
+fn relate(
+    builder: &mut Builder,
+    from: &Word,
+    to: &Word,
+    relation: Relation,
+    label: Option<String>,
+    span: Span,
+) -> Result<()> {
+    let label = label.filter(|label| !label.is_empty());
+    builder.join(from, to, Edge { label, relation: Some(relation), ..Edge::new(span) })
+}
+
+fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {
+    for end in [edge.from, edge.to] {
+        if let Endpoint::Group(group) = end {
+            let name = &diagram.groups[group].name;
+            return Err(Diagnostic::at(edge.span, format!("`{name}` is a group, and only entities have relations"))
+                .help("write the relation with one of its entities"));
+        }
+    }
+    Ok(())
+}

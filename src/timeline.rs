@@ -3,6 +3,7 @@
 //! Every section has its own line and its own rows, and all of them share the scale.
 
 pub mod calendar;
+mod language;
 mod scale;
 
 use crate::geometry::{Point, Rect, Size};
@@ -12,6 +13,7 @@ use crate::svg::{Anchor, Canvas, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, GROUP_TITLE, Style, Weight};
 use crate::theme::Theme;
 use calendar::{Common, Dates};
+pub use language::GRAMMAR;
 use scale::{CLOSE, CUT, Mark, Scale, Tick};
 
 const NAME: Style = Style { size: 19.0, weight: Weight::SemiBold, line_height: 24.0 };

@@ -1,16 +1,16 @@
-timeline "Checkout incident of 12 May"
-subtitle "Payments refused for 43 minutes after a configuration change"
-highlight rollback
+timeline "Checkout incident of 12 May" [
+  subtitle: "Payments refused for 43 minutes after a configuration change"
+]
 
-event deploy 14:02 title "Release 4.18 deployed" description "new connection pool settings"
-event first-errors 14:06 title "First payment errors"
-event alert 14:11 title "Alert on the error rate" description "5% of the payments refused"
-event incident-open 14:14 title "Incident opened" description "severity 1"
-event pool-full 14:26 title "Cause identified" description "connection pool exhausted"
-event rollback 14:41 title "Rollback started"
-event recovery 14:49 title "Error rate back to normal"
-event closed 15:20 title "Incident closed"
+event 14:02 "Release 4.18 deployed" [description: "new connection pool settings"]
+event 14:06 "First payment errors"
+event 14:11 "Alert on the error rate" [description: "5% of the payments refused"]
+event 14:14 "Incident opened" [description: "severity 1"]
+event 14:26 "Cause identified" [description: "connection pool exhausted"]
+event 14:41 "Rollback started" [highlight]
+event 14:49 "Error rate back to normal"
+event 15:20 "Incident closed"
 
-period outage 14:06 to 14:49 title "Payments refused"
-period status-page 14:16 to 15:20 title "Status page set to degraded"
-period traffic-shift 14:30 to 14:38 title "Traffic moved to the second region" description "no effect"
+period 14:06..14:49 "Payments refused"
+period 14:16..15:20 "Status page set to degraded"
+period 14:30..14:38 "Traffic moved to the second region" [description: "no effect"]

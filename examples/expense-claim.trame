@@ -1,18 +1,17 @@
 swimlane "Expense claim"
-highlight approve
 
 lane employee {
-  step submit title "Submit the claim"
-  step correct title "Correct the claim"
+  step submit "Submit the claim"
+  step correct "Correct the claim"
 }
 
 lane manager {
-  decision approve title "Within budget?"
+  decision approve "Within budget?" [highlight]
 }
 
-lane finance title "Finance team" {
-  step pay title "Pay the claim"
-  event paid title "Claim paid"
+lane finance "Finance team" {
+  step pay "Pay the claim"
+  event paid "Claim paid"
 }
 
 submit -> approve

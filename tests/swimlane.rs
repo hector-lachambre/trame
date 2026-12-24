@@ -12,11 +12,11 @@ lane employee {
   step correct
 }
 lane manager {
-  decision approve title \"Within budget?\"
+  decision approve \"Within budget?\"
 }
-lane finance title \"Finance team\" icon file {
+lane finance \"Finance team\" [icon: file] {
   step pay
-  event paid title \"Claim paid\"
+  event paid \"Claim paid\"
 }
 submit -> approve
 approve -> pay \"yes\"
@@ -42,23 +42,22 @@ fn everything_stands_in_a_lane() {
     let start = "swimlane \"T\"\nlane a {\nstep x\n}\n";
     assert_error(&format!("{start}step y"), 5, "`y` is outside the lanes", "`lane employee {`, `step y`");
     assert_error("swimlane \"T\"\nlane a {\nstep x\nlane b {\nstep y\n}\n}", 4, "inside the lane `a`", "`}`");
-    assert_error(&format!("{start}group g {{\nstep y\n}}"), 5, "has no groups", "`lane`");
-    assert_error("swimlane \"T\"\nlane a {\ngroup g {\nstep x\n}\n}", 3, "has no groups", "`lane`");
+    assert_error(&format!("{start}group g {{\nstep y\n}}"), 5, "not a statement", "`lane`");
+    assert_error("swimlane \"T\"\nlane a {\ngroup g {\nstep x\n}\n}", 3, "not a statement", "`lane`");
     assert_error(&format!("{start}lane b {{\n}}"), 5, "the lane `b` is empty", "add an element");
-    assert_error(&format!("{start}lane b {{\nstep y"), 5, "the lane `b` is never closed", "}");
-    assert_error(&format!("{start}}}"), 5, "no open lane", "");
-    assert_error("flowchart \"T\"\nlane a {\nstep x\n}", 2, "only exist in a swimlane", "`group`");
+    assert_error(&format!("{start}lane b {{\nstep y"), 5, "never closed", "}");
+    assert_error(&format!("{start}}}"), 5, "nothing to close", "");
+    assert_error("flowchart \"T\"\nlane a {\nstep x\n}", 2, "not a statement", "`swimlane`");
 }
 
 #[test]
-fn a_lane_has_a_name_a_title_and_an_icon() {
+fn a_lane_has_a_name_a_text_and_an_icon() {
     let lane = |header: &str| format!("swimlane \"T\"\n{header}\nstep x\n}}");
-    assert_error(&lane("lane \"Finance team\" {"), 2, "the name of the lane", "`lane finance title");
-    assert_error(&lane("lane finance"), 2, "expected `{`", "`lane finance title");
-    assert_error(&lane("lane finance \"Finance\" {"), 2, "has no name", "`title");
-    assert_error(&lane("lane finance description \"Paris\" {"), 2, "unknown field", "`title");
-    assert_error(&lane("lane finance icon databse {"), 2, "unknown icon", "");
-    assert_error(&lane("lane lane {"), 2, "word of the language", "`main-lane`");
+    assert_error(&lane("lane \"Finance team\" {"), 2, "the name of the lane", "`lane finance \"Finance team\"");
+    assert_error("swimlane \"T\"\nlane finance\nstep x", 2, "expected `{`", "`lane finance \"Finance team\"");
+    assert_error(&lane("lane finance [description: \"Paris\"] {"), 2, "not an option of `lane`", "`icon`");
+    assert_error(&lane("lane finance [icon: databse] {"), 2, "unknown icon", "");
+    drawn(&lane("lane lane {"), &Options::default());
     assert_error(&lane("lane x {"), 3, "declared twice", "own name");
     assert_error(&lane("lnae finance {"), 2, "not a statement", "`lane`");
 }
@@ -68,9 +67,10 @@ fn a_process_goes_one_way_from_step_to_step() {
     let start = "swimlane \"T\"\nlane a {\nstep x\n}\nlane b {\nstep y\n}\n";
     assert_error(&format!("{start}x <-> y"), 8, "goes one way", "`->`");
     assert_error(&format!("{start}x -> b"), 8, "`b` is a lane", "one of its elements");
-    assert_error(&format!("{start}links curved"), 8, "right angles", "remove");
-    assert_error(&format!("{start}highlight b"), 8, "`b` is a lane", "the one element");
-    assert_error("swimlane \"T\"\nlane a {\nservice x\n}", 3, "does not belong in `swimlane`", "`step`, `decision`");
+    let curved = start.replace("\"T\"", "\"T\" [links: curved]");
+    assert_error(&curved, 1, "`links` is not an option of `swimlane`", "`legend-dashed`");
+    assert_error(&start.replace("lane b", "lane b [highlight]"), 5, "not an option of `lane`", "`icon`");
+    assert_error("swimlane \"T\"\nlane a {\nservice x\n}", 3, "not a statement of `swimlane`", "`step`, `decision`");
     assert_eq!(drawn(&format!("{start}x ..> y"), &Options::default()).warnings.len(), 1);
 }
 
@@ -112,16 +112,16 @@ fn a_short_process_reads_from_left_to_right() {
 fn the_process_goes_straight_on_beside_what_ends() {
     let source = "swimlane \"Return\"
 lane customer {
-  step request title \"Request a return\"
-  step ship title \"Send the parcel\"
+  step request \"Request a return\"
+  step ship \"Send the parcel\"
 }
 lane support {
-  decision eligible title \"Within 30 days?\"
-  step decline title \"Decline the return\"
-  step label title \"Issue the return label\"
+  decision eligible \"Within 30 days?\"
+  step decline \"Decline the return\"
+  step label \"Issue the return label\"
 }
 lane warehouse {
-  step receive title \"Receive the parcel\"
+  step receive \"Receive the parcel\"
 }
 request -> eligible
 eligible -> decline \"no\"
@@ -139,7 +139,7 @@ fn a_long_process_reads_downward() {
     for lane in ["a", "b"] {
         let _ = writeln!(source, "lane {lane} {{");
         for step in 0..9 {
-            let _ = writeln!(source, "step {lane}{step} title \"Check the documents\"");
+            let _ = writeln!(source, "step {lane}{step} \"Check the documents\"");
         }
         source.push_str("}\n");
     }
@@ -179,17 +179,16 @@ fn center(svg: &str, text: &str) -> f64 {
 
 #[test]
 fn a_label_stays_out_of_the_titles() {
-    let source = "swimlane \"Payment\"
-legend dashed \"Record only\"
-lane customer icon person {
+    let source = "swimlane \"Payment\" [legend-dashed: \"Record only\"]
+lane customer [icon: person] {
   step pay
-  step notify title \"Notify the regional office\"
-  store contract title \"Prepare the contract\"
-  event refusal title \"Send a refusal to the applicant\"
+  step notify \"Notify the regional office\"
+  store contract \"Prepare the contract\"
+  event refusal \"Send a refusal to the applicant\"
 }
 lane legal {
   step check
-  event settle title \"Pay\"
+  event settle \"Pay\"
   step sign
 }
 pay ..> check \"within 2 months\"
@@ -248,13 +247,13 @@ fn random_process(seed: u64) -> String {
     let lanes = 1 + random.below(5);
     let count = lanes + 1 + random.below(8);
     let owners: Vec<usize> = (0..count).map(|node| if node < lanes { node } else { random.below(lanes) }).collect();
-    let mut source = format!("swimlane \"Random {seed}\"\nlegend dashed \"Record only\"\n");
+    let mut source = format!("swimlane \"Random {seed}\" [legend-dashed: \"Record only\"]\n");
     for lane in 0..lanes {
-        let icon = random.pick(&["", " icon person"]);
-        let _ = writeln!(source, "lane team-{lane} title \"{}\"{icon} {{", random.pick(&TEAMS));
+        let icon = random.pick(&["", " [icon: person]"]);
+        let _ = writeln!(source, "lane team-{lane} \"{}\"{icon} {{", random.pick(&TEAMS));
         for node in (0..count).filter(|&node| owners[node] == lane) {
             let role = random.pick(&["step", "step", "step", "decision", "event", "store"]);
-            let _ = writeln!(source, "{role} n{node} title \"{}\"", random.pick(&TITLES));
+            let _ = writeln!(source, "{role} n{node} \"{}\"", random.pick(&TITLES));
         }
         source.push_str("}\n");
     }

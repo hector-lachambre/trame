@@ -1,28 +1,28 @@
-architecture-delta "Single sign-on for the internal tools"
-subtitle "Before and after the move to one identity provider"
-highlight idp
+architecture "Single sign-on for the internal tools" [
+  delta
+  subtitle: "Before and after the move to one identity provider"
+  legend-highlight: "Signs everyone in"
+]
 
 person employee
 
-group tools title "Internal tools" {
-  service wiki description "knowledge base"
-  service tickets title "Ticketing" description "support requests"
-  service payroll description "salaries and leave"
+group tools "Internal tools" {
+  service wiki [description: "knowledge base"]
+  service tickets "Ticketing" [description: "support requests"]
+  service payroll [description: "salaries and leave"]
 }
 
-service idp title "Identity provider" description "OpenID Connect" icon key added
-store directory title "Staff directory" description "LDAP"
+service idp "Identity provider" [added, highlight, description: "OpenID Connect", icon: key]
+store directory "Staff directory" [description: "LDAP"]
 
-store wiki-users title "Wiki accounts" description "local passwords" removed
-store ticket-users title "Ticketing accounts" description "local passwords" removed
+store wiki-users "Wiki accounts" [removed, description: "local passwords"]
+store ticket-users "Ticketing accounts" [removed, description: "local passwords"]
 
 employee -> wiki, tickets, payroll
-wiki -> wiki-users removed
-tickets -> ticket-users removed
-wiki -> idp "OIDC" added
-tickets -> idp "OIDC" added
-payroll -> directory "LDAP" removed
-payroll -> idp "OIDC" added
-idp -> directory "synchronises" added
-
-legend highlight "Signs everyone in"
+wiki -> wiki-users [removed]
+tickets -> ticket-users [removed]
+wiki -> idp "OIDC" [added]
+tickets -> idp "OIDC" [added]
+payroll -> directory "LDAP" [removed]
+payroll -> idp "OIDC" [added]
+idp -> directory "synchronises" [added]

@@ -2,26 +2,38 @@
 
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::geometry::{Point, Rect, Size};
+use crate::grammar::*;
 use crate::graph::{Flow, lane_flow};
 use crate::model::{Diagram, Edge, Endpoint, Group};
 use crate::shapes::ceil8;
 use crate::svg::{Anchor, Canvas, num};
 use crate::text::{Fonts, GROUP_TITLE};
 
+pub const GRAMMAR: Grammar = Grammar {
+    // Its links always have right angles.
+    options: &[SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    keywords: &[&[STEP, DECISION, EVENT, STORE, LANE, GRID]],
+    hints: &[("group", "a swimlane has none: a `lane` gathers the steps of one person, team or system")],
+    check_place,
+    check_link,
+    check_grid,
+    ..Grammar::GRAPH
+};
+
+const LANE: Keyword = Keyword { word: "lane", options: &[ICON], ..GROUP };
+
 /// The titles wrap early: the room they take is lost for the process.
 const TITLE_LIMIT: f64 = 152.0;
-const ICON: f64 = 32.0;
+const ICON_SIZE: f64 = 32.0;
 const ICON_GAP: f64 = 6.0;
 /// Space around the titles, in the header of their lane.
 const PADDING: Size = Size { width: 24.0, height: 16.0 };
 const RADIUS: f64 = 24.0;
 const FRAME_WIDTH: f64 = 1.5;
 
-/// Refuses what cannot stand where it is written: a lane in a lane, an element outside of them, a plain group.
-pub fn check_place(what: &str, name: &str, open: Option<&Group>, span: Span) -> Result<()> {
+/// Refuses what cannot stand where it is written: a lane in a lane, an element outside of them.
+fn check_place(what: &str, name: &str, open: Option<&Group>, span: Span) -> Result<()> {
     let error = match (what, open) {
-        ("group", _) => Diagnostic::at(span, "a swimlane has no groups")
-            .help("gather the steps of one person, team or system in a `lane`"),
         ("lane", Some(open)) => Diagnostic::at(span, format!("this lane is inside the lane `{}`", open.name))
             .help("lanes follow each other: close the first one with a `}` before this line"),
         ("lane", None) | (_, Some(_)) => return Ok(()),
@@ -32,7 +44,7 @@ pub fn check_place(what: &str, name: &str, open: Option<&Group>, span: Span) -> 
 }
 
 /// Refuses the links that a process cannot have.
-pub fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {
+fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {
     for end in [edge.from, edge.to] {
         if let Endpoint::Group(lane) = end {
             let name = &diagram.groups[lane].name;
@@ -49,7 +61,7 @@ pub fn check_link(diagram: &Diagram, edge: &Edge) -> Result<()> {
 }
 
 /// Refuses a `grid` that mixes the lanes or changes their order.
-pub fn check_grid(diagram: &Diagram, span: Span) -> Result<()> {
+fn check_grid(diagram: &Diagram, span: Span) -> Result<()> {
     let cells = diagram.grid.as_deref().unwrap_or_default();
     match lane_flow(diagram, cells) {
         Some(_) => Ok(()),
@@ -65,7 +77,7 @@ fn title_lines(lane: &Group, fonts: &Fonts) -> Vec<String> {
 /// Size of the title of a lane, with its icon.
 pub fn measure_title(lane: &Group, fonts: &Fonts) -> Size {
     let lines = title_lines(lane, fonts);
-    let icon = if lane.icon.is_some() { ICON + ICON_GAP } else { 0.0 };
+    let icon = if lane.icon.is_some() { ICON_SIZE + ICON_GAP } else { 0.0 };
     Size {
         width: fonts.widest(&lines, GROUP_TITLE).ceil(),
         height: GROUP_TITLE.line_height * lines.len() as f64 + icon,
@@ -137,8 +149,8 @@ pub fn draw_title(canvas: &mut Canvas, lane: &Group, area: Rect) {
     let center = area.center().x;
     let mut top = area.y;
     if let Some(icon) = &lane.icon {
-        canvas.icon(icon, Point::new(center, top + ICON / 2.0), ICON, &theme.symbol);
-        top += ICON + ICON_GAP;
+        canvas.icon(icon, Point::new(center, top + ICON_SIZE / 2.0), ICON_SIZE, &theme.symbol);
+        top += ICON_SIZE + ICON_GAP;
     }
     let lines = title_lines(lane, canvas.fonts);
     canvas.lines(&lines, Point::new(center, top + 21.0), GROUP_TITLE, &theme.symbol, Anchor::Middle);

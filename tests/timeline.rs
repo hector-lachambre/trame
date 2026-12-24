@@ -24,63 +24,67 @@ fn assert_error(lines: &str, line: usize, message: &str, help: &str) {
 
 #[test]
 fn dates_that_do_not_exist_are_refused() {
-    assert_error("event a tomorrow", 2, "`tomorrow` is not a date", "`2026-03-15`");
-    assert_error("event a 2026-3-5", 2, "is not a date", "`2026-03-15`");
-    assert_error("event a 14:30:12", 2, "is not a date", "`14:30`");
-    assert_error("event a 2026-13", 2, "does not exist", "from 01 to 12");
-    assert_error("event a 2026-02-30", 2, "does not exist", "February 2026 has 28 days");
-    assert_error("event a 2026-03-15T24:00", 2, "does not exist", "23:59");
-    assert_error("event a 2026-03T14:30", 2, "a time but no day", "`2026-03-15T14:30`");
-    assert_error("event a 2026-03-15 14:30", 2, "in one word", "`2026-03-15T14:30`");
+    assert_error("event 2026-3-5 \"A\"", 2, "is not a date", "`2026-03-15`");
+    assert_error("event 14:30:12 \"A\"", 2, "is not a date", "`14:30`");
+    assert_error("event 2026-13 \"A\"", 2, "does not exist", "from 01 to 12");
+    assert_error("event 2026-02-30 \"A\"", 2, "does not exist", "February 2026 has 28 days");
+    assert_error("event 2026-03-15T24:00 \"A\"", 2, "does not exist", "23:59");
+    assert_error("event 2026-03T14:30 \"A\"", 2, "a time but no day", "`2026-03-15T14:30`");
+    assert_error("event 2026-03-15 14:30 \"A\"", 2, "in one word", "`2026-03-15T14:30`");
 }
 
 #[test]
-fn an_entry_has_its_name_then_its_dates() {
-    assert_error("event a", 2, "expected the date", "`event launch 2026-03-15`");
-    assert_error("event 2026-03-15 a", 2, "the name comes before", "`event launch 2026-03-15`");
-    assert_error("event a title \"A\" 2026-03-15", 2, "before `title`", "`event launch 2026-03-15`");
-    assert_error("event a 2026-01 to 2026-03", 2, "a single date", "`period`");
-    assert_error("period a 2026-01", 2, "expected `to`", "2026-01 to 2026-03");
-    assert_error("period a 2026-01 - 2026-03", 2, "does not join two dates", "2026-01 to 2026-03");
-    assert_error("period a 2026-01 to", 2, "expected its last date", "2026-01 to 2026-03");
+fn an_entry_has_its_dates_then_its_text() {
+    assert_error("event \"A\"", 2, "expected the date", "`event 2026-03-15 \"Launch\"`");
+    assert_error("event launch 2026-03-15", 2, "expected the date", "`event 2026-03-15 \"Launch\"`");
+    assert_error("event 2026-03-15", 2, "expected what happens", "`event 2026-03-15 \"Launch\"`");
+    assert_error("event 2026-03-15 launch", 2, "nothing is expected here", "");
+    assert_error("event 2026-01..2026-03 \"A\"", 2, "a single date", "`period`");
+    assert_error("period 2026-01 \"A\"", 2, "expected `..`", "2026-01..2026-03");
+    assert_error("period 2026-01 to 2026-03 \"A\"", 2, "expected `..`", "2026-01..2026-03");
+    assert_error("period 2026-01 - 2026-03 \"A\"", 2, "does not join two dates", "2026-01..2026-03");
+    assert_error("period 2026-01.. \"A\"", 2, "expected its last date", "2026-01..2026-03");
 }
 
 #[test]
 fn a_period_lasts() {
-    assert_error("period a 2026-08 to 2026-03", 2, "ends before it starts", "the first date");
-    assert_error("period a 23:50 to 00:20", 2, "ends before it starts", "write the day");
-    assert_error("period a 14:30 to 14:30", 2, "ends when it starts", "`event`");
-    svg("timeline \"T\"\nperiod a 2026-03 to 2026-03");
+    assert_error("period 2026-08..2026-03 \"A\"", 2, "ends before it starts", "the first date");
+    assert_error("period 23:50..00:20 \"A\"", 2, "ends before it starts", "write the day");
+    assert_error("period 14:30..14:30 \"A\"", 2, "ends when it starts", "`event`");
+    let tight = svg("timeline \"T\"\nperiod 2026-03..2026-03 \"A\"");
+    assert_eq!(tight, svg("timeline \"T\"\nperiod 2026-03 .. 2026-03 \"A\""), "spaces around the dots are free");
 }
 
 #[test]
 fn times_and_days_do_not_mix() {
-    assert_error("event a 2026-03-15\nevent b 14:30", 3, "has no day", "`2026-03-15T14:30`");
-    assert_error("event a 14:30\nevent b 2026-03", 3, "has a day", "`2026-03-15T14:30`");
-    assert_error("period a 14:30 to 2026-03", 2, "has a day", "`2026-03-15T14:30`");
-    svg("timeline \"T\"\nevent a 2025\nevent b 2026-03\nevent c 2026-03-15\nevent d 2026-03-15T14:30");
+    assert_error("event 2026-03-15 \"A\"\nevent 14:30 \"B\"", 3, "has no day", "`2026-03-15T14:30`");
+    assert_error("event 14:30 \"A\"\nevent 2026-03 \"B\"", 3, "has a day", "`2026-03-15T14:30`");
+    assert_error("period 14:30..2026-03 \"A\"", 2, "has a day", "`2026-03-15T14:30`");
+    let mixed = "event 2025 \"A\"\nevent 2026-03 \"B\"\nevent 2026-03-15 \"C\"\nevent 2026-03-15T14:30 \"D\"";
+    svg(&format!("timeline \"T\"\n{mixed}"));
 }
 
 #[test]
 fn a_timeline_has_only_dated_entries_and_sections() {
-    assert_error("event a 2026\nevent b 2027\na -> b", 4, "no links", "dates");
-    assert_error("event a 2026\nlinks curved", 3, "no links", "dates");
-    assert_error("event a 2026\ngrid {\na\n}", 3, "no grid", "dates");
-    assert_error("group g {\nevent a 2026\n}", 2, "no groups", "section");
-    assert_error("service a", 2, "does not belong in `timeline`", "`period`");
-    assert_error("milestone a 2026", 2, "not a statement", "`event`");
-    assert_error("section \"S\"\nsection \"R\"\nevent a 2026", 2, "is empty", "lines that follow");
-    assert_error("event a 2026\nsection \"S\"", 3, "is empty", "lines that follow");
-    assert_error("event a 2026\nsection \"漢\"\nevent b 2026", 3, "no `漢`", "");
-    let error = grid("timeline \"T\"\nevent a 2026", &Options::default()).unwrap_err();
-    assert!(error.message.contains("no grid"));
-    let error = compile("timeline \"T\"", Path::new("."), &Options::default()).unwrap_err();
-    assert!(error.help.unwrap().contains("event launch"));
+    let entry = "event 2026 \"A\"";
+    assert_error(&format!("{entry}\na -> b"), 3, "no links", "dates");
+    assert_error(&format!("{entry}\ngrid {{\na\n}}"), 3, "not a statement", "dates");
+    assert_error(&format!("group g {{\n{entry}\n}}"), 2, "not a statement", "section");
+    assert_error("service a", 2, "not a statement of `timeline`", "`period`");
+    assert_error("milestone 2026", 2, "not a statement", "`event`");
+    assert_error("section \"S\" {\n}", 2, "is empty", "between its braces");
+    assert_error(&format!("section \"S\"\n{entry}"), 2, "between braces", "section \"S\" {");
+    assert_error(&format!("section \"S\" {{\n{entry}\n}}\n{entry}"), 5, "outside of it", "of its own");
+    assert_error(&format!("section \"漢\" {{\n{entry}\n}}"), 2, "no `漢`", "");
+    let error = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap_err();
+    assert!(error("timeline \"T\" [links: curved]").message.contains("`links` is not an option of `timeline`"));
+    assert!(error("timeline \"T\"").help.unwrap().contains("event 2026-03-15"));
+    assert!(grid("timeline \"T\"\nevent 2026 \"A\"", &Options::default()).unwrap_err().message.contains("no grid"));
 }
 
 #[test]
 fn other_kinds_have_no_periods() {
-    let source = "architecture \"T\"\nperiod a 2026-01 to 2026-03";
+    let source = "architecture \"T\"\nperiod 2026-01..2026-03 \"A\"";
     let error = compile(source, Path::new("."), &Options::default()).unwrap_err();
     assert!(error.help.unwrap().contains("`timeline`"));
 }
@@ -106,8 +110,8 @@ fn bars(svg: &str) -> Vec<(f64, f64)> {
 
 #[test]
 fn a_period_includes_its_last_month() {
-    let bars = bars(&svg("timeline \"T\"\nperiod a 2026-01 to 2026-03\nperiod b 2026-04 to 2026-04\n\
-                          period c 2026-04-01 to 2026-04-30\nperiod d 2026-04-01T00:00 to 2026-05-01T00:00"));
+    let bars = bars(&svg("timeline \"T\"\nperiod 2026-01..2026-03 \"a\"\nperiod 2026-04..2026-04 \"b\"\n\
+                          period 2026-04-01..2026-04-30 \"c\"\nperiod 2026-04-01T00:00..2026-05-01T00:00 \"d\""));
     let [a, b, c, d] = bars[..] else { panic!("{bars:?}") };
     assert!((b.0 - a.1 - 4.0).abs() < 0.02, "the first one stops where the second one starts: {bars:?}");
     assert!((b, c) == (c, d), "three ways to write April: {bars:?}");
@@ -115,17 +119,17 @@ fn a_period_includes_its_last_month() {
 
 #[test]
 fn positions_are_proportional_to_time() {
-    let bars = bars(&svg("timeline \"T\"\nperiod a 2026-01-01 to 2026-01-10\nperiod b 2026-01-11 to 2026-01-30"));
+    let bars = bars(&svg("timeline \"T\"\nperiod 2026-01-01..2026-01-10 \"a\"\nperiod 2026-01-11..2026-01-30 \"b\""));
     let width = |bar: (f64, f64)| bar.1 - bar.0 + 4.0;
     assert!((2.0 * width(bars[0]) - width(bars[1])).abs() < 0.05, "{bars:?}");
 }
 
 #[test]
 fn an_empty_stretch_is_cut_only_when_the_rest_cannot_be_read() {
-    let incident = "event a 2026-03-12T10:00\nevent b 2026-03-12T10:20\nevent c 2026-03-12T10:45";
+    let incident = "event 2026-03-12T10:00 \"a\"\nevent 2026-03-12T10:20 \"b\"\nevent 2026-03-12T10:45 \"c\"";
     assert!(!svg(&format!("timeline \"T\"\n{incident}")).contains(" days<"));
-    assert!(svg(&format!("timeline \"T\"\nevent before 2026-02-10T10:00\n{incident}")).contains(">over 29 days<"));
-    let sparse = svg("timeline \"T\"\nevent a 1990\nevent b 2020\nevent c 2024");
+    assert!(svg(&format!("timeline \"T\"\nevent 2026-02-10T10:00 \"before\"\n{incident}")).contains(">over 29 days<"));
+    let sparse = svg("timeline \"T\"\nevent 1990 \"a\"\nevent 2020 \"b\"\nevent 2024 \"c\"");
     assert!(!sparse.contains("years<"), "every event can be told apart on the whole scale");
 }
 
@@ -133,8 +137,8 @@ fn an_empty_stretch_is_cut_only_when_the_rest_cannot_be_read() {
 fn a_crowd_of_events_puts_its_dates_beside_the_titles() {
     let height = |svg: &str| boxes(svg).0.height();
     let events = |count: usize| {
-        let event = |i: usize| format!("event e{i} 14:{:02} title \"Storage node {i} down\"\n", 2 * i);
-        format!("timeline \"T\"\n{}event last 14:40", (0..count).map(event).collect::<String>())
+        let event = |i: usize| format!("event 14:{:02} \"Storage node {i} down\"\n", 2 * i);
+        format!("timeline \"T\"\n{}event 14:40 \"last\"", (0..count).map(event).collect::<String>())
     };
     let baselines = |count: usize| {
         let svg = svg(&events(count));
@@ -184,28 +188,31 @@ fn random_timeline(seed: u64) -> String {
         3 => format!("2026-03-{:02}T{:02}:{:02}", 1 + random.below(span) / 9, random.below(24), random.below(60)),
         _ => format!("{:02}:{:02}", 9 + random.below(span) / 9, random.below(60)),
     };
-    let mut source = format!("timeline \"Random {seed}\"\nsubtitle \"Every precision\"\n");
-    if random.below(2) == 0 {
-        source.push_str("highlight n0\nlegend highlight \"Release\"\n");
-    }
+    let is_highlighted = random.below(2) == 0;
+    let legend = if is_highlighted { ", legend-highlight: \"Release\"" } else { "" };
+    let mut source = format!("timeline \"Random {seed}\" [subtitle: \"Every precision\"{legend}]\n");
+    let mut in_section = false;
     for entry in 0..1 + random.below(25) {
         if random.below(7) == 0 {
-            let _ = writeln!(source, "section \"Part {entry}\"");
+            let _ = writeln!(source, "{}section \"Part {entry}\" {{", if in_section { "}\n" } else { "" });
+            in_section = true;
         }
         let (title, description) = (TITLES[random.below(TITLES.len())], DESCRIPTIONS[random.below(DESCRIPTIONS.len())]);
         let (mut from, mut to) = (date(random), date(random));
         if from > to {
             std::mem::swap(&mut from, &mut to);
         }
-        let dates = if from == to || random.below(2) == 0 {
-            format!("event n{entry} {from}")
-        } else {
-            format!("period n{entry} {from} to {to}")
-        };
-        let icon = if random.below(5) == 0 { " icon check" } else { "" };
-        let description =
-            if description.is_empty() { String::new() } else { format!(" description \"{description}\"") };
-        let _ = writeln!(source, "{dates} title \"{title}\"{description}{icon}");
+        let dates =
+            if from == to || random.below(2) == 0 { format!("event {from}") } else { format!("period {from}..{to}") };
+        let mut options = Vec::new();
+        options.extend((random.below(5) == 0).then(|| "icon: check".to_owned()));
+        options.extend((!description.is_empty()).then(|| format!("description: \"{description}\"")));
+        options.extend((is_highlighted && entry == 0).then(|| "highlight".to_owned()));
+        let options = if options.is_empty() { String::new() } else { format!(" [{}]", options.join(", ")) };
+        let _ = writeln!(source, "{dates} \"{title}\"{options}");
+    }
+    if in_section {
+        source.push_str("}\n");
     }
     source
 }

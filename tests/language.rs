@@ -20,33 +20,87 @@ fn a_typo_is_suggested() {
     let start = "architecture \"T\"\n";
     assert_error(&format!("{start}service gateway\ngatway -> gateway"), 3, "`gatway` is not declared", "`gateway`");
     assert_error(&format!("{start}servise api"), 2, "`servise` is not a statement", "`service`");
-    assert_error(&format!("{start}service api titel \"API\""), 2, "unknown field `titel`", "`title`");
-    assert_error(&format!("{start}service api icon browzer"), 2, "unknown icon", "`icon browser`");
-    assert_error(&format!("{start}service api icon aws/lamda"), 2, "unknown icon", "aws/lambda");
+    assert_error(&format!("{start}service api [icno: browser]"), 2, "`icno` is not an option of `service`", "`icon`");
+    assert_error(&format!("{start}service api [icon: browzer]"), 2, "unknown icon", "`icon: browser`");
+    assert_error(&format!("{start}service api [icon: aws/lamda]"), 2, "unknown icon", "aws/lambda");
+    assert_error("architecture \"T\" [subtitel: \"S\"]", 1, "`subtitel` is not an option", "`subtitle`");
 }
 
 #[test]
 fn structural_mistakes_are_refused() {
     let start = "architecture \"T\"\n";
     assert_error("service api", 1, "not a kind of diagram", "`flowchart`");
+    assert_error("", 1, "starts with its kind", "`architecture \"Order processing\"`");
+    assert_error("architecture", 1, "expected the title", "double quotes");
     assert_error(&format!("{start}service a\nservice a"), 3, "declared twice", "own name");
     assert_error(&format!("{start}group g {{\nservice a"), 2, "never closed", "}");
-    assert_error(&format!("{start}highlight a\nservice a\nhighlight a"), 4, "given twice", "keep one");
+    assert_error(&format!("{start}service a\n}}"), 3, "nothing to close", "remove");
+    assert_error(&format!("{start}service a [highlight]\nservice b [highlight]"), 3, "line 2 is already", "keep");
+    assert_error(&format!("{start}service a {{\nservice b\n}}"), 2, "cannot hold anything", "braces");
     assert_error(&format!("{start}service a\na -> a"), 3, "to itself", "description");
     assert_error(&format!("{start}group g {{\nservice a\n}}\na -> g"), 5, "something it contains", "elements");
-    assert_error(&format!("{start}service a\nlegend dashed \"Later\""), 3, "never uses", "remove");
+    assert_error("architecture \"T\" [legend-dashed: \"Later\"]\nservice a", 1, "never uses", "remove");
 }
 
 #[test]
-fn a_text_without_a_name_is_refused() {
-    assert_error("architecture \"T\"\nservice a \"A\"", 2, "has no name", "`title");
-    assert_error("architecture \"T\"\ngroup g \"G\" {\nservice a\n}", 2, "has no name", "`title");
+fn the_parts_of_a_statement_keep_their_order() {
+    let service = |rest: &str| format!("architecture \"T\"\nservice api {rest}");
+    assert_error(&service("icon browser"), 2, "nothing is expected here", "between brackets");
+    assert_error(&service("[highlight] \"API\""), 2, "the text comes before the options", "");
+    assert_error(&service("\"API\" \"validates\""), 2, "a single text", "options");
+    assert_error(&service("[highlight] [icon: browser]"), 2, "already written", "same brackets");
+    assert_error(&service("icon: browser"), 2, "unexpected character `:`", "`[icon: browser]`");
+    let labelled = "architecture \"T\"\nservice a\nservice b\na -> b: \"x\"";
+    assert_error(labelled, 4, "unexpected character `:`", "between double quotes");
+}
+
+#[test]
+fn options_are_checked() {
+    let service = |options: &str| format!("architecture \"T\"\nservice api {options}\nservice b");
+    assert_error(&service("[]"), 2, "nothing between these brackets", "remove");
+    assert_error(&service("[highlight"), 2, "never closed", "`]`");
+    assert_error(&service("[\n  highlight\n  icon: browser"), 2, "never closed", "`]`");
+    assert_error(&service("[highlight icon: browser]"), 2, "expected a comma", "`[highlight, icon: browser]`");
+    assert_error(&service("[icon: browser, icon: key]"), 2, "`icon` is given twice", "keep one");
+    assert_error(&service("[icon]"), 2, "`icon` has no value", "`[icon: browser]`");
+    assert_error(&service("[icon:]"), 2, "expected the value of `icon`", "");
+    assert_error(&service("[icon: \"browser\"]"), 2, "is a word", "without quotes");
+    assert_error(&service("[description: fast]"), 2, "is a text", "double quotes");
+    assert_error(&service("[highlight: yes]"), 2, "`highlight` has no value", "`[highlight]`");
+    assert_error(&service("[\"validates\"]"), 2, "this text has no name", "description");
+}
+
+#[test]
+fn options_hold_on_one_line_or_on_several() {
+    let svg = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    let start = "architecture \"T\"\nservice order-api";
+    let one = svg(&format!("{start} [highlight, icon: browser, description: \"a [b], c: {{d}}\"]"));
+    let lines = "[\n  description: \"a [b], c: {d}\"  # a comment\n\n  icon: browser,\n  highlight\n]";
+    assert_eq!(one, svg(&format!("{start} {lines}")));
+    assert_eq!(one, svg(&format!("{start}[highlight,icon:browser,description:\"a [b], c: {{d}}\",]")));
+    assert_eq!(one, svg(&format!("{start} \"Order API\" {lines}")), "a title has a default");
 }
 
 #[test]
 fn names_follow_one_convention() {
     assert_error("architecture \"T\"\nservice Order_API", 2, "not a valid name", "`order-api`");
-    assert_error("architecture \"T\"\nservice title", 2, "word of the language", "`main-title`");
+}
+
+#[test]
+fn the_words_of_the_language_are_names_like_any_other() {
+    let compiles = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap();
+    compiles(
+        "architecture \"T\"\nservice service\ngroup grid {\nstore group\n}\nservice, grid -> highlight\nqueue highlight",
+    );
+    compiles("entities \"T\"\nentity branch\nentity copy\nbranch 1 -- * copy \"holds\"");
+    compiles("sequence \"T\"\nservice alt\nservice else\nopt \"x\" {\nalt -> else\n}\nelse ..> alt");
+}
+
+#[test]
+fn blocks_can_stand_on_one_line() {
+    let svg = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    let lines = "architecture \"T\"\ngroup g {\nservice a\n}\nservice b\na -> b";
+    assert_eq!(svg(lines), svg(&lines.replace("{\nservice a\n}", "{ service a }")));
 }
 
 #[test]
@@ -57,10 +111,11 @@ fn arrows_of_other_languages_are_explained() {
 
 #[test]
 fn each_kind_has_its_vocabulary() {
-    assert_error("architecture \"T\"\ndecision ok", 2, "does not belong in `architecture`", "`flowchart`");
-    assert_error("architecture \"T\"\nvpc main {\nservice a\n}", 2, "only exists in an AWS diagram", "`aws`");
-    assert_error("aws \"T\"\nstore orders", 2, "does not belong in `aws`", "aws/dynamodb");
+    assert_error("architecture \"T\"\ndecision ok", 2, "not a statement of `architecture`", "`flowchart`");
+    assert_error("architecture \"T\"\nvpc main {\nservice a\n}", 2, "not a statement of `architecture`", "`aws`");
+    assert_error("aws \"T\"\nstore orders", 2, "not a statement of `aws`", "aws/dynamodb");
     assert_error("aws \"T\"\nservice orders", 2, "has no icon", "aws/lambda");
+    assert_error("aws \"T\"\nservice orders [highlight, icon: aws/lambda]", 2, "not an option", "`icon`");
 }
 
 #[test]
@@ -69,17 +124,19 @@ fn data_models_are_checked() {
     assert_error(&format!("{start}a -> b"), 4, "joined by relations", "1 -- *");
     assert_error(&format!("{start}a 1 -- many b"), 4, "expected `1`", "1 -- *");
     assert_error(&format!("{start}group g {{\nentity c\n}}\na 1 -- * g"), 7, "is a group", "entities");
-    assert_error(&format!("{start}links curved"), 4, "right angles", "");
-    assert_error("architecture \"T\"\nservice a\nservice b\na 1 -- * b", 4, "between entities", "`a -> b`");
-    let field = |line: &str| format!("{start}entity c {{\nid uuid key\n{line}\n}}");
+    assert_error("entities \"T\" [links: curved]\nentity a", 1, "`links` is not an option", "`subtitle`");
+    assert_error("architecture \"T\"\nservice a\nservice b\na 1 -- * b", 4, "expected a link", "`a, b -> c`");
+    let field = |line: &str| format!("{start}entity c {{\nid uuid [key]\n{line}\n}}");
     assert_error(&field("id text"), 6, "already has a field", "");
-    assert_error(&field("name text primary"), 6, "says nothing about a field", "`unique`");
-    assert_error(&field("a_id uuid key null -> a"), 6, "never null", "remove");
-    assert_error(&field("a_id uuid ..> a"), 6, "with `->`", "");
-    assert_error(&field("a_id uuid -> aa"), 6, "not declared", "`a`");
+    assert_error(&field("name text unique"), 6, "says nothing about a field", "`[unique]`");
+    assert_error(&field("name text [uniqe]"), 6, "not an option of a field", "`unique`");
+    assert_error(&field("a_id uuid [key, null, ref: a]"), 6, "never null", "remove");
+    assert_error(&field("a_id uuid -> a"), 6, "with an option", "`[ref: customer]`");
+    assert_error(&field("a_id uuid [label: \"x\"]"), 6, "belongs to no relation", "ref");
+    assert_error(&field("a_id uuid [ref: aa]"), 6, "not declared", "`a`");
     assert_error(&format!("{start}entity c {{\nid uuid"), 4, "never closed", "}");
     assert_error(
-        &format!("{start}entity c description \"x\" {{\nid uuid\n}}"),
+        &format!("{start}entity c [description: \"x\"] {{\nid uuid\n}}"),
         4,
         "description and fields",
         "keep one",
@@ -93,17 +150,9 @@ fn a_reference_is_a_relation() {
     assert_eq!(svg(&format!("{start}a 1 -- * b")), svg(&format!("{start}a 1 -- 0..* b")));
     assert_ne!(svg(&format!("{start}a 1 -- * b")), svg(&format!("{start}a 1 -- 1..* b")));
     let model = |field: &str| format!("entities \"T\"\nentity a\nentity b {{\n{field}\n}}");
-    assert!(svg(&model("a_id uuid -> a")).contains(">FK<"));
-    assert!(svg(&model("a_id uuid unique -> a")).contains(">FK UK<"));
-    assert!(svg(&model("a_id uuid null -> a")).contains(">NULL<"));
-}
-
-#[test]
-fn fields_come_in_any_order_and_titles_have_a_default() {
-    let one = "architecture \"T\"\nservice order-api description \"validates\" icon browser";
-    let other = "architecture \"T\"\nservice order-api icon browser title \"Order API\" description \"validates\"";
-    let svg = |source| compile(source, Path::new("."), &Options::default()).unwrap().svg;
-    assert_eq!(svg(one), svg(other));
+    assert!(svg(&model("a_id uuid [ref: a]")).contains(">FK<"));
+    assert!(svg(&model("a_id uuid [unique, ref: a]")).contains(">FK UK<"));
+    assert!(svg(&model("a_id uuid [null, ref: a]")).contains(">NULL<"));
 }
 
 #[test]
@@ -112,7 +161,8 @@ fn an_unexplained_dashed_link_is_a_warning() {
     let source = "architecture \"T\"\nservice a\nservice b\na ..> b";
     assert_eq!(warnings(source).len(), 1);
     assert!(warnings(source)[0].render("t.trame", source).starts_with("warning: "));
-    assert!(warnings(&format!("{source}\nlegend dashed \"Later\"")).is_empty());
+    let explained = source.replace("\"T\"", "\"T\" [legend-dashed: \"Later\"]");
+    assert!(warnings(&explained).is_empty());
 }
 
 #[test]
@@ -121,6 +171,7 @@ fn grid_mistakes_are_refused() {
     assert_error(&format!("{nodes}grid {{\na\n}}"), 3, "no cell", "row");
     assert_error(&format!("{nodes}grid {{\na b\na\n}}"), 6, "1 cells", "`.`");
     assert_error(&format!("{nodes}grid {{\na b\n. a\n}}"), 5, "rectangle", "adjacent");
+    assert_error(&format!("{nodes}grid {{\na b\n}}\ngrid {{\nb a\n}}"), 7, "already has a grid", "keep one");
 }
 
 #[test]
@@ -153,8 +204,14 @@ fn a_lock_survives_a_new_wording_and_not_a_new_structure() {
     };
     let kept = "grid {\n  c  a  b\n}\n";
     assert_eq!(composition(source, &lock), kept);
-    assert_eq!(composition(&source.replace("service b", "service b title \"Billing\" icon browser"), &lock), kept);
-    assert_eq!(composition(&format!("{source}\nhighlight a\nlinks curved"), &lock), kept);
+    assert_eq!(composition(&source.replace("service b", "service b \"Billing\" [icon: browser]"), &lock), kept);
+    assert_eq!(
+        composition(
+            &source.replace("\"T\"", "\"T\" [links: curved]").replace("service a", "service a [highlight]"),
+            &lock
+        ),
+        kept
+    );
 
     let recomposed = |source: &str, lock: &str| with_lock(source, lock).lock.is_some();
     assert!(!recomposed(source, &lock));

@@ -1,11 +1,9 @@
-states "Client connection"
-subtitle "Reconnection after a network failure"
-highlight connected
+states "Client connection" [subtitle: "Reconnection after a network failure"]
 
 state disconnected
-state connecting description "handshake in progress"
-state connected description "messages flow both ways"
-state waiting title "Waiting to retry" description "delay doubled each time"
+state connecting [description: "handshake in progress"]
+state connected [highlight, description: "messages flow both ways"]
+state waiting "Waiting to retry" [description: "delay doubled each time"]
 state closed
 
 start -> disconnected

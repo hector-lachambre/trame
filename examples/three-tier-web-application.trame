@@ -1,32 +1,34 @@
-aws "Three-tier web application"
-subtitle "Two Availability Zones, one of them can fail"
+aws "Three-tier web application" [
+  subtitle: "Two Availability Zones, one of them can fail"
+  legend-dashed: "Asynchronous"
+]
 
-person visitor title "Visitors" icon aws/users
-service dns title "Route 53" icon aws/route-53
-service cdn title "CloudFront" icon aws/cloudfront
+person visitor "Visitors" [icon: aws/users]
+service dns "Route 53" [icon: aws/route-53]
+service cdn "CloudFront" [icon: aws/cloudfront]
 
 cloud main {
-  region paris title "Region eu-west-3" {
+  region paris "Region eu-west-3" {
     vpc network {
-      service balancer title "Application Load Balancer" icon aws/elb-application-load-balancer
-      zone zone-a title "Availability Zone A" {
-        private-subnet app-a title "Application subnet" {
-          service web-a title "Fargate" description "web, API" icon aws/fargate
+      service balancer "Application Load Balancer" [icon: aws/elb-application-load-balancer]
+      zone zone-a "Availability Zone A" {
+        private-subnet app-a "Application subnet" {
+          service web-a "Fargate" [description: "web, API", icon: aws/fargate]
         }
-        private-subnet data-a title "Data subnet" {
-          service db-a title "Aurora" description "writer" icon aws/aurora
+        private-subnet data-a "Data subnet" {
+          service db-a "Aurora" [description: "writer", icon: aws/aurora]
         }
       }
-      zone zone-b title "Availability Zone B" {
-        private-subnet app-b title "Application subnet" {
-          service web-b title "Fargate" description "web, API" icon aws/fargate
+      zone zone-b "Availability Zone B" {
+        private-subnet app-b "Application subnet" {
+          service web-b "Fargate" [description: "web, API", icon: aws/fargate]
         }
-        private-subnet data-b title "Data subnet" {
-          service db-b title "Aurora" description "replica" icon aws/aurora
+        private-subnet data-b "Data subnet" {
+          service db-b "Aurora" [description: "replica", icon: aws/aurora]
         }
       }
     }
-    service files title "S3" description "static files" icon aws/s3
+    service files "S3" [description: "static files", icon: aws/s3]
   }
 }
 
@@ -38,5 +40,3 @@ balancer ->  web-a, web-b
 web-a    ->  db-a
 web-b    ->  db-a
 db-a     ..> db-b     "replication"
-
-legend dashed "Asynchronous"

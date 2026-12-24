@@ -1,16 +1,28 @@
 //! States: the life of an object, in the notation of UML state machines. Its start and its end are discs, and a
 //! transition can lead from a state to itself.
 
-use crate::diagnostic::{Diagnostic, Result, Span};
+use crate::diagnostic::{Diagnostic, Result};
 use crate::geometry::{Point, Rect, Side, Size};
+use crate::grammar::*;
 use crate::graph::outline;
-use crate::model::{Diagram, DiagramKind, Edge, Endpoint, GroupId, Node, NodeId, Role};
+use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, NodeId, Role};
+use crate::parser::Builder;
 use crate::shapes::{Content, on_side};
 use crate::svg::{Canvas, LINK_WIDTH, Link};
 use crate::text::{self, Fonts, LABEL};
 
-/// The words that name both ends of a life, in the links.
-const DISCS: [(&str, Role); 2] = [("start", Role::Start), ("end", Role::End)];
+pub const GRAMMAR: Grammar = Grammar {
+    options: &[SUBTITLE, THEME, LINKS, LEGEND_HIGHLIGHT],
+    keywords: &[&[STATE, GROUP, GRID]],
+    discs: &[("start", Role::Start), ("end", Role::End)],
+    own_link: OwnLink::Loop,
+    check_link: check_transition,
+    finish: settle_discs,
+    ..Grammar::GRAPH
+};
+
+const STATE: Keyword = Keyword { options: &[DESCRIPTION, HIGHLIGHT], ..element("state", Role::State, Icon::None) };
+
 /// Box of each disc.
 const START: f64 = 28.0;
 const END: f64 = 36.0;
@@ -45,58 +57,14 @@ const CLEARANCE: f64 = 9.0;
 /// What a side gains when nothing fits there.
 const GROWTH: f64 = 24.0;
 
-/// The disc that a word of a link stands for.
-pub fn disc(kind: DiagramKind, word: &str) -> Option<Role> {
-    DISCS.iter().find(|(name, _)| kind == DiagramKind::States && *name == word).map(|(_, role)| *role)
-}
-
-/// `start`, or `payment/start` inside a group: a name that no element can have.
-pub fn disc_name(diagram: &Diagram, group: Option<GroupId>, word: &str) -> String {
-    group.map_or_else(|| word.to_owned(), |group| format!("{}/{word}", diagram.groups[group].name))
-}
-
-pub fn disc_node(name: String, role: Role, parent: Option<GroupId>, span: Span) -> Node {
-    Node {
-        name,
-        role,
-        title: String::new(),
-        description: None,
-        icon: None,
-        highlighted: false,
-        fields: Vec::new(),
-        own_relation: None,
-        loops: Vec::new(),
-        change: None,
-        parent,
-        span,
-    }
-}
-
-/// `start` and `end` have no statement of their own.
-pub fn misplaced_disc(role: Role, span: Span) -> Diagnostic {
-    let (word, example) = if role == Role::Start { ("start", "start -> draft") } else { ("end", "paid -> end") };
-    Diagnostic::at(span, format!("`{word}` is only written in a transition")).help(format!("for example `{example}`"))
-}
-
-pub fn reserved_name(role: Role, span: Span) -> Diagnostic {
-    let (word, meaning) = if role == Role::Start { ("start", "initial") } else { ("end", "final") };
-    Diagnostic::at(span, format!("`{word}` is already the {meaning} state"))
-        .help("use it in a transition without declaring it, or give this one another name")
-}
-
-/// A transition goes one way, and has a single look.
-pub fn check_arrow(dashed: bool, both_ways: bool, span: Span) -> Result<()> {
-    if both_ways {
-        return Err(Diagnostic::at(span, "a transition goes one way").help("write one `->` line for each way"));
-    }
-    if dashed {
-        return Err(Diagnostic::at(span, "a dashed link means nothing between states").help("write `->`"));
-    }
-    Ok(())
-}
-
 /// Checks what a transition joins.
-pub fn check_transition(diagram: &Diagram, edge: &Edge) -> Result<()> {
+fn check_transition(diagram: &Diagram, edge: &Edge) -> Result<()> {
+    if edge.both_ways {
+        return Err(Diagnostic::at(edge.span, "a transition goes one way").help("write one `->` line for each way"));
+    }
+    if edge.dashed {
+        return Err(Diagnostic::at(edge.span, "a dashed link means nothing between states").help("write `->`"));
+    }
     let disc = |end: Endpoint| match end {
         Endpoint::Node(node) => Some(&diagram.nodes[node]).filter(|node| node.role.is_disc()),
         Endpoint::Group(_) => None,
@@ -134,22 +102,29 @@ pub fn check_transition(diagram: &Diagram, edge: &Edge) -> Result<()> {
     Ok(())
 }
 
-/// A transition of a state to itself.
-pub fn check_loop(edge: &Edge) -> Result<()> {
-    match edge.label {
-        Some(_) => Ok(()),
-        None => Err(Diagnostic::at(edge.span, "a transition to itself says nothing without its event")
-            .help("name what triggers it: `draft -> draft \"add an item\"`")),
+/// Gives each transition its final disc, and puts the initial ones first. A few transitions to `end` share a disc,
+/// more would crowd it.
+fn settle_discs(builder: &mut Builder) -> Result<()> {
+    let ends: Vec<Node> = builder.diagram.nodes.iter().filter(|node| node.role == Role::End).cloned().collect();
+    for end in ends {
+        let mut others = Vec::new();
+        let ways = builder.ends_of_links_to(&end.name);
+        if ways.len() <= SHARED_END {
+            continue;
+        }
+        for (position, way) in ways.into_iter().enumerate().skip(1) {
+            way.0 = format!("{}/{}", end.name, position + 1);
+            others.push(Node { name: way.0.clone(), span: way.1, ..end.clone() });
+        }
+        builder.diagram.nodes.append(&mut others);
     }
-}
-
-/// The discs that the transitions to `end` lead to. A few of them share one, more would crowd it.
-pub fn end_name(name: &str, position: usize, count: usize) -> String {
-    if position == 0 || count <= SHARED_END { name.to_owned() } else { format!("{name}/{}", position + 1) }
+    builder.diagram.nodes.sort_by_key(reading_order);
+    builder.index_nodes();
+    Ok(())
 }
 
 /// The initial state comes first, since everything is read from there.
-pub fn reading_order(node: &Node) -> u8 {
+fn reading_order(node: &Node) -> u8 {
     match (node.role, node.parent) {
         (Role::Start, None) => 0,
         (Role::Start, Some(_)) => 1,

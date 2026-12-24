@@ -1,6 +1,42 @@
 //! The groups of an AWS diagram, as the official icon deck draws them.
 
-use crate::model::Stroke;
+use crate::grammar::*;
+use crate::model::{Role, Stroke};
+
+pub const GRAMMAR: Grammar = Grammar {
+    // The colours of AWS already tell the services apart, so nothing is highlighted.
+    options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED],
+    keywords: &[
+        &[
+            icon("service", Icon::Required("name the AWS service: `[icon: aws/lambda]`. `trame icons aws` lists them")),
+            icon("person", Icon::Default("aws/user")),
+            icon("external", Icon::Default("aws/generic-application")),
+            Keyword { meaning: Meaning::Group(Some(&GENERIC)), ..GROUP },
+            GRID,
+        ],
+        &GROUPS,
+    ],
+    hints: &[
+        ("store", "write `service` and name what it is with an icon: `service orders [icon: aws/dynamodb]`"),
+        ("queue", "write `service` and name what it is with an icon: `service orders [icon: aws/sqs]`"),
+    ],
+    ..Grammar::GRAPH
+};
+
+const fn icon(word: &'static str, icon: Icon) -> Keyword {
+    Keyword { options: &[DESCRIPTION, ICON], ..element(word, Role::Icon, icon) }
+}
+
+/// One statement for each preset group.
+const GROUPS: [Keyword; FRAMES.len()] = {
+    let mut groups = [GROUP; FRAMES.len()];
+    let mut i = 0;
+    while i < FRAMES.len() {
+        groups[i] = Keyword { word: FRAMES[i].keyword, meaning: Meaning::Group(Some(&FRAMES[i])), ..GROUP };
+        i += 1;
+    }
+    groups
+};
 
 /// A preset group: its keyword, the title it takes when the author gives none, and its look.
 #[derive(Debug, PartialEq, Eq)]
@@ -22,7 +58,7 @@ const RED: Option<&str> = Some("#DD344C");
 const GREY: Option<&str> = Some("#7D8998");
 
 #[rustfmt::skip]
-pub const FRAMES: [Frame; 12] = [
+static FRAMES: [Frame; 12] = [
     frame("cloud", "AWS Cloud", None, Stroke::Solid, Some("aws/group-aws-cloud-logo")),
     frame("account", "AWS account", PINK, Stroke::Solid, Some("aws/group-aws-account")),
     frame("region", "Region", TEAL, Stroke::Dotted, Some("aws/group-region")),
@@ -38,7 +74,7 @@ pub const FRAMES: [Frame; 12] = [
 ];
 
 /// What `group` gives in an AWS diagram.
-pub const GENERIC: Frame = frame("group", "", GREY, Stroke::Dashed, None);
+static GENERIC: Frame = frame("group", "", GREY, Stroke::Dashed, None);
 
 const fn frame(
     keyword: &'static str,
@@ -48,10 +84,6 @@ const fn frame(
     icon: Option<&'static str>,
 ) -> Frame {
     Frame { keyword, title, color, stroke, icon }
-}
-
-pub fn frame_of(keyword: &str) -> Option<&'static Frame> {
-    FRAMES.iter().find(|frame| frame.keyword == keyword)
 }
 
 #[cfg(test)]

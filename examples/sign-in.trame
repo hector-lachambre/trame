@@ -1,8 +1,8 @@
 sequence "Sign in with an organisation account"
 
-person browser icon browser
-service app title "Application"
-service provider title "Identity provider" icon key
+person browser [icon: browser]
+service app "Application"
+service provider "Identity provider" [icon: key]
 store directory
 
 browser   ->  app       "open /dashboard"
@@ -12,9 +12,10 @@ provider  ->  directory "look up the account"
 directory ..> provider  "groups"
 provider  ..> browser   "302 with a code"
 
-section "Session"
-browser   ->  app       "callback with the code"
-app       ->  provider  "exchange the code"
-provider  ..> app       "ID token"
-app       ->  app       "validate the token"
-app       ..> browser   "dashboard"
+section "Session" {
+  browser   ->  app       "callback with the code"
+  app       ->  provider  "exchange the code"
+  provider  ..> app       "ID token"
+  app       ->  app       "validate the token"
+  app       ..> browser   "dashboard"
+}

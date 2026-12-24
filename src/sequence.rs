@@ -1,13 +1,17 @@
 //! Sequence diagrams: one lane per participant, one message per row.
 
+mod language;
+
 use std::collections::HashMap;
 
 use crate::geometry::{Point, Rect, Size};
-use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, NodeId, Operator, Step};
+use crate::model::{Diagram, Edge, Endpoint, Node, NodeId, Operator, Step};
 use crate::shapes::ceil8;
 use crate::svg::{Anchor, Canvas, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{DESCRIPTION, Fonts, GROUP_TITLE, LABEL, NAME, Style, Weight};
 use crate::theme::Theme;
+
+pub use language::GRAMMAR;
 
 const NARROWEST_LANE: f64 = 220.0;
 /// Wider than this, equal lanes would make the texts too small: each one takes the room it needs.
@@ -176,9 +180,6 @@ type Calls = HashMap<(Endpoint, Endpoint), usize>;
 
 /// Replies to no call.
 pub fn astray_replies(diagram: &Diagram) -> Vec<&Edge> {
-    if diagram.kind != DiagramKind::Sequence {
-        return Vec::new();
-    }
     let mut calls = Calls::new();
     // For each open fragment: the calls before it, and those that its cases can leave without a reply.
     let mut open: Vec<(Calls, Calls)> = Vec::new();

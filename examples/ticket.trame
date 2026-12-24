@@ -1,13 +1,12 @@
 flowchart "Life of a support ticket"
-highlight investigate
 
 event opened
-step triage description "priority and owner" icon mail
-decision known title "Known problem?"
-step article title "Send the article" icon file
-step investigate description "logs, traces, reproduction" icon function
-decision fixable title "Fix needed?"
-step fix title "Ship a fix" icon pipeline
+step triage [description: "priority and owner", icon: mail]
+decision known "Known problem?"
+step article "Send the article" [icon: file]
+step investigate [highlight, description: "logs, traces, reproduction", icon: function]
+decision fixable "Fix needed?"
+step fix "Ship a fix" [icon: pipeline]
 event closed
 
 opened      -> triage

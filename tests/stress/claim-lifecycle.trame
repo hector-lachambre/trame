@@ -1,18 +1,17 @@
 flowchart "Life of a claim"
-highlight assess
 
 event received
-step register description "number and owner"
-decision complete title "File complete?"
-step ask title "Ask for documents"
-decision covered title "Covered by the contract?"
-step refuse description "with the reason"
-step assess description "expert visit"
-decision fraud title "Fraud suspected?"
+step register [description: "number and owner"]
+decision complete "File complete?"
+step ask "Ask for documents"
+decision covered "Covered by the contract?"
+step refuse [description: "with the reason"]
+step assess [highlight, description: "expert visit"]
+decision fraud "Fraud suspected?"
 step investigate
-decision confirmed title "Fraud confirmed?"
-step offer description "amount and delay"
-decision accepted title "Accepted?"
+decision confirmed "Fraud confirmed?"
+step offer [description: "amount and delay"]
+decision accepted "Accepted?"
 step pay
 event closed
 received -> register

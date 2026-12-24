@@ -22,17 +22,27 @@ fn assert_error(messages: &str, line: usize, message: &str, help: &str) {
 
 #[test]
 fn mistakes_in_fragments_are_refused() {
-    assert_error("alt {\na -> b\n}", 1, "expected the condition", "alt \"");
-    assert_error("alt \"paid\"\na -> b\n}", 1, "", "");
+    assert_error("alt {\na -> b\n}", 1, "expected the condition", "double quotes");
+    assert_error("alt \"paid\"\na -> b", 1, "between braces", "alt \"");
     assert_error("alt \"[paid]\" {\na -> b\n}", 1, "brackets", "alone");
     assert_error("opt \"paid\" {\na -> b", 1, "never closed", "}");
     assert_error("opt \"paid\" {\n}", 1, "no message", "");
-    assert_error("alt \"paid\" {\na -> b\nelse\n}", 1, "no message", "");
-    assert_error("alt \"paid\" {\nelse\na -> b\n}", 2, "no message", "");
-    assert_error("loop \"twice\" {\na -> b\nelse\nb -> a\n}", 3, "cases of an `alt`", "");
-    assert_error("else \"late\"", 1, "cases of an `alt`", "");
-    assert_error("opt \"paid\" {\nsection \"Next\"\na -> b\n}", 2, "inside `opt`", "close");
-    assert_error("a -> b\n}", 2, "no open", "");
+    assert_error("alt \"paid\" {\na -> b\n} else {\n}", 3, "no message", "");
+    assert_error("alt \"paid\" {\n} else {\na -> b\n}", 1, "no message", "");
+    assert_error("loop \"twice\" {\na -> b\n} else {\nb -> a\n}", 3, "cases of an `alt`", "");
+    assert_error("else \"late\" {\na -> b\n}", 1, "not a statement", "first case of an `alt`");
+    assert_error("alt \"paid\" {\na -> b\nelse\nb -> a\n}", 3, "not a statement", "} else");
+    assert_error("a -> b\n}", 2, "nothing to close", "");
+}
+
+#[test]
+fn a_section_holds_its_messages() {
+    assert_error("section \"Next\"\na -> b", 1, "between braces", "section \"Next\" {");
+    assert_error("section \"Next\" {\n}", 1, "is empty", "");
+    assert_error("section \"Next\" {\na -> b\n}\nb ..> a", 4, "outside of it", "in a section of its own");
+    assert_error("opt \"paid\" {\nsection \"Next\" {\na -> b\n}\n}", 2, "cannot start here", "close");
+    let svg = compiled("a -> b\nsection \"Next\" {\nb -> a\n}\nsection \"Last\" {\na -> b\n}").svg;
+    assert!(svg.contains(">Next<") && svg.contains(">Last<"));
 }
 
 #[test]
@@ -41,7 +51,7 @@ fn messages_go_one_way() {
     let error = compile("architecture \"T\"\nservice a\nservice b\na ->> b", Path::new("."), &Options::default());
     assert!(error.unwrap_err().message.contains("only exists in a sequence"));
     let error = compile("flowchart \"T\"\nopt \"x\" {\nstep a\n}", Path::new("."), &Options::default());
-    assert!(error.unwrap_err().help.unwrap().contains("`decision`"));
+    assert!(error.unwrap_err().help.unwrap().contains("`sequence`"));
 }
 
 #[test]
@@ -53,7 +63,7 @@ fn a_reply_answers_a_call() {
     assert_eq!(warnings("a ->> b\nb ..> a"), 1, "an asynchronous message waits for no answer");
     assert_eq!(warnings("a ->> b\nb ->> a"), 0);
     // Each case answers the same call, and nothing is left to answer after them.
-    let cases = "a -> b\nalt \"found\" {\nb ..> a\nelse\nb ..> a\n}";
+    let cases = "a -> b\nalt \"found\" {\nb ..> a\n} else {\nb ..> a\n}";
     assert_eq!(warnings(cases), 0);
     assert_eq!(warnings(&format!("{cases}\nb ..> a")), 1);
     // The messages of an `opt` may never be sent.
@@ -62,7 +72,7 @@ fn a_reply_answers_a_call() {
 
 #[test]
 fn fragments_show_their_condition() {
-    let svg = compiled("alt \"paid\" {\na -> b\nelse\na ->> b\n}").svg;
+    let svg = compiled("alt \"paid\" {\na -> b\n} else {\na ->> b\n}").svg;
     for text in [">alt<", ">[paid]<", ">[else]<"] {
         assert!(svg.contains(text), "{text} is missing");
     }
@@ -78,8 +88,8 @@ fn random_sequences() {
     for seed in 0..200 {
         let lanes = 1 + below(9);
         let mut source = format!("sequence \"Random {seed}\"\n");
-        (0..lanes).for_each(|lane| writeln!(source, "service n{lane} title \"Participant {lane}\"").unwrap());
-        let mut open = Vec::new();
+        (0..lanes).for_each(|lane| writeln!(source, "service n{lane} \"Participant {lane}\"").unwrap());
+        let (mut open, mut in_section) = (Vec::new(), false);
         for _ in 0..2 + below(20) {
             match below(8) {
                 0 if open.len() < 4 => {
@@ -87,20 +97,23 @@ fn random_sequences() {
                     writeln!(source, "{operator} \"the first condition that holds\" {{").unwrap();
                     open.push(operator);
                 }
-                1 if open.last() == Some(&"alt") => source.push_str("else \"another one\"\n"),
+                1 if open.last() == Some(&"alt") => source.push_str("} else \"another one\" {\n"),
                 2 if !open.is_empty() => {
                     source.push_str("}\n");
                     open.pop();
                     continue;
                 }
-                3 if open.is_empty() => source.push_str("section \"Next\"\n"),
+                3 if open.is_empty() => {
+                    source.push_str(if in_section { "}\nsection \"Next\" {\n" } else { "section \"Next\" {\n" });
+                    in_section = true;
+                }
                 _ => {}
             }
             let arrow = ["->", "..>", "->>"][below(3)];
             let label = ["", "status", "a message long enough to need a second line in a dense drawing"][below(3)];
             writeln!(source, "n{} {arrow} n{} \"{label}\"", below(lanes), below(lanes)).unwrap();
         }
-        open.iter().for_each(|_| source.push_str("}\n"));
+        (0..open.len() + usize::from(in_section)).for_each(|_| source.push_str("}\n"));
         let result = compile(&source, Path::new("."), &Options::default());
         assert!(result.is_ok(), "{}\n{source}", result.unwrap_err().render("random.trame", &source));
     }

@@ -46,14 +46,14 @@ fn random_graph(seed: u64) -> String {
     let grouped = if random.below(2) == 0 { 0 } else { 2 + random.below(count - 2) };
     let style = if random.below(3) == 0 { "curved" } else { "orthogonal" };
     let (kind, roles) = KINDS[random.below(KINDS.len())];
-    let mut source = format!("{kind} \"Random {seed}\"\nlinks {style}\n");
+    let mut source = format!("{kind} \"Random {seed}\" [links: {style}]\n");
     for node in 0..count {
         if grouped > 0 && node == 1 {
-            source.push_str("group g title \"Shared platform\" {\n");
+            source.push_str("group g \"Shared platform\" {\n");
         }
         let (role, title, subtitle) = (random.pick(roles), random.pick(&TITLES), random.pick(&SUBTITLES));
-        let icon = if kind == "aws" { " icon aws/lambda" } else { "" };
-        let _ = writeln!(source, "{role} n{node} title \"{title}\" description \"{subtitle}\"{icon}");
+        let icon = if kind == "aws" { ", icon: aws/lambda" } else { "" };
+        let _ = writeln!(source, "{role} n{node} \"{title}\" [description: \"{subtitle}\"{icon}]");
         if grouped > 0 && node == grouped.min(count - 1) {
             source.push_str("}\n");
         }
@@ -86,22 +86,26 @@ fn random_model(seed: u64) -> String {
     let mut relations = String::new();
     for node in 0..count {
         if grouped > 0 && node == 1 {
-            source.push_str("group g title \"Billing\" {\n");
+            source.push_str("group g \"Billing\" {\n");
         }
         if is_conceptual || random.below(6) == 0 {
             let _ = writeln!(source, "entity n{node}");
         } else {
-            let _ = writeln!(source, "entity n{node} {{\nid uuid key");
+            let _ = writeln!(source, "entity n{node} {{\nid uuid [key]");
             for field in 0..random.below(8) {
                 let kind = random.pick(&["text", "numeric(12,2)", "timestamptz", ""]);
-                let _ = writeln!(source, "field_{field} {kind} {}", random.pick(&["", "", "unique", "null"]));
+                let _ = writeln!(source, "field_{field} {kind} {}", random.pick(&["", "", "[unique]", "[null]"]));
             }
             if random.below(5) == 0 {
-                let _ = writeln!(source, "parent_id uuid null -> n{node}");
+                let _ = writeln!(source, "parent_id uuid [null, ref: n{node}]");
             }
             if node > 0 {
                 let target = random.below(node);
-                let _ = writeln!(source, "owner_id uuid -> n{target} \"{}\"", random.pick(&["", "owns", "is part of"]));
+                let _ = writeln!(
+                    source,
+                    "owner_id uuid [ref: n{target}, label: \"{}\"]",
+                    random.pick(&["", "owns", "is part of"])
+                );
             }
             source.push_str("}\n");
         }

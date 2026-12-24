@@ -1,7 +1,7 @@
 //! Paints a laid out graph.
 
 use super::{BEND_RADIUS, Drawing, Path, lanes, outline};
-use crate::architecture_delta as delta;
+use crate::delta;
 use crate::entity;
 use crate::geometry::{Point, Rect, Size, crossing};
 use crate::model::{Change, Diagram, DiagramKind, Edge, Endpoint, Node, Role};
@@ -35,7 +35,7 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     let shift = Point::new(((width - drawing.size.width) / 2.0).round(), top);
     let drawing = drawing.clone().translated(shift);
     let edges: Vec<&Edge> = diagram.edges().collect();
-    let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
+    let is_delta = diagram.delta;
 
     if let Some(flow) = lanes::flow_of(diagram, &drawing.cells) {
         swimlane::draw_lanes(&mut canvas, &drawing.groups, drawing.lane_header, flow);

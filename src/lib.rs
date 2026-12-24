@@ -4,12 +4,15 @@
 //! owns everything that is measured: sizes, spacing, routes, labels. The same source always gives the
 //! same bytes. A composition can be kept in a lock, so that it outlives a change of wording.
 
-mod architecture_delta;
+mod architecture;
 mod aws;
+mod delta;
 pub mod diagnostic;
 mod entity;
+mod flowchart;
 mod geometry;
 mod git_graph;
+mod grammar;
 mod graph;
 mod icons;
 mod lock;
@@ -18,6 +21,7 @@ mod parser;
 mod png;
 mod sequence;
 mod shapes;
+mod source;
 mod states;
 mod svg;
 mod swimlane;
@@ -90,28 +94,24 @@ fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
     let warning = |edge: &model::Edge| {
         Diagnostic::at(edge.span, "nothing tells the reader what a dashed link means")
             .warning()
-            .help("add `legend dashed \"Asynchronous\"`, or use `->`")
+            .help("add `[legend-dashed: \"Asynchronous\"]` to the first line, or use `->`")
     };
     let astray = |edge: &model::Edge| {
         Diagnostic::at(edge.span, "this reply answers no call")
             .warning()
             .help("write `->>` for a message that waits for no answer, or `->` for a call")
     };
-    let replies = sequence::astray_replies(diagram).into_iter().map(astray);
-    dashed.map(warning).into_iter().chain(replies).chain(architecture_delta::warnings(diagram)).collect()
+    let is_sequence = diagram.kind == DiagramKind::Sequence;
+    let replies = is_sequence.then(|| sequence::astray_replies(diagram)).into_iter().flatten().map(astray);
+    dashed.map(warning).into_iter().chain(replies).chain(delta::warnings(diagram)).collect()
 }
 
 /// The composition the compiler chose, written as a `grid` block ready to paste in the source.
 pub fn grid(source: &str, options: &Options) -> Result<String> {
     let diagram = parser::parse(source)?;
-    if diagram.kind == DiagramKind::Sequence {
-        return Err(Diagnostic::new("a sequence diagram has no grid"));
-    }
-    if diagram.kind == DiagramKind::Timeline {
-        return Err(Diagnostic::new("a timeline has no grid").help("the dates decide where everything goes"));
-    }
-    if diagram.kind == DiagramKind::GitGraph {
-        return Err(Diagnostic::new("a git graph has no grid"));
+    if !diagram.kind.grammar().has_grid() {
+        return Err(Diagnostic::new(format!("`{}` has no grid", diagram.kind.name()))
+            .help("the order of the source decides where everything goes"));
     }
     let composition = compose(source, &diagram, &Fonts::new(), options)?;
     Ok(write_grid(&diagram, &composition.drawing))
@@ -141,7 +141,7 @@ fn compose(source: &str, diagram: &Diagram, fonts: &Fonts, options: &Options) ->
 fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> {
     // From 10 to 22 elements, boxes and gaps shrink so that the texts stay readable on a page.
     let is_aws = diagram.kind == DiagramKind::Aws;
-    let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
+    let is_delta = diagram.delta;
     let is_swimlane = diagram.kind == DiagramKind::Swimlane;
     let tightness = diagram.crowding();
     let text_limit = shapes::text_limit(diagram);
@@ -149,7 +149,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         diagram.nodes.iter().map(|node| shapes::measure(node, tightness, text_limit, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
     entity::settle(diagram, &mut contents, fonts);
-    architecture_delta::settle(diagram, &mut contents);
+    delta::settle(diagram, &mut contents);
     let lane_titles: Vec<Size> =
         diagram.groups.iter().filter(|_| is_swimlane).map(|lane| swimlane::measure_title(lane, fonts)).collect();
     let needs = Needs {
@@ -159,7 +159,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
             .edges()
             .map(|edge| {
                 if is_delta {
-                    return architecture_delta::label_size(edge, text::label(tightness), fonts);
+                    return delta::label_size(edge, text::label(tightness), fonts);
                 }
                 let mark = if edge.relation.is_some() { entity::READING_MARK } else { 0.0 };
                 let lines = states::label_lines(diagram.kind, edge.label.as_ref()?, fonts);
@@ -184,7 +184,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
                 .iter()
                 .map(|group| Size {
                     width: fonts.width(&group.title, GROUP_TITLE)
-                        + if is_aws { FRAME_ICON + 12.0 } else { architecture_delta::title_offset(group.change) },
+                        + if is_aws { FRAME_ICON + 12.0 } else { delta::title_offset(group.change) },
                     height: if is_aws { FRAME_ICON } else { GROUP_TITLE.line_height },
                 })
                 .collect()
@@ -206,8 +206,8 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         },
         outer_labels: diagram.kind == DiagramKind::States,
         symbol: if diagram.kind == DiagramKind::Entities { entity::SYMBOL } else { 0.0 },
-        shortest_link: if is_delta { architecture_delta::SHORTEST_LINK } else { 0.0 },
-        corner: if is_delta { architecture_delta::CORNER } else { 28.0 },
+        shortest_link: if is_delta { delta::SHORTEST_LINK } else { 0.0 },
+        corner: if is_delta { delta::CORNER } else { 28.0 },
     };
     let drawing = graph::draw(diagram, &needs)?;
     Ok((contents, drawing))

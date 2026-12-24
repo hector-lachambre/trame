@@ -1,29 +1,31 @@
-architecture-delta "Network segmentation of the payment service"
-subtitle "Security review of the first quarter"
+architecture "Network segmentation of the payment service" [
+  delta
+  subtitle: "Security review of the first quarter"
+]
 
-external partners title "Partner banks"
-person operator title "Support operator"
+external partners "Partner banks"
+person operator "Support operator"
 
-group public title "Public zone" {
-  service proxy title "Reverse proxy" description "TLS 1.2 to TLS 1.3" changed
-  service shop title "Web shop"
+group public "Public zone" {
+  service proxy "Reverse proxy" [changed, description: "TLS 1.2 to TLS 1.3"]
+  service shop "Web shop"
 }
 
-group restricted title "Restricted zone" added {
-  service payments title "Payment service" description "card tokens only"
-  store ledger description "PostgreSQL"
-  service vault title "Secret store" description "rotated every day" icon key added
+group restricted "Restricted zone" [added] {
+  service payments "Payment service" [description: "card tokens only"]
+  store ledger [description: "PostgreSQL"]
+  service vault "Secret store" [added, description: "rotated every day", icon: key]
 }
 
-service bastion title "Bastion host" description "short-lived certificates" added
-service vpn title "Shared VPN" description "one account for all" removed
+service bastion "Bastion host" [added, description: "short-lived certificates"]
+service vpn "Shared VPN" [removed, description: "one account for all"]
 
 partners <-> proxy "ISO 20022"
 proxy -> shop
-shop -> payments "HTTP to mutual TLS" changed
+shop -> payments "HTTP to mutual TLS" [changed]
 payments -> ledger "writes"
-payments -> vault "reads keys" added
-operator -> vpn removed
-vpn -> ledger "SQL" removed
-operator -> bastion added
-bastion -> ledger "read only" added
+payments -> vault "reads keys" [added]
+operator -> vpn [removed]
+vpn -> ledger "SQL" [removed]
+operator -> bastion [added]
+bastion -> ledger "read only" [added]

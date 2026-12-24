@@ -1,27 +1,28 @@
-architecture "Data platform"
-subtitle "From the operational sources to the dashboards"
-highlight models
+architecture "Data platform" [
+  subtitle: "From the operational sources to the dashboards"
+  legend-dashed: "Runs on its own schedule"
+]
 
 group sources {
-  store crm title "CRM" description "accounts and contacts"
-  external events title "Web events" description "clickstream"
-  external apis title "Partner APIs"
+  store crm "CRM" [description: "accounts and contacts"]
+  external events "Web events" [description: "clickstream"]
+  external apis "Partner APIs"
 }
 
 group ingestion {
-  service connectors description "one per source"
-  queue bus title "Event bus" description "Kafka"
+  service connectors [description: "one per source"]
+  queue bus "Event bus" [description: "Kafka"]
 }
 
-group platform title "Warehouse" {
-  store raw title "Raw zone" description "object storage"
-  service models description "dbt, tested on every run" icon model
-  store marts title "Curated marts" description "one per domain"
-  service checks title "Quality checks" icon check
+group platform "Warehouse" {
+  store raw "Raw zone" [description: "object storage"]
+  service models [highlight, description: "dbt, tested on every run", icon: model]
+  store marts "Curated marts" [description: "one per domain"]
+  service checks "Quality checks" [icon: check]
 }
 
-service bi title "Dashboards" icon chart
-service sync title "Reverse ETL" description "segments to the CRM" icon pipeline
+service bi "Dashboards" [icon: chart]
+service sync "Reverse ETL" [description: "segments to the CRM", icon: pipeline]
 
 crm        ->  connectors "nightly"
 apis       ->  connectors "REST"
@@ -34,5 +35,3 @@ models     ..> checks     "validate"
 marts      ->  bi         "query"
 marts      ->  sync
 sync       ..> crm        "segments"
-
-legend dashed "Runs on its own schedule"

@@ -1,59 +1,57 @@
-entities "Clinic appointments"
-subtitle "From the booking to the prescription"
-highlight appointment
+entities "Clinic appointments" [subtitle: "From the booking to the prescription"]
 
 entity patient {
-  id          uuid  key
+  id          uuid  [key]
   full_name   text
   born_on     date
-  insurer_id  uuid  null -> insurer "covers"
+  insurer_id  uuid  [null, ref: insurer, label: "covers"]
 }
 
 entity insurer {
-  id    uuid  key
+  id    uuid  [key]
   name  text
 }
 
 entity practitioner {
-  id            uuid  key
+  id            uuid  [key]
   full_name     text
-  specialty_id  uuid  -> specialty
+  specialty_id  uuid  [ref: specialty]
 }
 
 entity specialty {
-  id    uuid  key
-  name  text  unique
+  id    uuid  [key]
+  name  text  [unique]
 }
 
 entity room {
-  id     uuid      key
+  id     uuid      [key]
   floor  smallint
   label  text
 }
 
-entity appointment {
-  id               uuid         key
-  patient_id       uuid         -> patient "books"
-  practitioner_id  uuid         -> practitioner "receives"
-  room_id          uuid         null -> room "hosts"
+entity appointment [highlight] {
+  id               uuid         [key]
+  patient_id       uuid         [ref: patient, label: "books"]
+  practitioner_id  uuid         [ref: practitioner, label: "receives"]
+  room_id          uuid         [null, ref: room, label: "hosts"]
   starts_at        timestamptz
   status           text
 }
 
 entity prescription {
-  id              uuid  key
-  appointment_id  uuid  unique -> appointment "results in"
+  id              uuid  [key]
+  appointment_id  uuid  [unique, ref: appointment, label: "results in"]
   signed_on       date
 }
 
 entity prescription-line {
-  prescription_id  uuid  key -> prescription
-  drug_id          uuid  key -> drug
+  prescription_id  uuid  [key, ref: prescription]
+  drug_id          uuid  [key, ref: drug]
   dosage           text
 }
 
 entity drug {
-  id    uuid  key
+  id    uuid  [key]
   name  text
   form  text
 }

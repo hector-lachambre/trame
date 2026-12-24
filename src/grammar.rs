@@ -1,0 +1,145 @@
+//! What each kind of diagram says about its language: its statements, their options and what its links mean.
+
+use crate::aws::Frame;
+use crate::diagnostic::{Result, Span};
+use crate::model::{Diagram, Edge, Group, Role};
+use crate::parser::{self, Builder};
+use crate::source::{Choice, Statement, Value};
+
+pub const DESCRIPTION: Choice = Choice::text("description");
+pub const ICON: Choice = Choice::word("icon", "browser");
+pub const HIGHLIGHT: Choice = Choice::flag("highlight");
+
+pub const SUBTITLE: Choice = Choice::text("subtitle");
+pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };
+pub const LINKS: Choice = Choice::word("links", "curved");
+pub const LEGEND_DASHED: Choice = Choice::text("legend-dashed");
+pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight");
+/// Shows two versions of the same diagram: `added`, `removed` and `changed` become options of everything it holds.
+pub const DELTA: Choice = Choice::flag("delta");
+
+/// The language of a kind.
+pub struct Grammar {
+    /// The options of the diagram itself, on its first line.
+    pub options: &'static [Choice],
+    pub keywords: &'static [&'static [Keyword]],
+    /// What reads a link, and its options. Nothing when the kind has no links.
+    pub link: Option<(Read, &'static [Choice])>,
+    /// What to write instead of a statement that this kind does not have.
+    pub hints: &'static [(&'static str, &'static str)],
+    /// The words that stand for the start and the end in the links. Nothing declares them.
+    pub discs: &'static [(&'static str, Role)],
+    /// What a link from an element to itself becomes.
+    pub own_link: OwnLink,
+    /// Checks that an element or a group can stand in the group that is open: its keyword, its name, this group.
+    pub check_place: fn(&str, &str, Option<&Group>, Span) -> Result<()>,
+    pub check_link: fn(&Diagram, &Edge) -> Result<()>,
+    pub check_grid: fn(&Diagram, Span) -> Result<()>,
+    /// Checks what can only be known at the end of the source.
+    pub finish: fn(&mut Builder) -> Result<()>,
+}
+
+pub type Read = fn(&mut Builder, Statement) -> Result<()>;
+
+/// A statement, and the word that opens it.
+#[derive(Clone, Copy)]
+pub struct Keyword {
+    pub word: &'static str,
+    pub options: &'static [Choice],
+    pub meaning: Meaning,
+}
+
+#[derive(Clone, Copy)]
+pub enum Meaning {
+    Element(Role, Icon),
+    /// What gathers elements, with its preset in an AWS diagram.
+    Group(Option<&'static Frame>),
+    Grid,
+    /// Anything else, that the kind reads itself.
+    Own(Read),
+}
+
+/// The icon of an element that names none.
+#[derive(Clone, Copy)]
+pub enum Icon {
+    None,
+    Default(&'static str),
+    /// It has to name one: how to find it.
+    Required(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnLink {
+    Refused,
+    /// A link like the others.
+    Kept,
+    /// A loop beside the element.
+    Loop,
+}
+
+const ELEMENT: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
+
+pub const fn element(word: &'static str, role: Role, icon: Icon) -> Keyword {
+    Keyword { word, options: ELEMENT, meaning: Meaning::Element(role, icon) }
+}
+
+pub const fn own(word: &'static str, options: &'static [Choice], read: Read) -> Keyword {
+    Keyword { word, options, meaning: Meaning::Own(read) }
+}
+
+pub const SERVICE: Keyword = element("service", Role::Service, Icon::Default("service"));
+/// Its shape already says what it is.
+pub const STORE: Keyword = element("store", Role::Store, Icon::None);
+pub const QUEUE: Keyword = element("queue", Role::Queue, Icon::Default("queue"));
+pub const PERSON: Keyword = element("person", Role::Person, Icon::Default("person"));
+pub const EXTERNAL: Keyword = element("external", Role::External, Icon::Default("external"));
+pub const STEP: Keyword = element("step", Role::Step, Icon::None);
+pub const DECISION: Keyword = element("decision", Role::Decision, Icon::None);
+pub const EVENT: Keyword = element("event", Role::Event, Icon::None);
+
+pub const GROUP: Keyword = Keyword { word: "group", options: &[], meaning: Meaning::Group(None) };
+pub const GRID: Keyword = Keyword { word: "grid", options: &[], meaning: Meaning::Grid };
+
+impl Grammar {
+    /// Elements in groups and links between them, on which a kind builds its own.
+    pub const GRAPH: Grammar = Grammar {
+        options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+        keywords: &[],
+        link: Some((parser::link, &[])),
+        hints: &[],
+        discs: &[],
+        own_link: OwnLink::Refused,
+        check_place: |_, _, _, _| Ok(()),
+        check_link: |_, _| Ok(()),
+        check_grid: |_, _| Ok(()),
+        finish: |_| Ok(()),
+    };
+
+    pub fn keywords(&self) -> impl Iterator<Item = &'static Keyword> {
+        self.keywords.iter().copied().flatten()
+    }
+
+    pub fn keyword(&self, word: &str) -> Option<&'static Keyword> {
+        self.keywords().find(|keyword| keyword.word == word)
+    }
+
+    /// The words that declare an element.
+    pub fn elements(&self) -> impl Iterator<Item = &'static str> {
+        self.keywords()
+            .filter(|keyword| matches!(keyword.meaning, Meaning::Element(..) | Meaning::Own(_)))
+            .map(|keyword| keyword.word)
+    }
+
+    /// What gathers elements.
+    pub fn group_word(&self) -> &'static str {
+        self.keywords().find(|keyword| matches!(keyword.meaning, Meaning::Group(_))).map_or("group", |k| k.word)
+    }
+
+    pub fn has_grid(&self) -> bool {
+        self.keywords().any(|keyword| matches!(keyword.meaning, Meaning::Grid))
+    }
+
+    pub fn disc(&self, word: &str) -> Option<Role> {
+        self.discs.iter().find(|(name, _)| *name == word).map(|(_, role)| *role)
+    }
+}

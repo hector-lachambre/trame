@@ -1,0 +1,676 @@
+//! The form of the language, the same for every kind of diagram.
+//!
+//! A statement is made of words, then a text, options between brackets and other statements between braces:
+//! `service api "Order API" [icon: gateway]`. What the words mean is read elsewhere.
+
+use crate::diagnostic::{Diagnostic, Result, Span, closest};
+use crate::model::Count;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Token {
+    Word(String),
+    Text(String),
+    Arrow {
+        dashed: bool,
+        both_ways: bool,
+    },
+    /// `->>`, a message that waits for no answer.
+    Send,
+    /// `--`, between two entities.
+    Relation,
+    Count(Count),
+    /// `..`, between two dates.
+    Range,
+    Comma,
+    Colon,
+    OpenBracket,
+    CloseBracket,
+    OpenBrace,
+    CloseBrace,
+    NewLine,
+}
+
+type Spanned = (Token, Span);
+/// A word, and where it is written.
+pub type Word = (String, Span);
+
+/// How each link is written: symbol, dashed, both ways.
+const ARROWS: [(&str, bool, bool); 4] =
+    [("<..>", true, true), ("<->", false, true), ("..>", true, false), ("->", false, false)];
+/// Mermaid draws `-->` as a solid line, so accepting it as a dashed one would mislead.
+const REFUSED_ARROWS: [(&str, &str); 3] = [("<-->", "<..>"), ("-->", "..>"), ("<--", "..>")];
+
+/// Separates the cases of a block: `alt "…" { … } else "…" { … }`.
+pub const ELSE: &str = "else";
+
+#[derive(Debug, Clone)]
+pub struct Statement {
+    pub words: Words,
+    pub text: Option<Word>,
+    pub options: Options,
+    pub block: Option<Vec<Statement>>,
+    /// The `else` that follow the block.
+    pub others: Vec<Statement>,
+    pub span: Span,
+}
+
+/// The options of a statement. Their names are checked by [`Options::check`], before anything reads them.
+#[derive(Debug, Clone, Default)]
+pub struct Options(Vec<Setting>);
+
+#[derive(Debug, Clone)]
+struct Setting {
+    name: String,
+    span: Span,
+    value: Option<Spanned>,
+}
+
+/// An option that a statement accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    pub name: &'static str,
+    pub value: Value,
+}
+
+/// What follows the name of an option. Words come with an example.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Value {
+    None,
+    Text,
+    Word(&'static str),
+    WordOrText(&'static str),
+}
+
+impl Choice {
+    pub const fn flag(name: &'static str) -> Self {
+        Self { name, value: Value::None }
+    }
+
+    pub const fn text(name: &'static str) -> Self {
+        Self { name, value: Value::Text }
+    }
+
+    pub const fn word(name: &'static str, example: &'static str) -> Self {
+        Self { name, value: Value::Word(example) }
+    }
+
+    fn example(&self) -> String {
+        match self.value {
+            Value::None => self.name.to_owned(),
+            Value::Text => format!("{}: \"…\"", self.name),
+            Value::Word(example) | Value::WordOrText(example) => format!("{}: {example}", self.name),
+        }
+    }
+}
+
+/// Reads the statements of a source.
+pub fn read(source: &str) -> Result<Vec<Statement>> {
+    let mut tokens = Vec::new();
+    for (index, line) in source.lines().enumerate() {
+        tokenize(line, index + 1, &mut tokens)?;
+    }
+    let mut reader = Reader { tokens, position: 0 };
+    let statements = reader.statements()?;
+    match reader.next() {
+        Some((_, span)) => Err(Diagnostic::at(span, "there is nothing to close here").help("remove this `}`")),
+        None => Ok(statements),
+    }
+}
+
+fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<()> {
+    let chars: Vec<char> = line.chars().collect();
+    let first = tokens.len();
+    let span = |start: usize, length: usize| Span { line: number, column: start + 1, length };
+    let mut i = 0;
+    while i < chars.len() {
+        let start = i;
+        let rest = &chars[i..];
+        // `1` is a count on its own, and the start of a word in `1st`.
+        let count = Count::ALL.into_iter().find(|(symbol, _)| {
+            let next = rest.get(symbol.len());
+            starts_with(rest, symbol) && next.is_none_or(|c| c.is_whitespace() || *c == ']')
+        });
+        if let Some((symbol, count)) = count {
+            i += symbol.len();
+            tokens.push((Token::Count(count), span(start, symbol.len())));
+            continue;
+        }
+        let (token, length) = match chars[i] {
+            c if c.is_whitespace() => {
+                i += 1;
+                continue;
+            }
+            '#' => break,
+            '{' => (Token::OpenBrace, 1),
+            '}' => (Token::CloseBrace, 1),
+            '[' => (Token::OpenBracket, 1),
+            ']' => (Token::CloseBracket, 1),
+            ',' => (Token::Comma, 1),
+            ':' => (Token::Colon, 1),
+            '"' => text(rest, |start, length| span(i + start, length))?,
+            '-' | '<' | '.' => {
+                let follows_a_date = matches!(tokens[first..].last(), Some((Token::Word(word), _)) if is_number(word));
+                symbol(rest, follows_a_date, |length| span(start, length))?
+            }
+            c if is_word(c) => {
+                let length = word_length(rest);
+                (Token::Word(rest[..length].iter().collect()), length)
+            }
+            c => return Err(Diagnostic::at(span(start, 1), format!("unexpected character `{c}`"))),
+        };
+        i += length;
+        tokens.push((token, span(start, length)));
+    }
+    if tokens.len() > first {
+        tokens.push((Token::NewLine, span(chars.len(), 1)));
+    }
+    Ok(())
+}
+
+/// Reads a text between double quotes, and tells how many characters it takes in the source.
+fn text(chars: &[char], span: impl Fn(usize, usize) -> Span) -> Result<(Token, usize)> {
+    let mut text = String::new();
+    let mut i = 1;
+    loop {
+        match chars.get(i) {
+            None => {
+                return Err(Diagnostic::at(span(0, i), "this text is never closed")
+                    .help("end it with a double quote on the same line"));
+            }
+            Some('"') => return Ok((Token::Text(text), i + 1)),
+            Some('\\') => {
+                let Some(&escaped @ ('"' | '\\')) = chars.get(i + 1) else {
+                    return Err(Diagnostic::at(span(i, 1), "this backslash escapes nothing")
+                        .help("write `\\\\` for a backslash and `\\\"` for a double quote"));
+                };
+                text.push(escaped);
+                i += 2;
+            }
+            Some(&c) => {
+                text.push(c);
+                i += 1;
+            }
+        }
+    }
+}
+
+/// Reads what joins two names or two dates.
+fn symbol(chars: &[char], follows_a_date: bool, span: impl Fn(usize) -> Span) -> Result<(Token, usize)> {
+    if starts_with(chars, "->>") {
+        return Ok((Token::Send, 3));
+    }
+    if let Some((symbol, dashed, both_ways)) = ARROWS.into_iter().find(|(symbol, ..)| starts_with(chars, symbol)) {
+        return Ok((Token::Arrow { dashed, both_ways }, symbol.len()));
+    }
+    if let Some((symbol, right)) = REFUSED_ARROWS.into_iter().find(|(symbol, _)| starts_with(chars, symbol)) {
+        return Err(Diagnostic::at(span(symbol.len()), format!("`{symbol}` is not a link"))
+            .help(format!("a link is written `->`, or `{right}` when it is dashed")));
+    }
+    if starts_with(chars, "--") {
+        return Ok((Token::Relation, 2));
+    }
+    if starts_with(chars, "..") {
+        return Ok((Token::Range, 2));
+    }
+    if chars[0] == '.' {
+        return Ok((Token::Word(".".to_owned()), 1));
+    }
+    Err(if follows_a_date {
+        Diagnostic::at(span(1), "this does not join two dates").help("write `2026-01..2026-03`")
+    } else {
+        Diagnostic::at(span(1), "this is not a link").help("links are written `->`, `..>` (dashed), `<->` or `<..>`")
+    })
+}
+
+fn starts_with(chars: &[char], prefix: &str) -> bool {
+    prefix.chars().enumerate().all(|(i, c)| chars.get(i) == Some(&c))
+}
+
+fn word_length(chars: &[char]) -> usize {
+    let goes_on = |at: usize| {
+        (is_word(chars[at]) || is_time(chars, at))
+            && !starts_with(&chars[at..], "->")
+            && !starts_with(&chars[at..], "-->")
+    };
+    let length = (0..chars.len()).find(|&at| !goes_on(at)).unwrap_or(chars.len());
+    length + parameters(&chars[length..])
+}
+
+/// Length of what completes the name of a type: `(12, 2)` in `numeric(12, 2)`, `[]` in `text[]`.
+fn parameters(chars: &[char]) -> usize {
+    let (close, holds): (char, fn(char) -> bool) = match chars.first() {
+        Some('(') => (')', |_| true),
+        // Anything but a size opens the options: `customer[highlight]`.
+        Some('[') => (']', |c| c.is_ascii_digit()),
+        _ => return 0,
+    };
+    let end = chars.iter().skip(1).position(|&c| !holds(c) || c == close);
+    end.map(|end| end + 1).filter(|&end| chars[end] == close).map_or(0, |end| end + 1)
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | '/')
+}
+
+fn is_number(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// Whether this is the colon of `14:30`.
+fn is_time(chars: &[char], at: usize) -> bool {
+    let is_digit = |at: usize| chars.get(at).is_some_and(char::is_ascii_digit);
+    chars[at] == ':' && at > 0 && is_digit(at - 1) && is_digit(at + 1)
+}
+
+struct Reader {
+    tokens: Vec<Spanned>,
+    position: usize,
+}
+
+impl Reader {
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.position).map(|(token, _)| token)
+    }
+
+    fn here(&self) -> Span {
+        let at = self.position.min(self.tokens.len().saturating_sub(1));
+        self.tokens.get(at).map_or(Span { line: 1, column: 1, length: 1 }, |(_, span)| *span)
+    }
+
+    fn next(&mut self) -> Option<Spanned> {
+        self.position += 1;
+        self.tokens.get(self.position - 1).cloned()
+    }
+
+    fn take(&mut self, token: &Token) -> bool {
+        let found = self.peek() == Some(token);
+        self.position += usize::from(found);
+        found
+    }
+
+    fn skip_lines(&mut self) {
+        while self.take(&Token::NewLine) {}
+    }
+
+    /// Reads up to a `}`, or to the end of the source.
+    fn statements(&mut self) -> Result<Vec<Statement>> {
+        let mut statements = Vec::new();
+        loop {
+            self.skip_lines();
+            if matches!(self.peek(), None | Some(Token::CloseBrace)) {
+                return Ok(statements);
+            }
+            statements.push(self.statement()?);
+        }
+    }
+
+    fn statement(&mut self) -> Result<Statement> {
+        let span = self.here();
+        let words = self.words()?;
+        let here = self.here();
+        let text = match self.peek().cloned() {
+            Some(Token::Text(text)) => {
+                self.position += 1;
+                Some((text, here))
+            }
+            _ => None,
+        };
+        let options = if self.peek() == Some(&Token::OpenBracket) { self.options()? } else { Options::default() };
+        let block = if self.take(&Token::OpenBrace) { Some(self.block(span)?) } else { None };
+        let mut others = Vec::new();
+        while block.is_some() && self.reaches_else() {
+            others.push(self.other()?);
+        }
+        match self.peek() {
+            None | Some(Token::NewLine | Token::CloseBrace) => {}
+            Some(token) => return Err(misplaced(token, text.is_some(), self.here())),
+        }
+        Ok(Statement { words, text, options, block, others, span })
+    }
+
+    fn block(&mut self, opened: Span) -> Result<Vec<Statement>> {
+        let block = self.statements()?;
+        if self.take(&Token::CloseBrace) {
+            return Ok(block);
+        }
+        Err(Diagnostic::at(opened, "this block is never closed")
+            .help("add a `}` on its own line after its last statement"))
+    }
+
+    /// Goes to the `else` that follows a block, on the same line or on the next one.
+    fn reaches_else(&mut self) -> bool {
+        let lines = self.tokens[self.position..].iter().take_while(|(token, _)| *token == Token::NewLine).count();
+        let token = |at: usize| self.tokens.get(self.position + lines + at).map(|(token, _)| token);
+        let is_else = matches!(token(0), Some(Token::Word(word)) if word == ELSE)
+            && matches!(token(1), Some(Token::Text(_) | Token::OpenBrace));
+        self.position += if is_else { lines } else { 0 };
+        is_else
+    }
+
+    fn other(&mut self) -> Result<Statement> {
+        let span = self.here();
+        self.position += 1;
+        let here = self.here();
+        let text = match self.peek().cloned() {
+            Some(Token::Text(text)) => {
+                self.position += 1;
+                Some((text, here))
+            }
+            _ => None,
+        };
+        if !self.take(&Token::OpenBrace) {
+            return Err(Diagnostic::at(self.here(), "expected `{`").help("such as `} else \"…\" {`"));
+        }
+        let block = Some(self.block(span)?);
+        let words = Words { tokens: Vec::new(), position: 0, end: here };
+        Ok(Statement { words, text, options: Options::default(), block, others: Vec::new(), span })
+    }
+
+    /// Reads everything that comes before the text, the options and the block.
+    fn words(&mut self) -> Result<Words> {
+        let start = self.position;
+        loop {
+            match self.peek() {
+                Some(Token::Colon | Token::CloseBracket) => {
+                    let is_link = self.tokens[start..self.position].iter().any(|(token, _)| token.is_link());
+                    let is_colon = self.peek() == Some(&Token::Colon);
+                    let character = if is_colon { ':' } else { ']' };
+                    let error = Diagnostic::at(self.here(), format!("unexpected character `{character}`"));
+                    return Err(match (is_colon, is_link) {
+                        (true, true) => error.help("a label follows the link between double quotes: `a -> b \"…\"`"),
+                        (true, false) => error.help("options are written between brackets: `[icon: browser]`"),
+                        _ => error.help("options start with a `[`"),
+                    });
+                }
+                None
+                | Some(Token::NewLine | Token::Text(_) | Token::OpenBracket | Token::OpenBrace | Token::CloseBrace) => {
+                    break;
+                }
+                Some(_) => self.position += 1,
+            }
+        }
+        Ok(Words { tokens: self.tokens[start..self.position].to_vec(), position: 0, end: self.here() })
+    }
+
+    fn options(&mut self) -> Result<Options> {
+        let open = self.here();
+        self.position += 1;
+        let mut settings = Vec::new();
+        loop {
+            self.skip_lines();
+            let here = self.here();
+            match self.next() {
+                Some((Token::CloseBracket, _)) if settings.is_empty() => {
+                    return Err(Diagnostic::at(open, "there is nothing between these brackets").help("remove them"));
+                }
+                Some((Token::CloseBracket, _)) => return Ok(Options(settings)),
+                Some((Token::Word(name), span)) => {
+                    let value = if self.take(&Token::Colon) { Some(self.value(&name)?) } else { None };
+                    settings.push(Setting { name, span, value });
+                }
+                Some((Token::Text(_), _)) => {
+                    return Err(Diagnostic::at(here, "this text has no name").help("write `[description: \"…\"]`"));
+                }
+                Some((Token::Count(_), _)) => {
+                    return Err(Diagnostic::at(here, "this is not an option")
+                        .help("in a `states` diagram, `[*]` is written `start` or `end`"));
+                }
+                None | Some((Token::OpenBrace | Token::CloseBrace, _)) => return Err(unclosed(open)),
+                Some(_) => return Err(Diagnostic::at(here, "expected the name of an option")),
+            }
+            match self.peek() {
+                Some(Token::Comma) => self.position += 1,
+                Some(Token::NewLine | Token::CloseBracket) => {}
+                None | Some(Token::OpenBrace | Token::CloseBrace) => return Err(unclosed(open)),
+                Some(_) => {
+                    let line = self.here().line;
+                    let is_closed = (self.tokens[self.position..].iter().take_while(|(_, span)| span.line == line))
+                        .any(|(token, _)| *token == Token::CloseBracket);
+                    // Without its `]`, a line of options runs into the next statement.
+                    return Err(if is_closed || line == open.line {
+                        Diagnostic::at(self.here(), "expected a comma between two options")
+                            .help("such as `[highlight, icon: browser]`")
+                    } else {
+                        unclosed(open)
+                    });
+                }
+            }
+        }
+    }
+
+    /// The value of an option. Words that touch each other are a single one: `1.0`.
+    fn value(&mut self, name: &str) -> Result<Spanned> {
+        let here = self.here();
+        match self.peek().cloned() {
+            Some(Token::Text(text)) => {
+                self.position += 1;
+                Ok((Token::Text(text), here))
+            }
+            Some(Token::Word(_) | Token::Count(_)) => {
+                let (mut word, mut span) = (String::new(), Span { length: 0, ..here });
+                while let Some((part, at)) = self.tokens.get(self.position).and_then(|(t, at)| Some((t.written()?, at)))
+                    && (at.line, at.column) == (span.line, span.column + span.length)
+                {
+                    word.push_str(part);
+                    span.length += at.length;
+                    self.position += 1;
+                }
+                Ok((Token::Word(word), span))
+            }
+            _ => Err(Diagnostic::at(here, format!("expected the value of `{name}`"))),
+        }
+    }
+}
+
+fn unclosed(open: Span) -> Diagnostic {
+    Diagnostic::at(open, "this bracket is never closed").help("add a `]` after the last option")
+}
+
+/// What stands after the part of the statement where it belongs.
+fn misplaced(token: &Token, has_text: bool, span: Span) -> Diagnostic {
+    match token {
+        Token::Text(_) if has_text => {
+            Diagnostic::at(span, "a statement has a single text").help("the others are options, such as `[tag: \"…\"]`")
+        }
+        Token::Text(_) => Diagnostic::at(span, "the text comes before the options"),
+        Token::OpenBracket => {
+            Diagnostic::at(span, "the options are already written").help("keep them in the same brackets")
+        }
+        _ => unexpected(span),
+    }
+}
+
+fn unexpected(span: Span) -> Diagnostic {
+    Diagnostic::at(span, "nothing is expected here")
+        .help("options go between brackets: `api \"Order API\" [icon: browser]`")
+}
+
+impl Token {
+    pub fn is_link(&self) -> bool {
+        matches!(self, Token::Arrow { .. } | Token::Send | Token::Relation)
+    }
+
+    /// The characters of a word or of a count.
+    fn written(&self) -> Option<&str> {
+        match self {
+            Token::Word(word) => Some(word),
+            Token::Count(count) => Count::ALL.iter().find(|(_, known)| known == count).map(|(symbol, _)| *symbol),
+            _ => None,
+        }
+    }
+}
+
+impl Statement {
+    /// The text of the statement, whose place is taken by nothing else.
+    pub fn text(&mut self) -> Option<String> {
+        self.text.take().map(|(text, _)| text)
+    }
+
+    pub fn expect_text(&mut self, what: &str) -> Result<Word> {
+        let end = self.words.end;
+        self.text.take().ok_or_else(|| {
+            Diagnostic::at(end, format!("expected {what}")).help("texts are written between double quotes")
+        })
+    }
+
+    /// Refuses what comes after the last expected word, and a block that nothing reads.
+    pub fn end(&self) -> Result<()> {
+        if self.words.peek().is_some() {
+            return Err(unexpected(self.words.here()));
+        }
+        if let Some(other) = self.others.first() {
+            return Err(Diagnostic::at(other.span, "`else` separates the cases of an `alt`"));
+        }
+        match self.block {
+            Some(_) => Err(Diagnostic::at(self.span, "this statement cannot hold anything").help("remove its braces")),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Options {
+    /// Checks the name and the form of each option.
+    pub fn check(&self, owner: &str, choices: &[Choice]) -> Result<()> {
+        for (index, setting) in self.0.iter().enumerate() {
+            let Setting { name, span, value } = setting;
+            let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
+                let error = Diagnostic::at(*span, format!("`{name}` is not an option of {owner}"));
+                return Err(match closest(name, choices.iter().map(|choice| choice.name)) {
+                    Some(close) => error.help(format!("did you mean `{close}`?")),
+                    None if choices.is_empty() => error.help("it has none"),
+                    None => {
+                        let names: Vec<_> = choices.iter().map(|choice| format!("`{}`", choice.name)).collect();
+                        error.help(format!("its options are {}", names.join(", ")))
+                    }
+                });
+            };
+            if self.0[..index].iter().any(|other| other.name == *name) {
+                return Err(Diagnostic::at(*span, format!("`{name}` is given twice")).help("keep one of them"));
+            }
+            let example = || format!("write `[{}]`", choice.example());
+            match (choice.value, value) {
+                (Value::None, None)
+                | (Value::Text, Some((Token::Text(_), _)))
+                | (Value::Word(_), Some((Token::Word(_), _)))
+                | (Value::WordOrText(_), Some(_)) => {}
+                (Value::None, Some((_, at))) => {
+                    return Err(Diagnostic::at(*at, format!("`{name}` has no value")).help(example()));
+                }
+                (_, None) => {
+                    return Err(Diagnostic::at(*span, format!("`{name}` has no value")).help(example()));
+                }
+                (Value::Text, Some((_, at))) => {
+                    return Err(Diagnostic::at(*at, format!("the value of `{name}` is a text"))
+                        .help("texts are written between double quotes"));
+                }
+                (_, Some((_, at))) => {
+                    return Err(Diagnostic::at(*at, format!("the value of `{name}` is a word"))
+                        .help(format!("without quotes: `[{}]`", choice.example())));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn find(&self, name: &str) -> Option<&Setting> {
+        self.0.iter().find(|setting| setting.name == name)
+    }
+
+    /// Where the option is written.
+    pub fn span(&self, name: &str) -> Option<Span> {
+        self.find(name).map(|setting| setting.span)
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    /// The value of an option, without the difference between a word and a text.
+    pub fn value(&self, name: &str) -> Option<Word> {
+        match &self.find(name)?.value {
+            Some((Token::Text(value) | Token::Word(value), span)) => Some((value.clone(), *span)),
+            _ => None,
+        }
+    }
+
+    pub fn text(&self, name: &str) -> Option<String> {
+        self.value(name).map(|(text, _)| text)
+    }
+}
+
+/// A cursor over the words of a statement, and what joins them.
+#[derive(Debug, Clone)]
+pub struct Words {
+    tokens: Vec<Spanned>,
+    position: usize,
+    /// Where the next word would be.
+    end: Span,
+}
+
+impl Words {
+    pub fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.position).map(|(token, _)| token)
+    }
+
+    /// Span of the next word, or of what follows the last one.
+    pub fn here(&self) -> Span {
+        self.tokens.get(self.position).map_or(self.end, |(_, span)| *span)
+    }
+
+    pub fn take(&mut self, token: &Token) -> bool {
+        let found = self.peek() == Some(token);
+        self.position += usize::from(found);
+        found
+    }
+
+    pub fn word(&mut self) -> Option<Word> {
+        let Some((Token::Word(word), span)) = self.tokens.get(self.position) else { return None };
+        self.position += 1;
+        Some((word.clone(), *span))
+    }
+
+    /// A name with everything that touches it: `release/1.2` is a single mistake, not three.
+    pub fn whole_word(&mut self) -> Option<Word> {
+        let (mut word, mut span) = self.word()?;
+        while let Some((part, at)) = self.tokens.get(self.position).and_then(|(t, at)| Some((t.written()?, at)))
+            && at.column == span.column + span.length
+        {
+            word.push_str(part);
+            span.length += at.length;
+            self.position += 1;
+        }
+        Some((word, span))
+    }
+
+    pub fn arrow(&mut self) -> Option<(bool, bool)> {
+        let Some(&Token::Arrow { dashed, both_ways }) = self.peek() else { return None };
+        self.position += 1;
+        Some((dashed, both_ways))
+    }
+
+    pub fn count(&mut self) -> Option<Count> {
+        let Some(&Token::Count(count)) = self.peek() else { return None };
+        self.position += 1;
+        Some(count)
+    }
+
+    /// `a, b, c`.
+    pub fn names(&mut self, what: &str) -> Result<Vec<Word>> {
+        let mut names = vec![self.expect(what)?];
+        while self.take(&Token::Comma) {
+            names.push(self.expect("another element after the comma")?);
+        }
+        Ok(names)
+    }
+
+    pub fn expect(&mut self, what: &str) -> Result<Word> {
+        let here = self.here();
+        self.word().ok_or_else(|| Diagnostic::at(here, format!("expected {what}")))
+    }
+
+    /// Whether the statement joins names instead of declaring one.
+    pub fn is_link(&self) -> bool {
+        self.tokens.iter().any(|(token, _)| token.is_link())
+            || matches!(self.tokens.get(1), Some((Token::Comma | Token::Count(_), _)))
+    }
+}

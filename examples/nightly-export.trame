@@ -1,10 +1,9 @@
 sequence "Nightly export"
-highlight exporter
 
 service scheduler
-service exporter title "Export job"
+service exporter "Export job" [highlight]
 store warehouse
-external partner title "Partner API"
+external partner "Partner API"
 queue alerts
 
 scheduler ->> exporter "start, every night at 2:00"
@@ -22,7 +21,7 @@ loop "for each page of 1000 orders" {
   }
   alt "status = 202" {
     exporter -> exporter "save the position"
-    else
+  } else {
     exporter ->> alerts "page refused"
   }
 }

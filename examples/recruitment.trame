@@ -1,26 +1,24 @@
-swimlane "Recruitment"
-subtitle "From the opening of a position to the signed contract"
-highlight interview
+swimlane "Recruitment" [subtitle: "From the opening of a position to the signed contract"]
 
-lane team title "Hiring team" icon person {
-  event need title "Position open"
-  step profile title "Write the job profile"
-  step interview title "Interview" description "technical and team"
-  decision suitable title "Suitable candidate?"
+lane team "Hiring team" [icon: person] {
+  event need "Position open"
+  step profile "Write the job profile"
+  step interview "Interview" [highlight, description: "technical and team"]
+  decision suitable "Suitable candidate?"
 }
 
-lane hr title "Human resources" icon mail {
-  step publish title "Publish the offer"
-  step screen title "Screen the applications"
-  step contract title "Prepare the contract"
-  step refuse title "Send a refusal"
-  event closed title "Application closed"
+lane hr "Human resources" [icon: mail] {
+  step publish "Publish the offer"
+  step screen "Screen the applications"
+  step contract "Prepare the contract"
+  step refuse "Send a refusal"
+  event closed "Application closed"
 }
 
-lane candidate icon browser {
-  step apply title "Apply"
-  step sign title "Sign the contract"
-  event hired title "Contract signed"
+lane candidate [icon: browser] {
+  step apply "Apply"
+  step sign "Sign the contract"
+  event hired "Contract signed"
 }
 
 need -> profile

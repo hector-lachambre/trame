@@ -1,209 +1,25 @@
-//! Reads a `.trame` source into a [`Diagram`].
+//! Builds a [`Diagram`] from the statements of a source, with the grammar of its kind.
 //!
-//! The language is line oriented: one statement per line, opened by a keyword or by the name of the
-//! element a link starts from.
+//! What is written here is true for every kind. What a kind adds or refuses is in its own module.
 
 use std::collections::HashMap;
 
-use crate::architecture_delta;
-use crate::aws::{self, Frame};
+use crate::aws::Frame;
+use crate::delta;
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
-use crate::git_graph::{self, History};
+use crate::git_graph::History;
+use crate::grammar::{self, Grammar, Icon, Keyword, Meaning, OwnLink};
 use crate::icons;
 use crate::model::*;
-use crate::states;
-use crate::swimlane;
-use crate::timeline::calendar::{Date, Dates};
+use crate::source::{self, Choice, Options, Statement, Token, Word};
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Token {
-    Word(String),
-    Text(String),
-    Arrow {
-        dashed: bool,
-        both_ways: bool,
-    },
-    /// `->>`, a message that waits for no answer.
-    Send,
-    /// `--`, between two entities.
-    Relation,
-    Count(Count),
-    Comma,
-    Open,
-    Close,
-}
-
-type Spanned = (Token, Span);
-
-const STATEMENTS: [&str; 12] =
-    ["subtitle", "theme", "links", "highlight", "legend", "grid", "group", "section", "alt", "else", "opt", "loop"];
-const FIELDS: [&str; 3] = ["title", "description", "icon"];
-
-/// A close match for `changed`, which would say the opposite.
-const UNCHANGED: &str = "unchanged";
-
-/// How each link is written: symbol, dashed, both ways.
-const ARROWS: [(&str, bool, bool); 4] =
-    [("<..>", true, true), ("<->", false, true), ("..>", true, false), ("->", false, false)];
-/// Mermaid draws `-->` as a solid line, so accepting it as a dashed one would mislead.
-const REFUSED_ARROWS: [(&str, &str); 3] = [("<-->", "<..>"), ("-->", "..>"), ("<--", "..>")];
-
-pub fn parse(source: &str) -> Result<Diagram> {
-    let lines =
-        source.lines().enumerate().map(|(index, line)| tokenize(line, index + 1)).collect::<Result<Vec<_>>>()?;
-    Parser::new(lines)?.run()
-}
-
-fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
-    let chars: Vec<char> = line.chars().collect();
-    let mut tokens = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let start = i;
-        let rest = &chars[i..];
-        // `1` is a count on its own, and the start of a word in `1st`.
-        let count = Count::ALL.into_iter().find(|(symbol, _)| {
-            let next = rest.get(symbol.len());
-            starts_with(rest, symbol) && next.is_none_or(|c| c.is_whitespace())
-        });
-        if let Some((symbol, count)) = count {
-            i += symbol.len();
-            tokens.push((Token::Count(count), Span { line: number, column: start + 1, length: symbol.len() }));
-            continue;
-        }
-        let token = match chars[i] {
-            c if c.is_whitespace() => {
-                i += 1;
-                continue;
-            }
-            '#' => break,
-            '[' => {
-                let length = rest.iter().position(|&c| c == ']').map_or(1, |end| end + 1);
-                let span = Span { line: number, column: start + 1, length };
-                return Err(Diagnostic::at(span, "a name never holds a bracket")
-                    .help("in a `states` diagram, `[*]` is written `start` or `end`"));
-            }
-            '{' => Token::Open,
-            '}' => Token::Close,
-            ',' => Token::Comma,
-            '"' => {
-                let mut text = String::new();
-                i += 1;
-                loop {
-                    match chars.get(i) {
-                        None => {
-                            let span = Span { line: number, column: start + 1, length: i - start };
-                            return Err(Diagnostic::at(span, "this text is never closed")
-                                .help("end it with a double quote on the same line"));
-                        }
-                        Some('"') => break,
-                        Some('\\') => {
-                            let Some(&escaped @ ('"' | '\\')) = chars.get(i + 1) else {
-                                let span = Span { line: number, column: i + 1, length: 1 };
-                                return Err(Diagnostic::at(span, "this backslash escapes nothing")
-                                    .help("write `\\\\` for a backslash and `\\\"` for a double quote"));
-                            };
-                            text.push(escaped);
-                            i += 2;
-                        }
-                        Some(&c) => {
-                            text.push(c);
-                            i += 1;
-                        }
-                    }
-                }
-                Token::Text(text)
-            }
-            '-' | '<' | '.' => {
-                if starts_with(rest, "->>") {
-                    i += 2;
-                    Token::Send
-                } else if let Some((symbol, dashed, both_ways)) =
-                    ARROWS.into_iter().find(|(s, ..)| starts_with(rest, s))
-                {
-                    i += symbol.len() - 1;
-                    Token::Arrow { dashed, both_ways }
-                } else if let Some((symbol, right)) = REFUSED_ARROWS.into_iter().find(|(s, _)| starts_with(rest, s)) {
-                    let span = Span { line: number, column: start + 1, length: symbol.len() };
-                    return Err(Diagnostic::at(span, format!("`{symbol}` is not a link"))
-                        .help(format!("a link is written `->`, or `{right}` when it is dashed")));
-                } else if starts_with(rest, "--") {
-                    i += 1;
-                    Token::Relation
-                } else if chars[i] == '.' {
-                    Token::Word(".".to_owned())
-                } else {
-                    let span = Span { line: number, column: start + 1, length: 1 };
-                    let follows_a_date = matches!(tokens.last(), Some((Token::Word(word), _)) if word.starts_with(|c: char| c.is_ascii_digit()));
-                    return Err(if follows_a_date {
-                        Diagnostic::at(span, "this does not join two dates").help("write `2026-01 to 2026-03`")
-                    } else {
-                        Diagnostic::at(span, "this is not a link")
-                            .help("links are written `->`, `..>` (dashed), `<->` or `<..>`")
-                    });
-                }
-            }
-            c if is_word(c) => {
-                let length = rest
-                    .iter()
-                    .enumerate()
-                    .take_while(|(k, c)| {
-                        (is_word(**c) || is_time(rest, *k))
-                            && !starts_with(&rest[*k..], "->")
-                            && !starts_with(&rest[*k..], "-->")
-                    })
-                    .count();
-                let length = length + parameters(&rest[length..]);
-                i += length - 1;
-                Token::Word(rest[..length].iter().collect())
-            }
-            c => {
-                let span = Span { line: number, column: start + 1, length: 1 };
-                let error = Diagnostic::at(span, format!("unexpected character `{c}`"));
-                let is_link = tokens.iter().any(|(token, _)| matches!(token, Token::Arrow { .. }));
-                return Err(if c == ':' && is_link {
-                    error.help("a label follows the link between double quotes: `a -> b \"…\"`")
-                } else if c == ':' {
-                    error.help("a field and its value are separated by a space: `icon browser`")
-                } else {
-                    error
-                });
-            }
-        };
-        i += 1;
-        tokens.push((token, Span { line: number, column: start + 1, length: i - start }));
-    }
-    Ok(tokens)
-}
-
-fn starts_with(chars: &[char], prefix: &str) -> bool {
-    prefix.chars().enumerate().all(|(i, c)| chars.get(i) == Some(&c))
-}
-
-/// Length of what completes the name of a type: `(12, 2)` in `numeric(12, 2)`, `[]` in `text[]`.
-fn parameters(chars: &[char]) -> usize {
-    let close = match chars.first() {
-        Some('(') => ')',
-        Some('[') => ']',
-        _ => return 0,
-    };
-    chars.iter().position(|&c| c == close).map_or(0, |end| end + 1)
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || matches!(c, '_' | '-' | '/')
-}
-
-/// Whether this is the colon of `14:30`.
-fn is_time(chars: &[char], at: usize) -> bool {
-    let is_digit = |at: usize| chars.get(at).is_some_and(char::is_ascii_digit);
-    chars[at] == ':' && at > 0 && is_digit(at - 1) && is_digit(at + 1)
-}
+/// The options of what changes between two versions.
+const CHANGES: [Choice; 3] = [Choice::flag("added"), Choice::flag("removed"), Choice::flag("changed")];
 
 /// A link whose ends are still names.
 struct PendingEdge {
-    from: (String, Span),
-    to: (String, Span),
+    from: Word,
+    to: Word,
     edge: Edge,
 }
 
@@ -213,662 +29,312 @@ enum PendingStep {
     Ready(Step),
 }
 
-type GridRow = Vec<(String, Span)>;
+type GridRow = Vec<Word>;
 
-/// What an author can say about an element or a group, in any order.
-#[derive(Default)]
-struct Fields {
-    title: Option<String>,
-    description: Option<String>,
-    icon: Option<(String, Span)>,
-    change: Option<Change>,
+/// Where a statement stands among the sections of the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    BeforeSections,
+    /// In a section, or in another block that cannot hold one.
+    Inside,
+    AfterSection,
 }
 
-struct Parser {
+pub struct Builder {
     /// The kind of the diagram, on its first line.
-    header: Span,
-    lines: std::vec::IntoIter<Vec<Spanned>>,
-    diagram: Diagram,
-    links: Option<LinkStyle>,
-    highlight: Option<(String, Span)>,
-    /// Where each legend entry was written, to point at the ones that explain nothing.
-    legends: Vec<(&'static str, Span)>,
+    pub header: Span,
+    pub diagram: Diagram,
+    pub grammar: &'static Grammar,
     names: HashMap<String, Endpoint>,
     pending: Vec<PendingStep>,
     grid: Option<(Vec<GridRow>, Span)>,
     open_groups: Vec<GroupId>,
-    /// Fragments of a sequence, with whether their current case has a message.
-    open_fragments: Vec<(Operator, Span, bool)>,
+    place: Place,
+    /// Where the only highlight of the diagram is written.
+    highlight: Option<Span>,
+    /// Where each legend entry was written, to point at the ones that explain nothing.
+    legends: Vec<(&'static str, Span)>,
 }
 
-impl Parser {
-    fn new(lines: Vec<Vec<Spanned>>) -> Result<Self> {
-        let mut lines = lines.into_iter();
-        let header = lines.find(|line| !line.is_empty()).unwrap_or_default();
-        let mut header = Line::new(header);
+pub fn parse(source: &str) -> Result<Diagram> {
+    let mut statements = source::read(source)?.into_iter();
+    let mut builder = Builder::new(statements.next())?;
+    builder.read(statements)?;
+    builder.finish()
+}
+
+impl Builder {
+    fn new(header: Option<Statement>) -> Result<Self> {
         let kinds = || {
             let kinds: Vec<_> = DiagramKind::ALL.iter().map(|(name, _)| format!("`{name}`")).collect();
             kinds.join(", ")
         };
-        let start = header.here();
-        let kind = match header.word() {
-            Some((word, span)) => DiagramKind::parse(&word).ok_or_else(|| {
-                Diagnostic::at(span, format!("`{word}` is not a kind of diagram"))
-                    .help(format!("the first line is a kind and a title. The kinds are {}", kinds()))
-            })?,
-            None => {
-                return Err(Diagnostic::at(header.here(), "a diagram starts with its kind and its title")
-                    .help(format!("for example `architecture \"Order processing\"`. The kinds are {}", kinds())));
-            }
+        let nowhere = Span { line: 1, column: 1, length: 1 };
+        let span = header.as_ref().map_or(nowhere, |header| header.span);
+        let word = header.and_then(|mut header| Some((header.words.word()?.0, header)));
+        let Some((word, mut header)) = word else {
+            return Err(Diagnostic::at(span, "a diagram starts with its kind and its title")
+                .help(format!("for example `architecture \"Order processing\"`. The kinds are {}", kinds())));
         };
-        let title = header.expect_text("the title of the diagram")?;
+        let kind = DiagramKind::parse(&word).ok_or_else(|| {
+            Diagnostic::at(span, format!("`{word}` is not a kind of diagram"))
+                .help(format!("the first line is a kind and a title. The kinds are {}", kinds()))
+        })?;
+        if header.words.peek().is_none() && header.block.is_some() {
+            return Err(
+                Diagnostic::at(span, "the diagram has no braces").help("write its statements on the lines that follow")
+            );
+        }
+        let (title, _) = header.expect_text("the title of the diagram")?;
         header.end()?;
+        let (grammar, options) = (kind.grammar(), &header.options);
+        options.check(&format!("`{word}`"), grammar.options)?;
+        let mut legends = Vec::new();
+        let mut legend = |choice: Choice| {
+            legends.extend(options.span(choice.name).map(|span| (choice.name, span)));
+            options.text(choice.name)
+        };
+        let legend = Legend { highlight: legend(grammar::LEGEND_HIGHLIGHT), dashed: legend(grammar::LEGEND_DASHED) };
+        let diagram = Diagram {
+            kind,
+            delta: options.has(grammar::DELTA.name),
+            title,
+            subtitle: options.text(grammar::SUBTITLE.name),
+            theme: options.text(grammar::THEME.name),
+            links: options.value(grammar::LINKS.name).map_or(Ok(LinkStyle::default()), link_style)?,
+            nodes: Vec::new(),
+            groups: Vec::new(),
+            steps: Vec::new(),
+            sections: Vec::new(),
+            legend,
+            grid: None,
+            history: History::default(),
+        };
         Ok(Self {
-            header: start,
-            lines,
-            diagram: Diagram {
-                kind,
-                title,
-                subtitle: None,
-                theme: None,
-                links: LinkStyle::default(),
-                nodes: Vec::new(),
-                groups: Vec::new(),
-                steps: Vec::new(),
-                sections: Vec::new(),
-                legend: Legend::default(),
-                grid: None,
-                history: History::default(),
-            },
-            links: None,
-            highlight: None,
-            legends: Vec::new(),
+            header: span,
+            diagram,
+            grammar,
             names: HashMap::new(),
             pending: Vec::new(),
             grid: None,
             open_groups: Vec::new(),
-            open_fragments: Vec::new(),
+            place: Place::BeforeSections,
+            highlight: None,
+            legends,
         })
     }
 
-    fn run(mut self) -> Result<Diagram> {
-        while let Some(line) = self.lines.next() {
-            if !line.is_empty() {
-                self.statement(Line::new(line))?;
-            }
-        }
-        if let Some(&group) = self.open_groups.last() {
-            let (word, group) = (self.diagram.kind.group_word(), &self.diagram.groups[group]);
-            return Err(Diagnostic::at(group.span, format!("the {word} `{}` is never closed", group.name))
-                .help("add a `}` on its own line after its last element"));
-        }
-        if let Some((operator, span, _)) = self.open_fragments.last() {
-            return Err(Diagnostic::at(*span, format!("this `{}` is never closed", operator.name()))
-                .help("add a `}` on its own line after its last message"));
-        }
-        if self.diagram.kind == DiagramKind::GitGraph {
-            self.diagram.history.close(self.highlight.take())?;
-        }
-        if self.diagram.kind == DiagramKind::States {
-            self.settle_discs();
-        }
-        self.resolve_steps()?;
-        self.resolve_highlight()?;
-        self.resolve_grid()?;
-        self.validate()?;
-        Ok(self.diagram)
+    /// Reads the statements of the source, or of a block.
+    pub fn read(&mut self, statements: impl IntoIterator<Item = Statement>) -> Result<()> {
+        statements.into_iter().try_for_each(|statement| self.statement(statement))
     }
 
-    fn statement(&mut self, mut line: Line) -> Result<()> {
-        if line.take(&Token::Close) {
-            let span = line.previous();
-            if let Some(Token::Word(word)) = line.peek()
-                && self.change_named(word).is_some()
-            {
-                return Err(Diagnostic::at(line.here(), format!("`{word}` goes on the first line of the group"))
-                    .help(format!("write `group platform {word} {{`")));
-            }
-            line.end()?;
-            if !self.open_fragments.is_empty() {
-                return self.close_fragment();
-            }
-            return match self.open_groups.pop() {
-                Some(_) => Ok(()),
-                None => Err(Diagnostic::at(
-                    span,
-                    format!("there is no open {} to close here", self.diagram.kind.group_word()),
-                )),
-            };
+    fn statement(&mut self, mut statement: Statement) -> Result<()> {
+        if statement.words.is_link() {
+            let Some((read, options)) = self.grammar.link else { return Err(self.unknown_link(&statement)) };
+            self.check_options(&statement.options, "a link", options)?;
+            return read(self, statement);
         }
-        let Some((word, span)) = line.word() else {
-            return Err(Diagnostic::at(line.here(), "a line starts with a keyword or with the name of an element"));
+        let Some((word, span)) = statement.words.word() else {
+            return Err(Diagnostic::at(span_of(&statement), "a statement starts with a word")
+                .help(format!("such as `{} name \"Title\"`", self.first_element())));
         };
-        if self.diagram.kind == DiagramKind::GitGraph && !git_graph::SHARED.contains(&word.as_str()) {
-            let mut history = std::mem::take(&mut self.diagram.history);
-            history.read((&word, span), &mut line, |name, span| self.check_name(name, span))?;
-            self.diagram.history = history;
-            return line.end();
+        let Some(keyword) = self.grammar.keyword(&word) else { return Err(self.unknown_word(&word, span)) };
+        self.check_options(&statement.options, &format!("`{word}`"), keyword.options)?;
+        match keyword.meaning {
+            Meaning::Element(role, icon) => {
+                self.element(keyword.word, role, icon, &mut statement)?;
+                statement.end()
+            }
+            Meaning::Group(frame) => self.group(keyword, frame, statement),
+            Meaning::Grid => self.read_grid(statement),
+            Meaning::Own(read) => read(self, statement),
         }
-        if matches!(line.peek(), Some(Token::Arrow { .. } | Token::Send | Token::Comma)) {
-            return self.link((word, span), line);
-        }
-        if matches!(line.peek(), Some(Token::Count(_) | Token::Relation)) {
-            return self.relation((word, span), line);
-        }
-        if let Some(role) = states::disc(self.diagram.kind, &word) {
-            return Err(states::misplaced_disc(role, span));
-        }
-        if let Some(role) = Role::parse(&word) {
-            return self.node(role, span, line);
-        }
-        if let Some(frame) = aws::frame_of(&word) {
-            return self.group(Some(frame), line, span);
-        }
-        match word.as_str() {
-            "subtitle" => set(&mut self.diagram.subtitle, line.expect_text("the subtitle")?, "subtitle", span)?,
-            "theme" => {
-                let theme = line.expect_word_or_text("`light`, `dark` or the path of a theme file in double quotes")?;
-                set(&mut self.diagram.theme, theme, "theme", span)?;
-            }
-            "links" => {
-                if self.diagram.kind == DiagramKind::Sequence {
-                    return Err(Diagnostic::at(span, "the messages of a sequence are always straight"));
-                }
-                if self.diagram.kind == DiagramKind::Entities {
-                    return Err(Diagnostic::at(span, "the relations between entities always have right angles"));
-                }
-                if self.diagram.kind == DiagramKind::Timeline {
-                    return Err(no_link_in_a_timeline(span));
-                }
-                if self.diagram.kind == DiagramKind::Swimlane {
-                    return Err(Diagnostic::at(span, "the links of a swimlane always have right angles")
-                        .help("remove this line"));
-                }
-                let (style, at) = line.expect_word("`curved` or `orthogonal`")?;
-                let style = match style.as_str() {
-                    "curved" => LinkStyle::Curved,
-                    "orthogonal" => LinkStyle::Orthogonal,
-                    _ => {
-                        return Err(Diagnostic::at(at, format!("links cannot be `{style}`"))
-                            .help("use `curved` or `orthogonal`"));
-                    }
-                };
-                set(&mut self.links, style, "links", span)?;
-                self.diagram.links = style;
-            }
-            "highlight" => {
-                if self.diagram.kind == DiagramKind::Aws {
-                    return Err(Diagnostic::at(span, "an AWS diagram has no highlighted element")
-                        .help("the colours of AWS already tell the services apart"));
-                }
-                let target = line.expect_word("the name of an element")?;
-                set(&mut self.highlight, target, "highlight", span)?;
-            }
-            "legend" => {
-                let (entry, at) = line.expect_word("`highlight` or `dashed`")?;
-                let meaning = line.expect_text("what it means")?;
-                let (name, slot) = match entry.as_str() {
-                    "highlight" => ("highlight", &mut self.diagram.legend.highlight),
-                    "dashed" => ("dashed", &mut self.diagram.legend.dashed),
-                    _ if self.change_named(&entry).is_some() => {
-                        return Err(Diagnostic::at(at, format!("the legend already explains `{entry}`"))
-                            .help("remove this line: it is drawn as soon as something changes"));
-                    }
-                    _ => {
-                        return Err(Diagnostic::at(at, format!("`{entry}` has no legend entry"))
-                            .help("only `highlight` and `dashed` carry a meaning the reader cannot guess"));
-                    }
-                };
-                set(slot, meaning, &format!("legend {name}"), span)?;
-                self.legends.push((name, at));
-            }
-            "section" if self.diagram.kind == DiagramKind::Timeline => {
-                let title = line.expect_text("the title of the section")?;
-                self.close_section()?;
-                self.diagram.sections.push(Section { title: Some(title), entries: Vec::new(), span });
-            }
-            "section" => {
-                if self.diagram.kind != DiagramKind::Sequence {
-                    return Err(Diagnostic::at(span, "sections only exist in a sequence diagram and in a timeline")
-                        .help(format!("use `{}` to gather elements", self.diagram.kind.group_word())));
-                }
-                if let Some((operator, ..)) = self.open_fragments.last() {
-                    return Err(Diagnostic::at(span, format!("a section cannot start inside `{}`", operator.name()))
-                        .help("close the fragment with `}` first"));
-                }
-                let title = line.expect_text("the title of the section")?;
-                self.pending.push(PendingStep::Ready(Step::Section(title)));
-            }
-            "alt" | "opt" | "loop" | "else" => return self.fragment(&word, line, span),
-            "branch" | "commit" | "merge" => {
-                return Err(Diagnostic::at(span, format!("`{word}` only exists in a git graph"))
-                    .help("start the source with `git-graph`"));
-            }
-            "grid" => return self.read_grid(line, span),
-            "group" | "lane" if self.diagram.kind == DiagramKind::Swimlane => {
-                self.check_place(&word, "", span)?;
-                return self.group(None, line, span);
-            }
-            "group" => return self.group(None, line, span),
-            _ if self.change_named(&word).is_some() => {
-                return Err(Diagnostic::at(span, format!("`{word}` does not start a line"))
-                    .help(format!("write it last: `service api {word}`")));
-            }
-            "lane" => {
-                return Err(Diagnostic::at(span, "lanes only exist in a swimlane")
-                    .help("start the source with `swimlane`, or use `group`"));
-            }
-            _ => {
-                let kind = self.diagram.kind;
-                let roles = kind.roles().iter().map(|role| role.name());
-                let frames = aws::FRAMES.iter().filter(|_| kind == DiagramKind::Aws).map(|frame| frame.keyword);
-                let lane = (kind == DiagramKind::Swimlane).then_some("lane");
-                let keywords = STATEMENTS.into_iter().chain(roles).chain(frames).chain(lane);
-                let error = Diagnostic::at(span, format!("`{word}` is not a statement"));
-                return Err(match closest(&word, keywords) {
-                    Some(keyword) => error.help(format!("did you mean `{keyword}`?")),
-                    None if kind == DiagramKind::Timeline => {
-                        error.help("what happens is an `event`, what lasts is a `period`: `event launch 2026-03-15`")
-                    }
-                    None => error
-                        .help(format!("elements are declared with their role: `{} {word}`", kind.roles()[0].name())),
-                });
-            }
-        }
-        line.end()
     }
 
-    fn node(&mut self, role: Role, keyword: Span, mut line: Line) -> Result<()> {
-        let kind = self.diagram.kind;
-        if !kind.roles().contains(&role) {
-            let roles: Vec<_> = kind.roles().iter().map(|role| format!("`{}`", role.name())).collect();
-            let error = Diagnostic::at(keyword, format!("`{}` does not belong in `{}`", role.name(), kind.name()));
-            return Err(match (kind, role) {
-                (DiagramKind::Aws, Role::Store | Role::Queue) => {
-                    error.help("write `service` and name what it is with an icon: `service orders icon aws/dynamodb`")
-                }
-                (_, Role::Period) => error.help("start the source with `timeline`"),
-                (_, Role::Decision | Role::Event | Role::Step) => {
-                    error.help(format!("start the source with `flowchart`, or use {}", roles.join(", ")))
-                }
-                _ => error.help(format!("its elements are {}", roles.join(", "))),
-            });
+    fn check_options(&self, options: &Options, owner: &str, choices: &[Choice]) -> Result<()> {
+        if self.diagram.delta {
+            return options.check(owner, &[choices, &CHANGES].concat());
         }
-        let (name, span) = line.expect_word("the name of the element")?;
-        if kind == DiagramKind::Timeline && name.starts_with(|c: char| c.is_ascii_digit()) {
-            return Err(Diagnostic::at(span, "the name comes before the date").help(dated_example(role)));
+        let change = Change::ALL.iter().find_map(|(name, _)| Some((name, options.span(name)?)));
+        if let Some((name, span)) = change.filter(|_| self.grammar.options.contains(&grammar::DELTA)) {
+            return Err(Diagnostic::at(span, format!("`{name}` only exists between two versions of a diagram"))
+                .help(format!("add `delta` to its first line: `{} \"…\" [delta]`", self.diagram.kind.name())));
         }
+        options.check(owner, choices)
+    }
+
+    fn unknown_link(&self, statement: &Statement) -> Diagnostic {
+        let kind = self.diagram.kind.name();
+        let error = Diagnostic::at(statement.span, format!("there are no links in `{kind}`"));
+        self.hint("->").map_or(error.clone(), |hint| error.help(hint))
+    }
+
+    fn hint(&self, word: &str) -> Option<&'static str> {
+        self.grammar.hints.iter().find(|(known, _)| *known == word).map(|(_, hint)| *hint)
+    }
+
+    /// Explains a word that opens no statement of this kind.
+    fn unknown_word(&self, word: &str, span: Span) -> Diagnostic {
+        let kind = self.diagram.kind.name();
+        let error = Diagnostic::at(span, format!("`{word}` is not a statement of `{kind}`"));
+        if let Some(hint) = self.hint(word) {
+            return error.help(hint);
+        }
+        if let Some(role) = self.grammar.disc(word) {
+            let example = if role == Role::Start { "start -> draft" } else { "paid -> end" };
+            return Diagnostic::at(span, format!("`{word}` is only written in a link"))
+                .help(format!("for example `{example}`"));
+        }
+        let mut others: Vec<_> =
+            DiagramKind::ALL.iter().filter(|(_, kind)| kind.grammar().keyword(word).is_some()).collect();
+        let own: Vec<_> = self.grammar.elements().map(|word| format!("`{word}`")).collect();
+        let own = own.join(", ");
+        if !others.is_empty() {
+            others.truncate(3);
+            let others: Vec<_> = others.iter().map(|(name, _)| format!("`{name}`")).collect();
+            return error.help(format!("it belongs to {}. Here, use {own}", others.join(", ")));
+        }
+        if self.grammar.options.iter().any(|choice| choice.name == word) || word == "legend" {
+            return error.help(format!("the options of the diagram go on its first line: `{kind} \"…\" [{word}: …]`"));
+        }
+        if word == grammar::HIGHLIGHT.name {
+            return error.help("it is an option of the element: `[highlight]`");
+        }
+        match closest(word, self.grammar.keywords().map(|keyword| keyword.word)) {
+            Some(keyword) => error.help(format!("did you mean `{keyword}`?")),
+            None => error.help(format!("a statement starts with what it declares: {own}")),
+        }
+    }
+
+    fn first_element(&self) -> &'static str {
+        self.grammar.elements().next().unwrap_or("group")
+    }
+
+    /// Reads the name of an element, its text and its options, then adds it. The caller reads its block.
+    pub fn element(&mut self, word: &str, role: Role, icon: Icon, statement: &mut Statement) -> Result<NodeId> {
+        let (name, span) = statement.words.expect("the name of the element")?;
         self.check_name(&name, span)?;
-        self.check_place(role.name(), &name, span)?;
-        let dates = if kind == DiagramKind::Timeline { Some(self.dates(role, &mut line)?) } else { None };
-        let allowed: &[&str] = if matches!(role, Role::Entity | Role::State) { &FIELDS[..2] } else { &FIELDS };
-        let fields = self.fields(&mut line, allowed)?;
-        let change = fields.change;
-        // The shape of a store already says what it is, except in a sequence where nothing is drawn around it.
-        let shape_is_enough = role == Role::Store && kind != DiagramKind::Sequence;
-        let icon = match fields.icon {
-            Some((icon, _)) if icon == "none" => None,
-            Some((icon, span)) => {
-                check_icon(&icon, span)?;
-                Some(icon)
+        (self.grammar.check_place)(word, &name, self.open_group(), span)?;
+        let icon = match icon {
+            _ if statement.options.has("icon") => self::icon(&statement.options)?,
+            Icon::None => None,
+            Icon::Default(icon) => Some(icon.to_owned()),
+            Icon::Required(help) => {
+                return Err(Diagnostic::at(span, format!("`{name}` has no icon")).help(help));
             }
-            None if kind == DiagramKind::Aws => match role {
-                Role::Person => Some("aws/user".to_owned()),
-                Role::External => Some("aws/generic-application".to_owned()),
-                _ => {
-                    let error = Diagnostic::at(span, format!("`{name}` has no icon"));
-                    return Err(error.help("name the AWS service: `icon aws/lambda`. `trame icons aws` lists them"));
-                }
-            },
-            None => role.default_icon().filter(|_| !shape_is_enough).map(str::to_owned),
         };
-        let role = if kind == DiagramKind::Aws { Role::Icon } else { role };
         self.declare(&name, span, Endpoint::Node(self.diagram.nodes.len()))?;
-        let parent = self.open_groups.last().copied();
-        let title = fields.title.unwrap_or_else(|| title_from(&name));
-        let description = fields.description;
-        if description.is_some() && role == Role::Entity && line.peek() == Some(&Token::Open) {
-            return Err(Diagnostic::at(line.here(), format!("`{name}` has a description and fields"))
-                .help("a table has no room for a description: keep one of them"));
-        }
-        if let Some(dates) = dates {
-            line.end()?;
-            if self.diagram.sections.is_empty() {
-                self.diagram.sections.push(Section { title: None, entries: Vec::new(), span });
-            }
-            let section = self.diagram.sections.last_mut().expect("there is at least one");
-            section.entries.push((self.diagram.nodes.len(), dates));
-        }
-        let fields =
-            if line.peek() == Some(&Token::Open) { self.entity_fields(role, line, &name, span)? } else { Vec::new() };
-        self.diagram.nodes.push(Node {
-            name,
-            role,
-            title,
-            description,
+        let title = statement.text().unwrap_or_else(|| title_from(&name));
+        let node = Node {
             icon,
-            highlighted: false,
-            change,
-            fields,
-            own_relation: None,
-            loops: Vec::new(),
-            parent,
-            span,
-        });
-        Ok(())
-    }
-
-    /// `2026-02-12` for an event, `2026-01 to 2026-03` for a period.
-    fn dates(&self, role: Role, line: &mut Line) -> Result<Dates> {
-        let from =
-            self.date(role, line, if role == Role::Event { "the date of the event" } else { "its first date" })?;
-        let here = line.here();
-        let is_range = matches!(line.peek(), Some(Token::Word(word)) if word == "to");
-        if role == Role::Event {
-            return if is_range {
-                Err(Diagnostic::at(here, "an event has a single date").help("what lasts is a `period`"))
-            } else {
-                Ok(Dates { from, to: from })
-            };
-        }
-        if !is_range {
-            return Err(Diagnostic::at(here, "expected `to` and the end of the period")
-                .help(format!("{}. What does not last is an `event`", dated_example(role))));
-        }
-        line.word();
-        let here = line.here();
-        let to = self.date(role, line, "its last date")?;
-        if from.is_clock() != to.is_clock() {
-            return Err(mixed_dates(here, to));
-        }
-        if to.end <= from.start {
-            let is_instant = to.end == from.start && to.start == from.start;
-            let message =
-                if is_instant { "this period ends when it starts" } else { "this period ends before it starts" };
-            let error = Diagnostic::at(here, message);
-            return Err(if is_instant {
-                error.help("what does not last is an `event`")
-            } else if from.is_clock() {
-                error.help("past midnight, write the day too: `2026-03-15T23:50 to 2026-03-16T00:20`")
-            } else {
-                error.help("write the first date, then the last one")
-            });
-        }
-        Ok(Dates { from, to })
-    }
-
-    fn date(&self, role: Role, line: &mut Line, what: &str) -> Result<Date> {
-        let expected = |error: Diagnostic| error.help(dated_example(role));
-        let (word, span) = line.expect_word(what).map_err(expected)?;
-        if FIELDS.contains(&word.as_str()) {
-            return Err(expected(Diagnostic::at(span, format!("expected {what} before `{word}`"))));
-        }
-        let date = Date::parse(&word, span)?;
-        let first = self.diagram.sections.iter().flat_map(|section| &section.entries).next();
-        if first.is_some_and(|(_, dates)| dates.from.is_clock() != date.is_clock()) {
-            return Err(mixed_dates(span, date));
-        }
-        if matches!(line.peek(), Some(Token::Word(word)) if word.contains(':')) {
-            return Err(Diagnostic::at(line.here(), "a day and its time are written in one word")
-                .help("join them with a `T`: `2026-03-15T14:30`"));
-        }
-        Ok(date)
-    }
-
-    fn close_section(&self) -> Result<()> {
-        match self.diagram.sections.last() {
-            Some(section) if section.entries.is_empty() => Err(Diagnostic::at(section.span, "this section is empty")
-                .help("write its events and its periods on the lines that follow")),
-            _ => Ok(()),
-        }
-    }
-
-    /// Reads the fields of an entity, up to its `}`. A field that points to another entity is also a relation.
-    fn entity_fields(&mut self, role: Role, mut line: Line, entity: &str, span: Span) -> Result<Vec<Field>> {
-        if role != Role::Entity {
-            return Err(Diagnostic::at(line.here(), format!("`{entity}` cannot hold anything"))
-                .help("use `group` to gather elements"));
-        }
-        line.expect_open()?;
-        line.end()?;
-        let mut fields: Vec<Field> = Vec::new();
-        let mut references = Vec::new();
-        loop {
-            let Some(line) = self.lines.next() else {
-                return Err(Diagnostic::at(span, format!("the entity `{entity}` is never closed"))
-                    .help("add a `}` on its own line after its last field"));
-            };
-            let mut line = Line::new(line);
-            if line.take(&Token::Close) {
-                line.end()?;
-                break;
-            }
-            if line.peek().is_none() {
-                continue;
-            }
-            let (name, at) = line.expect_word("the name of a field")?;
-            if fields.iter().any(|field| field.name == name) {
-                return Err(Diagnostic::at(at, format!("`{entity}` already has a field `{name}`")));
-            }
-            let mut field = Field { name, kind: line.text(), key: false, unique: false, null: false, foreign: false };
-            while let Some((word, span)) = line.word() {
-                match word.as_str() {
-                    "key" => field.key = true,
-                    "unique" => field.unique = true,
-                    "null" => field.null = true,
-                    _ if field.kind.is_none() && !(field.key || field.unique || field.null) => field.kind = Some(word),
-                    _ => {
-                        return Err(Diagnostic::at(span, format!("`{word}` says nothing about a field"))
-                            .help("after its name and its type, a field can be `key`, `unique` or `null`"));
-                    }
-                }
-            }
-            if field.key && field.null {
-                return Err(Diagnostic::at(at, "a key is never null").help("remove `key` or `null`"));
-            }
-            let here = line.here();
-            if let Some((dashed, both_ways)) = line.arrow() {
-                if dashed || both_ways {
-                    return Err(Diagnostic::at(here, "a field points to an entity with `->`"));
-                }
-                let target = line.expect_word("the entity this field points to")?;
-                field.foreign = true;
-                references.push((fields.len(), target, line.text(), at));
-            }
-            line.end()?;
-            fields.push(field);
-        }
-        let keys = fields.iter().filter(|field| field.key).count();
-        for (index, target, label, span) in references {
-            let field = &fields[index];
-            let is_alone = field.unique || (field.key && keys == 1);
-            let relation = Relation {
-                from: if field.null { Count::ZeroOrOne } else { Count::One },
-                to: if is_alone { Count::ZeroOrOne } else { Count::ZeroOrMany },
-            };
-            self.relate(target, (entity.to_owned(), span), relation, label);
-        }
-        Ok(fields)
-    }
-
-    /// `customer 1 -- * order "places"`.
-    fn relation(&mut self, from: (String, Span), mut line: Line) -> Result<()> {
-        const EXAMPLE: &str = "write how many on each side: `customer 1 -- * order`";
-        if self.diagram.kind != DiagramKind::Entities {
-            return Err(Diagnostic::at(line.here(), "this only exists between entities").help("write `a -> b`"));
-        }
-        let missing = |line: &Line| Diagnostic::at(line.here(), "expected `1`, `0..1`, `*` or `1..*`").help(EXAMPLE);
-        let first = line.count().ok_or_else(|| missing(&line))?;
-        if !line.take(&Token::Relation) {
-            return Err(Diagnostic::at(line.here(), "expected `--`").help(EXAMPLE));
-        }
-        let second = line.count().ok_or_else(|| missing(&line))?;
-        let to = line.expect_word("the other entity")?;
-        let label = line.text();
-        line.end()?;
-        self.relate(from, to, Relation { from: first, to: second }, label);
-        Ok(())
-    }
-
-    fn relate(&mut self, from: (String, Span), to: (String, Span), relation: Relation, label: Option<String>) {
-        let edge = Edge {
-            from: Endpoint::Node(0),
-            to: Endpoint::Node(0),
-            label: label.filter(|label| !label.is_empty()),
-            dashed: false,
-            both_ways: false,
-            asynchronous: false,
-            relation: Some(relation),
-            change: None,
-            span: from.1,
+            description: statement.options.text("description"),
+            highlighted: self.highlight(&statement.options)?,
+            change: change(&statement.options)?,
+            parent: self.open_groups.last().copied(),
+            ..Node::new(name, role, title, span)
         };
-        self.pending.push(PendingStep::Message(Box::new(PendingEdge { from, to, edge })));
+        self.diagram.nodes.push(node);
+        Ok(self.diagram.nodes.len() - 1)
     }
 
-    fn group(&mut self, frame: Option<&'static Frame>, mut line: Line, keyword: Span) -> Result<()> {
-        let kind = self.diagram.kind;
-        if kind == DiagramKind::Sequence {
-            return Err(Diagnostic::at(keyword, "a sequence diagram has no groups")
-                .help("use `section \"Title\"` to separate the steps"));
+    /// Whether the statement is the one that the reader should see first.
+    pub fn highlight(&mut self, options: &Options) -> Result<bool> {
+        let Some(span) = options.span("highlight") else { return Ok(false) };
+        if let Some(first) = self.highlight.replace(span) {
+            return Err(Diagnostic::at(span, format!("line {} is already highlighted", first.line))
+                .help("keep the one the diagram is about"));
         }
-        if kind == DiagramKind::Timeline {
-            return Err(Diagnostic::at(keyword, "a timeline has no groups")
-                .help("write `section \"Title\"` above the entries it gathers"));
-        }
-        if let Some(frame) = frame.filter(|_| kind != DiagramKind::Aws) {
-            return Err(Diagnostic::at(keyword, format!("`{}` only exists in an AWS diagram", frame.keyword))
-                .help("start the source with `aws`, or use `group`"));
-        }
-        let is_lane = kind == DiagramKind::Swimlane;
-        let word = kind.group_word();
-        let example = |error: Diagnostic| error.help(format!("such as `{word} finance title \"Finance team\" {{`"));
-        let (name, span) = line.expect_word(&format!("the name of the {word}")).map_err(example)?;
+        Ok(true)
+    }
+
+    fn open_group(&self) -> Option<&Group> {
+        self.open_groups.last().map(|&group| &self.diagram.groups[group])
+    }
+
+    fn group(&mut self, keyword: &Keyword, frame: Option<&'static Frame>, mut statement: Statement) -> Result<()> {
+        let word = keyword.word;
+        let example = |error: Diagnostic| error.help(format!("such as `{word} finance \"Finance team\" {{`"));
+        let (name, span) = statement.words.expect(&format!("the name of the {word}")).map_err(example)?;
         self.check_name(&name, span)?;
-        let fields = self.fields(&mut line, if is_lane { &["title", "icon"] } else { &["title"] })?;
-        if let Some((icon, span)) = fields.icon.as_ref().filter(|(icon, _)| icon != "none") {
-            check_icon(icon, *span)?;
-        }
-        line.expect_open().map_err(example)?;
-        line.end()?;
+        (self.grammar.check_place)(word, &name, self.open_group(), statement.span)?;
+        let icon = icon(&statement.options)?;
+        let title = statement.text();
+        let end = statement.words.here();
+        let block = statement.block.take();
+        statement.end()?;
+        let Some(block) = block else {
+            return Err(example(Diagnostic::at(end, format!("expected `{{` and what the {word} holds"))));
+        };
         let id = self.diagram.groups.len();
         self.declare(&name, span, Endpoint::Group(id))?;
-        let parent = self.open_groups.last().copied();
-        let title = fields.title.unwrap_or_else(|| frame.map_or_else(|| title_from(&name), |f| f.title.to_owned()));
-        let frame = frame.or((kind == DiagramKind::Aws).then_some(&aws::GENERIC));
-        let icon = fields.icon.map(|(icon, _)| icon).filter(|icon| icon != "none");
-        self.diagram.groups.push(Group { name, title, frame, icon, change: fields.change, parent, span });
+        self.diagram.groups.push(Group {
+            title: title.unwrap_or_else(|| {
+                frame
+                    .map(|frame| frame.title)
+                    .filter(|title| !title.is_empty())
+                    .map_or_else(|| title_from(&name), str::to_owned)
+            }),
+            name,
+            frame,
+            icon,
+            change: change(&statement.options)?,
+            parent: self.open_groups.last().copied(),
+            span,
+        });
         self.open_groups.push(id);
+        self.read(block)?;
+        self.open_groups.pop();
         Ok(())
     }
 
-    /// Reads `title "…"`, `description "…"` and `icon …`, up to the end of the line or to a `{`.
-    fn fields(&self, line: &mut Line, allowed: &[&str]) -> Result<Fields> {
-        let mut fields = Fields::default();
-        let example = allowed
-            .iter()
-            .filter(|field| **field != "icon")
-            .map(|field| format!("`{field} \"…\"`"))
-            .collect::<Vec<_>>()
-            .join(" or ");
-        loop {
-            let here = line.here();
-            if line.text().is_some() {
-                return Err(Diagnostic::at(here, "this text has no name").help(format!("write {example}")));
-            }
-            let Some((field, span)) = line.word() else { break };
-            match field.as_str() {
-                "title" => set(&mut fields.title, line.expect_text("the title")?, "title", span)?,
-                "description" if allowed.contains(&"description") => {
-                    set(&mut fields.description, line.expect_text("the description")?, "description", span)?;
-                }
-                "icon" if allowed.contains(&"icon") => {
-                    set(&mut fields.icon, line.expect_word("the name of an icon")?, "icon", span)?;
-                }
-                "highlight" => {
-                    return Err(Diagnostic::at(span, "`highlight` is a statement of its own")
-                        .help("write `highlight <name>` on its own line"));
-                }
-                _ if Change::parse(&field).is_some() => {
-                    fields.change = self.change(&field, span, line)?;
-                    break;
-                }
-                UNCHANGED if self.has_changes() => return Err(needless(span)),
-                _ => {
-                    let error = Diagnostic::at(span, format!("unknown field `{field}`"));
-                    let changes = Change::ALL.iter().filter(|_| self.has_changes()).map(|(name, _)| *name);
-                    return Err(match closest(&field, allowed.iter().copied().chain(changes)) {
-                        Some(close) => error.help(format!("did you mean `{close}`?")),
-                        None => error.help(format!("write {example}")),
-                    });
-                }
-            }
+    /// `section "Title" { … }`: `open` receives its title, then the statements it holds are read.
+    pub fn section(&mut self, mut statement: Statement, open: impl FnOnce(&mut Self, String, Span)) -> Result<()> {
+        let span = statement.span;
+        if self.place == Place::Inside {
+            return Err(Diagnostic::at(span, "a section cannot start here").help("close the block around it first"));
         }
-        if line.peek() != Some(&Token::Open) {
-            line.end()?;
-        }
-        Ok(fields)
-    }
-
-    fn has_changes(&self) -> bool {
-        self.diagram.kind == DiagramKind::ArchitectureDelta
-    }
-
-    /// The change that a word means in this kind of diagram.
-    fn change_named(&self, word: &str) -> Option<Change> {
-        Change::parse(word).filter(|_| self.has_changes())
-    }
-
-    /// Reads the `word` that says what happens to an element, a group or a link, at the end of its line.
-    fn change(&self, word: &str, span: Span, line: &Line) -> Result<Option<Change>> {
-        let Some(change) = Change::parse(word) else {
-            if !self.has_changes() {
-                return Err(unexpected(span));
+        let (title, at) = statement.expect_text("the title of the section")?;
+        let block = statement.block.take();
+        statement.end()?;
+        match block {
+            Some(block) if !block.is_empty() => {
+                open(self, title, span);
+                self.inside_block(|builder| builder.read(block))?;
+                self.place = Place::AfterSection;
+                Ok(())
             }
-            if word == UNCHANGED {
-                return Err(needless(span));
+            Some(_) => {
+                Err(Diagnostic::at(span, "this section is empty").help("write what it holds between its braces"))
             }
-            let error = Diagnostic::at(span, format!("`{word}` is not a change"));
-            return Err(match closest(word, Change::ALL.iter().map(|(name, _)| *name)) {
-                Some(close) => error.help(format!("did you mean `{close}`?")),
-                None => error.help("end the line with `added`, `removed` or `changed`, or with nothing"),
-            });
-        };
-        if !self.has_changes() {
-            return Err(Diagnostic::at(span, format!("`{word}` only exists between two versions of an architecture"))
-                .help("start the source with `architecture-delta`"));
-        }
-        match line.peek() {
-            None | Some(Token::Open) => Ok(Some(change)),
-            Some(Token::Word(other)) if Change::parse(other).is_some() => {
-                Err(Diagnostic::at(line.here(), format!("this is already `{word}`")).help("keep one of them"))
-            }
-            Some(_) => Err(Diagnostic::at(span, format!("`{word}` comes last")).help("move it to the end of the line")),
+            None => Err(Diagnostic::at(at, "what a section holds goes between braces")
+                .help(format!("write `section \"{title}\" {{`, then `}}` after its last line"))),
         }
     }
 
-    /// In a swimlane, every element is in a lane, and nothing but elements.
-    fn check_place(&self, what: &str, name: &str, span: Span) -> Result<()> {
-        if self.diagram.kind != DiagramKind::Swimlane {
+    /// Refuses what follows a section without being in one: the drawing would show it in the section.
+    pub fn check_section(&self, span: Span) -> Result<()> {
+        if self.place != Place::AfterSection {
             return Ok(());
         }
-        let open = self.open_groups.last().map(|&lane| &self.diagram.groups[lane]);
-        swimlane::check_place(what, name, open, span)
+        Err(Diagnostic::at(span, "this comes after a section, and outside of it")
+            .help("write it before the `}` of the section, or in a section of its own"))
     }
 
-    /// Names are lower case words joined by hyphens, different from the words of the language.
-    fn check_name(&self, name: &str, span: Span) -> Result<()> {
-        if let Some(role) = states::disc(self.diagram.kind, name) {
-            return Err(states::reserved_name(role, span));
-        }
-        let is_reserved = STATEMENTS.contains(&name)
-            || FIELDS.contains(&name)
-            || Role::parse(name).is_some()
-            || self.change_named(name).is_some()
-            || (self.diagram.kind == DiagramKind::Aws && aws::frame_of(name).is_some())
-            || (self.diagram.kind == DiagramKind::Swimlane && name == "lane");
-        if is_reserved {
-            return Err(Diagnostic::at(span, format!("`{name}` is a word of the language, not a name"))
-                .help(format!("give a more precise name, such as `main-{name}`")));
+    /// Reads what no section can start in.
+    pub fn inside_block(&mut self, read: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let place = std::mem::replace(&mut self.place, Place::Inside);
+        read(self)?;
+        self.place = place;
+        Ok(())
+    }
+
+    /// Names are lower case words joined by hyphens.
+    pub fn check_name(&self, name: &str, span: Span) -> Result<()> {
+        if let Some(role) = self.grammar.disc(name) {
+            let meaning = if role == Role::Start { "initial" } else { "final" };
+            return Err(Diagnostic::at(span, format!("`{name}` is already the {meaning} state"))
+                .help("use it in a transition without declaring it, or give this one another name"));
         }
         let words_are_valid = name
             .split('-')
@@ -894,247 +360,121 @@ impl Parser {
         }
     }
 
-    fn link(&mut self, first: (String, Span), mut line: Line) -> Result<()> {
-        if self.diagram.kind == DiagramKind::Entities {
-            return Err(Diagnostic::at(line.here(), "entities are joined by relations")
-                .help("write how many on each side: `customer 1 -- * order`"));
-        }
-        if self.diagram.kind == DiagramKind::Timeline {
-            return Err(no_link_in_a_timeline(line.here()));
-        }
-        let sources = line.names_after(first)?;
-        let is_sequence = self.diagram.kind == DiagramKind::Sequence;
-        let here = line.here();
-        let asynchronous = line.take(&Token::Send);
-        if asynchronous && !is_sequence {
-            return Err(Diagnostic::at(here, "`->>` only exists in a sequence").help("write `->`"));
-        }
-        let arrow = if asynchronous { Some((false, false)) } else { line.arrow() };
-        let Some((dashed, both_ways)) = arrow else {
-            return Err(Diagnostic::at(here, "expected a link").help("for example `a, b -> c`"));
-        };
-        if both_ways && is_sequence {
-            return Err(Diagnostic::at(here, "a message goes one way")
-                .help("write the call with `->`, then its reply with `..>`"));
-        }
-        if let Some((_, _, is_filled)) = self.open_fragments.last_mut() {
-            *is_filled = true;
-        }
-        if self.diagram.kind == DiagramKind::States {
-            states::check_arrow(dashed, both_ways, here)?;
-        }
-        let first = line.expect_word("the element the link points to")?;
-        let targets = line.names_after(first)?;
-        let label = line.text().filter(|label| !label.is_empty());
-        if label.is_none()
-            && matches!(line.peek(), Some(Token::Word(word)) if !self.has_changes() && Change::parse(word).is_none())
-        {
-            return Err(Diagnostic::at(line.here(), "a label is a text").help("write it between double quotes"));
-        }
-        let change = match line.word() {
-            Some((word, span)) => self.change(&word, span, &line)?,
-            None => None,
-        };
-        line.end()?;
-        for from in &sources {
-            for to in &targets {
-                let edge = Edge {
-                    from: Endpoint::Node(0),
-                    to: Endpoint::Node(0),
-                    label: label.clone(),
-                    dashed,
-                    both_ways,
-                    asynchronous,
-                    relation: None,
-                    change,
-                    span: from.1,
-                };
-                let pending = PendingEdge { from: self.disc(from)?, to: self.disc(to)?, edge };
-                self.pending.push(PendingStep::Message(Box::new(pending)));
-            }
-        }
+    /// Adds a link, whose ends are looked up once everything is declared.
+    pub fn join(&mut self, from: &Word, to: &Word, edge: Edge) -> Result<()> {
+        let (from, to) = (self.end_of_link(from)?, self.end_of_link(to)?);
+        self.pending.push(PendingStep::Message(Box::new(PendingEdge { from, to, edge })));
         Ok(())
     }
 
-    /// `alt "paid" {`, `opt "…" {`, `loop "…" {`, and the `else "…"` that separates the cases of an `alt`.
-    fn fragment(&mut self, keyword: &str, mut line: Line, span: Span) -> Result<()> {
-        if self.diagram.kind != DiagramKind::Sequence {
-            return Err(Diagnostic::at(span, format!("`{keyword}` only exists in a sequence diagram"))
-                .help("use a `decision` in a `flowchart`"));
-        }
-        let here = line.here();
-        let guard = line.text();
-        if guard.as_ref().is_some_and(|guard| guard.starts_with('[')) {
-            return Err(Diagnostic::at(here, "the brackets of a condition are drawn by the compiler")
-                .help("write the condition alone: `alt \"paid\" {`"));
-        }
-        let Some(&(_, operator)) = Operator::ALL.iter().find(|(name, _)| *name == keyword) else {
-            line.end()?;
-            return match self.open_fragments.last_mut() {
-                Some((Operator::Alt, _, is_filled)) if *is_filled => {
-                    *is_filled = false;
-                    self.pending.push(PendingStep::Ready(Step::Else(guard.unwrap_or_else(|| "else".to_owned()))));
-                    Ok(())
-                }
-                Some((Operator::Alt, ..)) => Err(Diagnostic::at(span, "the case before this `else` has no message")),
-                _ => Err(Diagnostic::at(span, "`else` separates the cases of an `alt`")
-                    .help("write it on its own line, between `alt \"…\" {` and `}`")),
-            };
-        };
-        let Some(guard) = guard else {
-            return Err(Diagnostic::at(here, format!("expected the condition of the `{keyword}`"))
-                .help(format!("for example `{keyword} \"the code is valid\" {{`")));
-        };
-        line.expect_open()?;
-        line.end()?;
-        self.open_fragments.push((operator, span, false));
-        self.pending.push(PendingStep::Ready(Step::Open(operator, guard)));
-        Ok(())
+    /// Adds a row of a sequence that is not a message.
+    pub fn step(&mut self, step: Step) {
+        self.pending.push(PendingStep::Ready(step));
     }
 
-    fn close_fragment(&mut self) -> Result<()> {
-        let (operator, span, is_filled) = self.open_fragments.pop().expect("called with an open fragment");
-        if !is_filled {
-            return Err(Diagnostic::at(span, format!("the last case of this `{}` has no message", operator.name())));
-        }
-        if let Some((_, _, is_filled)) = self.open_fragments.last_mut() {
-            *is_filled = true;
-        }
-        self.pending.push(PendingStep::Ready(Step::Close));
-        Ok(())
+    /// How many links the source has so far.
+    pub fn link_count(&self) -> usize {
+        self.pending.iter().filter(|step| matches!(step, PendingStep::Message(_))).count()
     }
 
-    /// The name of an end of a link, where `start` and `end` belong to the group they are written in.
-    fn disc(&mut self, (word, span): &(String, Span)) -> Result<(String, Span)> {
-        let Some(role) = states::disc(self.diagram.kind, word) else { return Ok((word.clone(), *span)) };
-        let parent = self.open_groups.last().copied();
-        let name = states::disc_name(&self.diagram, parent, word);
+    /// The name of an end of a link, where a disc belongs to the group it is written in.
+    fn end_of_link(&mut self, (word, span): &Word) -> Result<Word> {
+        let Some(role) = self.grammar.disc(word) else { return Ok((word.clone(), *span)) };
+        // `start`, or `payment/start` inside a group: a name that no element can have.
+        let name = self.open_group().map_or_else(|| word.clone(), |group| format!("{}/{word}", group.name));
         if !self.names.contains_key(&name) {
             self.declare(&name, *span, Endpoint::Node(self.diagram.nodes.len()))?;
-            self.diagram.nodes.push(states::disc_node(name.clone(), role, parent, *span));
+            let parent = self.open_groups.last().copied();
+            self.diagram.nodes.push(Node { parent, ..Node::new(name.clone(), role, String::new(), *span) });
         }
         Ok((name, *span))
     }
 
-    /// Gives each transition its final disc, and puts the initial ones first.
-    fn settle_discs(&mut self) {
-        for node in self.diagram.nodes.clone().into_iter().filter(|node| node.role == Role::End) {
-            let is_way = |step: &&mut PendingStep| matches!(step, PendingStep::Message(link) if link.to.0 == node.name);
-            let mut ways: Vec<_> = self.pending.iter_mut().filter(is_way).collect();
-            let count = ways.len();
-            for (position, way) in ways.iter_mut().enumerate() {
-                let PendingStep::Message(link) = way else { continue };
-                link.to.0 = states::end_name(&node.name, position, count);
-                if link.to.0 != node.name {
-                    let name = link.to.0.clone();
-                    self.diagram.nodes.push(states::disc_node(name, node.role, node.parent, link.to.1));
-                }
-            }
-        }
-        self.diagram.nodes.sort_by_key(states::reading_order);
+    /// The names that the links leading to an element are written with, for a kind that gives them another end.
+    pub fn ends_of_links_to(&mut self, name: &str) -> Vec<&mut Word> {
+        let links = self.pending.iter_mut().filter_map(|step| match step {
+            PendingStep::Message(link) => Some(&mut link.to),
+            PendingStep::Ready(_) => None,
+        });
+        links.filter(|(to, _)| to == name).collect()
+    }
+
+    /// Follows the elements after a kind has added or moved some of them.
+    pub fn index_nodes(&mut self) {
         for (id, node) in self.diagram.nodes.iter().enumerate() {
             self.names.insert(node.name.clone(), Endpoint::Node(id));
         }
     }
 
-    fn read_grid(&mut self, mut line: Line, span: Span) -> Result<()> {
-        if self.diagram.kind == DiagramKind::Sequence {
-            return Err(Diagnostic::at(span, "a sequence diagram has no grid")
-                .help("participants appear in the order they are declared"));
+    fn read_grid(&mut self, mut statement: Statement) -> Result<()> {
+        let span = statement.span;
+        let Some(block) = statement.block.take() else {
+            return Err(Diagnostic::at(statement.words.here(), "expected `{` and the rows of the grid"));
+        };
+        statement.end()?;
+        if self.grid.is_some() {
+            return Err(Diagnostic::at(span, "the diagram already has a grid").help("keep one of them"));
         }
-        if self.diagram.kind == DiagramKind::Timeline {
-            return Err(Diagnostic::at(span, "a timeline has no grid").help("the dates decide where everything goes"));
-        }
-        line.expect_open()?;
-        line.end()?;
         let mut rows = Vec::new();
-        loop {
-            let Some(row) = self.lines.next() else {
-                return Err(Diagnostic::at(span, "the grid is never closed").help("add a `}` after its last row"));
-            };
-            let mut row = Line::new(row);
-            if row.take(&Token::Close) {
-                row.end()?;
-                break;
-            }
-            let mut names = Vec::new();
-            while let Some(name) = row.word() {
-                names.push(name);
-            }
+        for mut row in block {
+            rows.push(std::iter::from_fn(|| row.words.word()).collect());
             row.end()?;
-            if !names.is_empty() {
-                rows.push(names);
-            }
         }
         self.grid = Some((rows, span));
         Ok(())
     }
 
-    fn lookup(&self, (name, span): &(String, Span)) -> Result<Endpoint> {
+    fn finish(mut self) -> Result<Diagram> {
+        (self.grammar.finish)(&mut self)?;
+        self.resolve_steps()?;
+        self.resolve_grid()?;
+        self.validate()?;
+        Ok(self.diagram)
+    }
+
+    fn lookup(&self, (name, span): &Word) -> Result<Endpoint> {
         self.names.get(name).copied().ok_or_else(|| {
             let mut names: Vec<&str> = self.names.keys().map(String::as_str).collect();
             names.sort_unstable();
             let error = Diagnostic::at(*span, format!("`{name}` is not declared"));
             match closest(name, names) {
                 Some(close) => error.help(format!("did you mean `{close}`?")),
-                None => error.help(format!("declare it: `{} {name}`", self.diagram.kind.roles()[0].name())),
+                None => error.help(format!("declare it: `{} {name}`", self.first_element())),
             }
         })
     }
 
     fn resolve_steps(&mut self) -> Result<()> {
         for step in std::mem::take(&mut self.pending) {
-            let step = match step {
-                PendingStep::Ready(step) => step,
-                PendingStep::Message(pending) => {
-                    let from = self.lookup(&pending.from)?;
-                    let to = self.lookup(&pending.to)?;
-                    for (end, (name, span)) in [(from, &pending.from), (to, &pending.to)] {
-                        if pending.edge.relation.is_some() && matches!(end, Endpoint::Group(_)) {
-                            return Err(Diagnostic::at(
-                                *span,
-                                format!("`{name}` is a group, and only entities have relations"),
-                            )
-                            .help("write the relation with one of its entities"));
-                        }
-                    }
-                    if let (Endpoint::Node(node), Some(relation), true) = (from, pending.edge.relation, from == to) {
-                        if pending.edge.label.is_some() {
-                            return Err(Diagnostic::at(
-                                pending.edge.span,
-                                "a relation of an entity with itself has no label",
-                            )
-                            .help("name the field that holds it: `manager_id uuid -> employee`"));
-                        }
-                        self.diagram.nodes[node].own_relation.get_or_insert(relation);
-                        continue;
-                    }
-                    let edge = Edge { from, to, ..pending.edge };
-                    if let (Endpoint::Node(node), DiagramKind::States, true) = (from, self.diagram.kind, from == to) {
-                        states::check_loop(&edge)?;
-                        self.diagram.nodes[node].loops.push(edge);
-                        continue;
-                    }
-                    Step::Message(edge)
+            let pending = match step {
+                PendingStep::Ready(step) => {
+                    self.diagram.steps.push(step);
+                    continue;
                 }
+                PendingStep::Message(pending) => pending,
             };
-            self.diagram.steps.push(step);
+            let (from, to) = (self.lookup(&pending.from)?, self.lookup(&pending.to)?);
+            let edge = Edge { from, to, ..pending.edge };
+            match from {
+                Endpoint::Node(node) if from == to && edge.relation.is_some() => {
+                    if edge.label.is_some() {
+                        let error = Diagnostic::at(edge.span, "a relation of an entity with itself has no label");
+                        return Err(error.help("name the field that holds it: `manager_id uuid [ref: employee]`"));
+                    }
+                    let relation = &mut self.diagram.nodes[node].own_relation;
+                    *relation = relation.or(edge.relation);
+                }
+                Endpoint::Node(node) if from == to && self.grammar.own_link == OwnLink::Loop => {
+                    if edge.label.is_none() {
+                        let name = &pending.from.0;
+                        let error = Diagnostic::at(edge.span, "a transition to itself says nothing without its event");
+                        return Err(error.help(format!("name what triggers it: `{name} -> {name} \"add an item\"`")));
+                    }
+                    self.diagram.nodes[node].loops.push(edge);
+                }
+                _ => self.diagram.steps.push(Step::Message(edge)),
+            }
         }
-        Ok(())
-    }
-
-    fn resolve_highlight(&mut self) -> Result<()> {
-        let Some(target) = self.highlight.take() else { return Ok(()) };
-        if states::disc(self.diagram.kind, &target.0).is_some() {
-            return Err(Diagnostic::at(target.1, format!("`{}` cannot be highlighted", target.0))
-                .help("highlight the one state the diagram is about"));
-        }
-        let Endpoint::Node(node) = self.lookup(&target)? else {
-            let word = self.diagram.kind.group_word();
-            return Err(Diagnostic::at(target.1, format!("`{}` is a {word}", target.0))
-                .help("highlight the one element the diagram is about"));
-        };
-        self.diagram.nodes[node].highlighted = true;
         Ok(())
     }
 
@@ -1153,7 +493,7 @@ impl Parser {
             }
             for (x, name) in row.iter().enumerate().filter(|(_, (name, _))| name != ".") {
                 let Endpoint::Node(node) = self.lookup(name)? else {
-                    let word = self.diagram.kind.group_word();
+                    let word = self.grammar.group_word();
                     return Err(Diagnostic::at(name.1, format!("`{}` is a {word}", name.0))
                         .help("place its elements instead, the frame follows them"));
                 };
@@ -1181,10 +521,8 @@ impl Parser {
             resolved.push(cells);
         }
         self.diagram.grid = Some(resolved);
-        if self.diagram.kind == DiagramKind::Swimlane {
-            return swimlane::check_grid(&self.diagram, span);
-        }
-        self.validate_group_cells()
+        self.validate_group_cells()?;
+        (self.grammar.check_grid)(&self.diagram, span)
     }
 
     fn validate_group_cells(&self) -> Result<()> {
@@ -1208,53 +546,41 @@ impl Parser {
 
     fn validate(&self) -> Result<()> {
         let diagram = &self.diagram;
-        if diagram.nodes.is_empty() && diagram.kind == DiagramKind::Timeline {
-            return Err(Diagnostic::new("the timeline has no entry").help(dated_example(Role::Event)));
-        }
-        self.close_section()?;
-        if diagram.nodes.is_empty() && diagram.kind != DiagramKind::GitGraph {
-            return Err(Diagnostic::new("the diagram has no element")
-                .help(format!("add one: `{} api`", diagram.kind.roles()[0].name())));
+        if diagram.nodes.is_empty() && self.grammar.keywords().any(|k| matches!(k.meaning, Meaning::Element(..))) {
+            return Err(
+                Diagnostic::new("the diagram has no element").help(format!("add one: `{} api`", self.first_element()))
+            );
         }
         for (id, group) in diagram.groups.iter().enumerate() {
             if !(0..diagram.nodes.len()).any(|node| diagram.group_contains(id, node)) {
-                let word = diagram.kind.group_word();
+                let word = self.grammar.group_word();
                 return Err(Diagnostic::at(group.span, format!("the {word} `{}` is empty", group.name))
                     .help("add an element to it, or remove it"));
             }
         }
         for &(entry, span) in &self.legends {
-            let is_used = match entry {
-                "dashed" => diagram.edges().any(|edge| edge.dashed),
-                _ => diagram.nodes.iter().any(|node| node.highlighted) || diagram.history.has_highlight(),
-            };
+            let is_highlight = entry == grammar::LEGEND_HIGHLIGHT.name;
+            let is_used = if is_highlight { self.highlight.is_some() } else { diagram.edges().any(|edge| edge.dashed) };
             if !is_used {
-                return Err(Diagnostic::at(
-                    span,
-                    format!("the legend explains `{entry}`, which the diagram never uses"),
-                )
-                .help("remove this line"));
+                let sign = if is_highlight { "a highlight" } else { "a dashed link" };
+                return Err(Diagnostic::at(span, format!("the legend explains {sign}, which the diagram never uses"))
+                    .help("remove this option"));
             }
         }
         for edge in diagram.edges() {
             self.validate_edge(edge)?;
         }
-        if self.has_changes() { architecture_delta::check(diagram, self.header) } else { Ok(()) }
+        if diagram.delta { delta::check(diagram, self.header) } else { Ok(()) }
     }
 
     fn validate_edge(&self, edge: &Edge) -> Result<()> {
         let diagram = &self.diagram;
-        if diagram.kind == DiagramKind::States {
-            states::check_transition(diagram, edge)?;
-        }
-        if diagram.kind == DiagramKind::Swimlane {
-            swimlane::check_link(diagram, edge)?;
-        }
+        (self.grammar.check_link)(diagram, edge)?;
         if edge.from == edge.to {
-            return match diagram.kind {
-                DiagramKind::Sequence => Ok(()),
-                _ => Err(Diagnostic::at(edge.span, "this link joins an element to itself")
+            return match self.grammar.own_link {
+                OwnLink::Refused => Err(Diagnostic::at(edge.span, "this link joins an element to itself")
                     .help("say it in the description of the element, or use a sequence diagram")),
+                OwnLink::Kept | OwnLink::Loop => Ok(()),
             };
         }
         let (group, other) = match (edge.from, edge.to) {
@@ -1274,43 +600,71 @@ impl Parser {
     }
 }
 
-fn no_link_in_a_timeline(span: Span) -> Diagnostic {
-    Diagnostic::at(span, "a timeline has no links").help("the order of the dates is enough, or use a `flowchart`")
+/// `a, b -> c, d "Label"`: one link from each source to each target.
+pub fn link(builder: &mut Builder, statement: Statement) -> Result<()> {
+    let here = statement.words.here();
+    links(builder, statement, |words| {
+        if words.peek() == Some(&Token::Send) {
+            return Err(Diagnostic::at(words.here(), "`->>` only exists in a sequence").help("write `->`"));
+        }
+        let at = words.here();
+        let arrow = words.arrow();
+        let (dashed, both_ways) =
+            arrow.ok_or_else(|| Diagnostic::at(at, "expected a link").help("for example `a, b -> c`"))?;
+        Ok(Edge { dashed, both_ways, ..Edge::new(here) })
+    })
 }
 
-fn dated_example(role: Role) -> &'static str {
-    if role == Role::Period {
-        "for example `period design 2026-01 to 2026-03`"
-    } else {
-        "for example `event launch 2026-03-15`"
+/// Reads links whose symbol is read by `symbol`.
+pub fn links(
+    builder: &mut Builder,
+    mut statement: Statement,
+    symbol: impl Fn(&mut source::Words) -> Result<Edge>,
+) -> Result<()> {
+    let sources = statement.words.names("the element the link starts from")?;
+    let edge = symbol(&mut statement.words)?;
+    let targets = statement.words.names("the element the link points to")?;
+    let label = statement.text().filter(|label| !label.is_empty());
+    let change = change(&statement.options)?;
+    if matches!(statement.words.peek(), Some(Token::Word(_))) && label.is_none() {
+        return Err(Diagnostic::at(statement.words.here(), "a label is a text").help("write it between double quotes"));
     }
-}
-
-fn mixed_dates(span: Span, date: Date) -> Diagnostic {
-    if date.is_clock() {
-        Diagnostic::at(span, "this time has no day, while the dates before it have one")
-            .help("write the day too: `2026-03-15T14:30`")
-    } else {
-        Diagnostic::at(span, "this date has a day, while the times before it have none")
-            .help("write the day everywhere: `2026-03-15T14:30`")
+    statement.end()?;
+    for from in &sources {
+        for to in &targets {
+            builder.join(from, to, Edge { label: label.clone(), change, span: from.1, ..edge.clone() })?;
+        }
     }
-}
-
-/// Fills a setting that can only be given once.
-pub fn set<T>(slot: &mut Option<T>, value: T, what: &str, span: Span) -> Result<()> {
-    if slot.is_some() {
-        return Err(Diagnostic::at(span, format!("`{what}` is given twice")).help("keep one of them"));
-    }
-    *slot = Some(value);
     Ok(())
 }
 
-fn needless(span: Span) -> Diagnostic {
-    Diagnostic::at(span, format!("`{UNCHANGED}` is never written")).help("remove it: what has no change stays the same")
+/// The icon that the author names. `none` removes the usual one.
+pub fn icon(options: &Options) -> Result<Option<String>> {
+    let Some((icon, span)) = options.value("icon").filter(|(icon, _)| icon != "none") else { return Ok(None) };
+    check_icon(&icon, span)?;
+    Ok(Some(icon))
 }
 
-fn unexpected(span: Span) -> Diagnostic {
-    Diagnostic::at(span, "nothing is expected here").help("write one statement per line")
+/// What happens to an element, a group or a link between two versions.
+fn change(options: &Options) -> Result<Option<Change>> {
+    let mut changes = Change::ALL.iter().filter_map(|(name, change)| Some((options.span(name)?, name, *change)));
+    let (first, second) = (changes.next(), changes.next());
+    if let (Some((_, name, _)), Some((span, ..))) = (first, second) {
+        return Err(Diagnostic::at(span, format!("this is already `{name}`")).help("keep one of them"));
+    }
+    Ok(first.map(|(.., change)| change))
+}
+
+fn link_style((style, span): Word) -> Result<LinkStyle> {
+    match style.as_str() {
+        "curved" => Ok(LinkStyle::Curved),
+        "orthogonal" => Ok(LinkStyle::Orthogonal),
+        _ => Err(Diagnostic::at(span, format!("links cannot be `{style}`")).help("use `curved` or `orthogonal`")),
+    }
+}
+
+fn span_of(statement: &Statement) -> Span {
+    if statement.words.peek().is_some() { statement.words.here() } else { statement.span }
 }
 
 /// Words that a title made from a name writes in capitals.
@@ -1340,112 +694,15 @@ fn check_icon(name: &str, span: Span) -> Result<()> {
     if !name.starts_with("aws/")
         && let Some(close) = closest(name, icons::line_names())
     {
-        return Err(error.help(format!("did you mean `icon {close}`?")));
+        return Err(error.help(format!("did you mean `icon: {close}`?")));
     }
     let matches = icons::aws_matches(word);
     let suggestions: Vec<_> = matches.iter().take(5).map(|name| format!("`aws/{name}`")).collect();
     Err(if !suggestions.is_empty() {
         error.help(format!("the AWS set has {}", suggestions.join(", ")))
     } else if let Some(close) = closest(word, icons::aws_names()) {
-        error.help(format!("did you mean `icon aws/{close}`?"))
+        error.help(format!("did you mean `icon: aws/{close}`?"))
     } else {
         error.help("`trame icons` lists them, `trame icons aws` lists the ones of AWS")
     })
-}
-
-/// A cursor over the tokens of one line.
-pub struct Line {
-    tokens: Vec<Spanned>,
-    position: usize,
-}
-
-impl Line {
-    fn new(tokens: Vec<Spanned>) -> Self {
-        Self { tokens, position: 0 }
-    }
-
-    pub fn peek(&self) -> Option<&Token> {
-        self.tokens.get(self.position).map(|(token, _)| token)
-    }
-
-    /// Span of the next token, or of the end of the line.
-    pub fn here(&self) -> Span {
-        self.tokens.get(self.position).map(|(_, span)| *span).unwrap_or_else(|| {
-            let last = self.tokens.last().map_or(Span { line: 1, column: 1, length: 0 }, |(_, span)| *span);
-            Span { column: last.column + last.length, length: 1, ..last }
-        })
-    }
-
-    fn previous(&self) -> Span {
-        self.tokens[self.position - 1].1
-    }
-
-    fn take(&mut self, token: &Token) -> bool {
-        let found = self.peek() == Some(token);
-        self.position += usize::from(found);
-        found
-    }
-
-    pub fn word(&mut self) -> Option<(String, Span)> {
-        let Some((Token::Word(word), span)) = self.tokens.get(self.position) else { return None };
-        self.position += 1;
-        Some((word.clone(), *span))
-    }
-
-    pub fn text(&mut self) -> Option<String> {
-        let Some(Token::Text(text)) = self.peek().cloned() else { return None };
-        self.position += 1;
-        Some(text)
-    }
-
-    fn arrow(&mut self) -> Option<(bool, bool)> {
-        let Some(&Token::Arrow { dashed, both_ways }) = self.peek() else { return None };
-        self.position += 1;
-        Some((dashed, both_ways))
-    }
-
-    pub fn count(&mut self) -> Option<Count> {
-        let Some(&Token::Count(count)) = self.peek() else { return None };
-        self.position += 1;
-        Some(count)
-    }
-
-    fn names_after(&mut self, first: (String, Span)) -> Result<Vec<(String, Span)>> {
-        let mut names = vec![first];
-        while self.take(&Token::Comma) {
-            names.push(self.expect_word("another element after the comma")?);
-        }
-        Ok(names)
-    }
-
-    pub fn expect_word(&mut self, what: &str) -> Result<(String, Span)> {
-        let here = self.here();
-        self.word().ok_or_else(|| Diagnostic::at(here, format!("expected {what}")))
-    }
-
-    pub fn expect_text(&mut self, what: &str) -> Result<String> {
-        let here = self.here();
-        self.text().ok_or_else(|| {
-            Diagnostic::at(here, format!("expected {what}")).help("texts are written between double quotes")
-        })
-    }
-
-    fn expect_word_or_text(&mut self, what: &str) -> Result<String> {
-        match self.text() {
-            Some(text) => Ok(text),
-            None => self.expect_word(what).map(|(word, _)| word),
-        }
-    }
-
-    fn expect_open(&mut self) -> Result<()> {
-        let here = self.here();
-        if self.take(&Token::Open) { Ok(()) } else { Err(Diagnostic::at(here, "expected `{`")) }
-    }
-
-    fn end(&self) -> Result<()> {
-        match self.peek() {
-            None => Ok(()),
-            Some(_) => Err(unexpected(self.here())),
-        }
-    }
 }

@@ -3,7 +3,9 @@
 use crate::aws::Frame;
 use crate::diagnostic::Span;
 use crate::git_graph::History;
+use crate::grammar::Grammar;
 use crate::timeline::calendar::Dates;
+use crate::{architecture, aws, entity, flowchart, git_graph, sequence, states, swimlane, timeline};
 
 pub type NodeId = usize;
 pub type GroupId = usize;
@@ -12,8 +14,6 @@ pub type GroupId = usize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagramKind {
     Architecture,
-    /// What changes between two versions of an architecture.
-    ArchitectureDelta,
     Flowchart,
     Aws,
     Sequence,
@@ -25,9 +25,8 @@ pub enum DiagramKind {
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 10] = [
+    pub const ALL: [(&'static str, DiagramKind); 9] = [
         ("architecture", DiagramKind::Architecture),
-        ("architecture-delta", DiagramKind::ArchitectureDelta),
         ("flowchart", DiagramKind::Flowchart),
         ("aws", DiagramKind::Aws),
         ("sequence", DiagramKind::Sequence),
@@ -46,24 +45,19 @@ impl DiagramKind {
         Self::ALL.iter().find(|(_, kind)| *kind == self).map_or("", |(name, _)| name)
     }
 
-    /// The roles an element can have.
-    pub fn roles(self) -> &'static [Role] {
-        use Role::*;
+    /// Its language.
+    pub fn grammar(self) -> &'static Grammar {
         match self {
-            Self::Architecture | Self::ArchitectureDelta | Self::Sequence => &[Service, Store, Queue, Person, External],
-            Self::Flowchart => &[Step, Decision, Event, Store, Person, External],
-            Self::Aws => &[Service, Person, External],
-            Self::Entities => &[Entity],
-            Self::Timeline => &[Event, Period],
-            Self::GitGraph => &[],
-            Self::States => &[State],
-            Self::Swimlane => &[Step, Decision, Event, Store],
+            Self::Architecture => &architecture::GRAMMAR,
+            Self::Flowchart => &flowchart::GRAMMAR,
+            Self::Aws => &aws::GRAMMAR,
+            Self::Sequence => &sequence::GRAMMAR,
+            Self::Entities => &entity::GRAMMAR,
+            Self::Timeline => &timeline::GRAMMAR,
+            Self::GitGraph => &git_graph::GRAMMAR,
+            Self::States => &states::GRAMMAR,
+            Self::Swimlane => &swimlane::GRAMMAR,
         }
-    }
-
-    /// What gathers elements.
-    pub fn group_word(self) -> &'static str {
-        if self == Self::Swimlane { "lane" } else { "group" }
     }
 }
 
@@ -107,48 +101,13 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [(&'static str, Role); 11] = [
-        ("service", Role::Service),
-        ("step", Role::Step),
-        ("store", Role::Store),
-        ("queue", Role::Queue),
-        ("person", Role::Person),
-        ("external", Role::External),
-        ("decision", Role::Decision),
-        ("event", Role::Event),
-        ("entity", Role::Entity),
-        ("period", Role::Period),
-        ("state", Role::State),
-    ];
-
-    pub fn parse(word: &str) -> Option<Role> {
-        Self::ALL.iter().find(|(name, _)| *name == word).map(|(_, role)| *role)
-    }
-
-    pub fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(_, role)| *role == self).map_or("", |(name, _)| name)
-    }
-
-    /// The icon a role carries when the author names none.
-    pub fn default_icon(self) -> Option<&'static str> {
-        match self {
-            Role::Service => Some("service"),
-            Role::Store => Some("store"),
-            Role::Queue => Some("queue"),
-            Role::Person => Some("person"),
-            Role::External => Some("external"),
-            Role::Step | Role::Decision | Role::Event | Role::Icon | Role::Entity | Role::Period | Role::State => None,
-            Role::Start | Role::End => None,
-        }
-    }
-
     /// Whether it is a small disc, that a link can only touch in the middle of a side.
     pub fn is_disc(self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
 }
 
-/// What happens to an element, a group or a link from one version of an architecture to the next.
+/// What happens to an element, a group or a link from one version of a diagram to the next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     Added,
@@ -159,10 +118,6 @@ pub enum Change {
 impl Change {
     pub const ALL: [(&'static str, Change); 3] =
         [("added", Change::Added), ("removed", Change::Removed), ("changed", Change::Changed)];
-
-    pub fn parse(word: &str) -> Option<Self> {
-        Self::ALL.iter().find(|(name, _)| *name == word).map(|(_, change)| *change)
-    }
 
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|(_, change)| *change == self).map_or("", |(name, _)| name)
@@ -196,6 +151,25 @@ pub struct Node {
     pub loops: Vec<Edge>,
     pub parent: Option<GroupId>,
     pub span: Span,
+}
+
+impl Node {
+    pub fn new(name: String, role: Role, title: String, span: Span) -> Self {
+        Self {
+            name,
+            role,
+            title,
+            description: None,
+            icon: None,
+            highlighted: false,
+            change: None,
+            fields: Vec::new(),
+            own_relation: None,
+            loops: Vec::new(),
+            parent: None,
+            span,
+        }
+    }
 }
 
 /// A line of an entity.
@@ -269,6 +243,23 @@ pub struct Edge {
     pub span: Span,
 }
 
+impl Edge {
+    /// A plain link, whose ends are not known yet.
+    pub fn new(span: Span) -> Self {
+        Self {
+            from: Endpoint::Node(0),
+            to: Endpoint::Node(0),
+            label: None,
+            dashed: false,
+            both_ways: false,
+            asynchronous: false,
+            relation: None,
+            change: None,
+            span,
+        }
+    }
+}
+
 /// One row of a sequence diagram.
 #[derive(Debug, Clone)]
 pub enum Step {
@@ -301,7 +292,7 @@ impl Operator {
 /// A part of a timeline: its events and its periods, in the order of the source.
 #[derive(Debug, Clone)]
 pub struct Section {
-    /// Missing for what comes before the first `section`.
+    /// Missing for what stands outside of the sections.
     pub title: Option<String>,
     pub entries: Vec<(NodeId, Dates)>,
     pub span: Span,
@@ -344,6 +335,8 @@ pub struct Legend {
 #[derive(Debug, Clone)]
 pub struct Diagram {
     pub kind: DiagramKind,
+    /// Whether it shows what changes between two versions.
+    pub delta: bool,
     pub title: String,
     pub subtitle: Option<String>,
     pub theme: Option<String>,

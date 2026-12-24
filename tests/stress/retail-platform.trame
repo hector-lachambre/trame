@@ -1,19 +1,17 @@
-architecture "Retail platform"
-subtitle "Production, two teams, one cluster"
-highlight gateway
+architecture "Retail platform" [subtitle: "Production, two teams, one cluster", legend-dashed: "Asynchronous"]
 
 person shopper
-person agent title "Support agent"
-service cdn title "CDN" description "static assets" icon browser
-service waf title "WAF" description "rate limits" icon gateway
+person agent "Support agent"
+service cdn "CDN" [description: "static assets", icon: browser]
+service waf "WAF" [description: "rate limits", icon: gateway]
 
-group cluster title "Kubernetes cluster" {
+group cluster "Kubernetes cluster" {
   group front {
-    service shop description "Next.js" icon browser
-    service back-office description "Angular" icon browser
+    service shop [description: "Next.js", icon: browser]
+    service back-office [description: "Angular", icon: browser]
   }
-  service gateway title "API gateway" description "routing, tokens" icon gateway
-  group core title "Core services" {
+  service gateway "API gateway" [highlight, description: "routing, tokens", icon: gateway]
+  group core "Core services" {
     service catalog
     service cart
     service orders
@@ -21,27 +19,27 @@ group cluster title "Kubernetes cluster" {
     service stock
     service customers
   }
-  group async title "Asynchronous" {
-    queue bus title "Event bus" description "Kafka"
-    service mailer icon mail
+  group async "Asynchronous" {
+    queue bus "Event bus" [description: "Kafka"]
+    service mailer [icon: mail]
     service indexer
     service billing
   }
 }
 
 group data {
-  store catalog-database description "PostgreSQL"
-  store orders-database description "PostgreSQL"
-  store customers-database description "PostgreSQL"
-  store cache description "Redis"
-  store search title "Search index" description "OpenSearch"
-  store lake title "Data lake" description "object storage"
+  store catalog-database [description: "PostgreSQL"]
+  store orders-database [description: "PostgreSQL"]
+  store customers-database [description: "PostgreSQL"]
+  store cache [description: "Redis"]
+  store search "Search index" [description: "OpenSearch"]
+  store lake "Data lake" [description: "object storage"]
 }
 
 external stripe
 external carrier
-external smtp title "Mail relay"
-external sso title "Identity provider"
+external smtp "Mail relay"
+external sso "Identity provider"
 
 shopper -> cdn
 cdn -> waf
@@ -64,5 +62,3 @@ mailer -> smtp
 indexer -> search
 billing -> lake "invoices"
 catalog -> search "query"
-
-legend dashed "Asynchronous"

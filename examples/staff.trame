@@ -1,26 +1,26 @@
 entities "Staff"
 
 entity employee {
-  id             integer  key
-  manager_id     integer  null -> employee
-  department_id  integer  -> department "employs"
+  id             integer  [key]
+  manager_id     integer  [null, ref: employee]
+  department_id  integer  [ref: department, label: "employs"]
   name           text
   hired_on       date
 }
 
 entity department {
-  id       integer  key
-  head_id  integer  unique null -> employee "leads"
+  id       integer  [key]
+  head_id  integer  [unique, null, ref: employee, label: "leads"]
   name     text
 }
 
 entity assignment {
-  employee_id  integer  key -> employee
-  project_id   integer  key -> project
+  employee_id  integer  [key, ref: employee]
+  project_id   integer  [key, ref: project]
   share        numeric(3,2)
 }
 
 entity project {
-  id    integer  key
+  id    integer  [key]
   name  text
 }

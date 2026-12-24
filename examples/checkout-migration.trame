@@ -1,30 +1,31 @@
-architecture-delta "Checkout migration to events"
-subtitle "Release 3.4 compared with release 4.0"
+architecture "Checkout migration to events" [
+  delta
+  subtitle: "Release 3.4 compared with release 4.0"
+  legend-dashed: "Asynchronous"
+]
 
-person customer title "Customer" description "web and mobile"
+person customer "Customer" [description: "web and mobile"]
 
-group commerce title "Commerce platform" {
-  service gateway title "API gateway" description "TLS, rate limits" icon gateway
-  service checkout title "Checkout" description "version 3 to version 4" changed
-  service scheduler title "Nightly export" description "cron job" removed
-  queue events title "Order events" description "Kafka topic" added
-  service billing description "invoices and refunds"
-  service shipping description "labels and tracking"
-  store orders description "PostgreSQL"
+group commerce "Commerce platform" {
+  service gateway "API gateway" [description: "TLS, rate limits", icon: gateway]
+  service checkout "Checkout" [changed, description: "version 3 to version 4"]
+  service scheduler "Nightly export" [removed, description: "cron job"]
+  queue events "Order events" [added, description: "Kafka topic"]
+  service billing [description: "invoices and refunds"]
+  service shipping [description: "labels and tracking"]
+  store orders [description: "PostgreSQL"]
 }
 
-external carrier title "Carrier API"
-external payments title "Card processor"
+external carrier "Carrier API"
+external payments "Card processor"
 
 customer -> gateway "HTTPS"
 gateway -> checkout "POST /orders"
 checkout -> orders "writes"
-orders -> scheduler "reads" removed
-scheduler -> billing "CSV file" removed
-scheduler -> shipping "CSV file" removed
-checkout ..> events "order.created" added
-events ..> billing, shipping added
+orders -> scheduler "reads" [removed]
+scheduler -> billing "CSV file" [removed]
+scheduler -> shipping "CSV file" [removed]
+checkout ..> events "order.created" [added]
+events ..> billing, shipping [added]
 billing -> payments "charge"
-shipping -> carrier "SOAP to REST" changed
-
-legend dashed "Asynchronous"
+shipping -> carrier "SOAP to REST" [changed]

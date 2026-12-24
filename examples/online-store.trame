@@ -1,54 +1,52 @@
-entities "Online store"
-subtitle "Orders, catalogue and payments"
-highlight order
+entities "Online store" [subtitle: "Orders, catalogue and payments"]
 
 entity customer {
-  id          uuid         key
-  email       text         unique
+  id          uuid         [key]
+  email       text         [unique]
   name        text
   created_at  timestamptz
 }
 
 entity address {
-  id           uuid  key
-  customer_id  uuid  -> customer
+  id           uuid  [key]
+  customer_id  uuid  [ref: customer]
   street       text
   city         text
   country      char(2)
 }
 
-entity order {
-  id           uuid         key
-  customer_id  uuid         -> customer "places"
-  address_id   uuid         -> address "receives"
+entity order [highlight] {
+  id           uuid         [key]
+  customer_id  uuid         [ref: customer, label: "places"]
+  address_id   uuid         [ref: address, label: "receives"]
   status       text
   placed_at    timestamptz
 }
 
 entity order-line {
-  order_id    uuid           key -> order "contains"
-  product_id  uuid           key -> product
+  order_id    uuid           [key, ref: order, label: "contains"]
+  product_id  uuid           [key, ref: product]
   quantity    integer
   unit_price  numeric(12,2)
 }
 
 entity product {
-  id           uuid           key
-  category_id  uuid           -> category
-  sku          text           unique
+  id           uuid           [key]
+  category_id  uuid           [ref: category]
+  sku          text           [unique]
   name         text
   price        numeric(12,2)
 }
 
 entity category {
-  id         uuid  key
-  parent_id  uuid  null -> category
+  id         uuid  [key]
+  parent_id  uuid  [null, ref: category]
   name       text
 }
 
 entity payment {
-  id        uuid           key
-  order_id  uuid           unique -> order "is paid by"
+  id        uuid           [key]
+  order_id  uuid           [unique, ref: order, label: "is paid by"]
   amount    numeric(12,2)
-  paid_at   timestamptz    null
+  paid_at   timestamptz    [null]
 }

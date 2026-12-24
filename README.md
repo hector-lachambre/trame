@@ -32,53 +32,62 @@ one, as does `trame build --recompose`. A source with a `grid` needs no lock, an
 
 ## Language
 
-One statement per line. A source starts with the kind of diagram and a title. Names can be used before they are declared,
-and the fields of an element come in any order.
+A source starts with the kind of the diagram and its title. Every line that follows is a statement, and all of them have the same
+form:
 
 ```
-architecture "Order processing"
-subtitle "From the shop to the carrier"
-highlight api
+type name "Title" [options] { what it holds }
+```
 
-person web title "Web shop" description "Next.js"
+```
+architecture "Order processing" [subtitle: "From the shop to the carrier", legend-dashed: "Asynchronous"]
 
-group platform title "Commerce platform" {
-  service api title "Order API" description "validates and prices"
-  store orders description "PostgreSQL"
+person web "Web shop" [description: "Next.js"]
+
+group platform "Commerce platform" {
+  service api "Order API" [highlight, description: "validates and prices"]
+  store orders [description: "PostgreSQL"]
   queue events
 }
 
 web -> api     "POST /orders"
 api -> orders  "writes"
 api ..> events
-
-legend dashed "Asynchronous"
 ```
+
+- **Name:** what the links refer to, in lower case, with hyphens between words. It can be used before it is declared.
+- **Text:** what the drawing shows. Without it, `order-events` reads `Order events` and `api-key` reads `API key`.
+- **Options:** between brackets, in any order, separated by commas or by new lines. Some stand alone (`highlight`), the others have
+  a value (`icon: browser`, `description: "…"`).
+- **Braces:** what the statement holds, for a group, a table or a section.
 
 | Statement | Meaning |
 |---|---|
-| `<role> <name> [title "…"] [description "…"] [icon …]` | An element. Without a title, `order-events` reads `Order events`, `api-key` reads `API key` |
-| `group <name> [title "…"] {` ... `}` | A frame around elements, can be nested |
-| `a -> b ["Label"]` | A link. `..>` is dashed, `<->` and `<..>` go both ways |
-| `a -> b, c` | One link to each target |
-| `highlight <name>` | The one element the reader should see first |
-| `legend dashed "…"`, `legend highlight "…"` | What the dashed links or the highlight mean |
-| `subtitle "…"` | A line under the title |
-| `links orthogonal`, `links curved` | Right angles (default) or curves |
-| `theme light`, `theme dark`, `theme "path.toml"` | The colours |
-| `grid {` ... `}` | An imposed composition, see below |
-| `section "…"`, `a ->> b`, `alt "…" {` ... `}` | A divider, an asynchronous message and a fragment, in a [sequence](#sequence-diagrams) |
-| `entity <name> {` ... `}`, `a 1 -- * b` | A table and a relation, in a [data model](#data-models) |
-| `lane <name> [title "…"] [icon …] {` ... `}` | A participant and its steps, in a [swimlane](#swimlanes) |
-| `state <name>`, `start -> a`, `a -> end` | A state, the initial one and the final one, in a [state machine](#state-machines) |
-| `event <name> <date>`, `period <name> <date> to <date>` | What happens and what lasts, in a [timeline](#timelines) |
-| `branch`, `commit`, `merge` | The history of a [git graph](#git-graphs) |
+| `service api "Order API"` | An element. Its type comes from the [kind](#kinds) of the diagram |
+| `group shop "Commerce platform" { … }` | A frame around elements, can be nested |
+| `a -> b "Label"` | A link. `..>` is dashed, `<->` and `<..>` go both ways |
+| `a, b -> c, d` | One link from each source to each target |
+| `grid { … }` | An imposed composition, see below |
 
-Names are in lower case, with hyphens between words.
+| Option of an element | Meaning |
+|---|---|
+| `description: "…"` | A second line, smaller |
+| `icon: browser` | An [icon](#icons). `none` removes the usual one |
+| `highlight` | The one element the reader should see first |
+
+| Option of the diagram, on its first line | Meaning |
+|---|---|
+| `subtitle: "…"` | A line under the title |
+| `theme: dark`, `theme: "path.toml"` | The colours, `light` by default |
+| `links: curved` | Curves instead of right angles |
+| `legend-dashed: "…"`, `legend-highlight: "…"` | What the dashed links or the highlight mean |
+| `delta` | Two versions in one drawing, see [Two versions](#two-versions) |
+
+The compiler refuses an option that a statement does not have, and tells which ones it has. A `#` starts a comment.
 
 ### Icons
 
-`icon browser` takes an icon of the built-in line set, `icon aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
+`icon: browser` takes an icon of the built-in line set, `icon: aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
 `trame icons` lists the first ones, and `trame icons aws gateway` searches the second ones.
 
 The AWS icons come from the [official package](https://aws.amazon.com/architecture/icons/) of July 2026, converted by
@@ -101,13 +110,12 @@ grid {
 
 ## Kinds
 
-The kind decides which roles exist and how the drawing is composed. Each one
+The kind decides which types of elements exist and how the drawing is composed. Each one
 has its example below, and others in [examples/](examples).
 
-| Kind | Roles | Composition |
+| Kind | Elements | Composition |
 |---|---|---|
 | `architecture` | `service`, `store`, `queue`, `person`, `external` | Groups as bands, wide elements above what they lead to |
-| `architecture-delta` | Those of `architecture` | An architecture and what changes in it, from one version to the next |
 | `flowchart` | `step`, `decision`, `event`, `store`, `person`, `external` | A main path that goes down or folds, and never climbs |
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
@@ -115,7 +123,7 @@ has its example below, and others in [examples/](examples).
 | `swimlane` | `step`, `decision`, `event`, `store`, in a `lane` | One lane for each participant of a process, across the page or side by side |
 | `states` | `state`, with `start` and `end` in the links | From the initial state to the final one, loops beside their state |
 | `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
-| `git-graph` | none, it has `branch`, `commit` and `merge` | One line per branch, time from left to right |
+| `git-graph` | `branch`, `commit` | One line per branch, time from left to right |
 
 ### Architecture diagrams
 
@@ -124,22 +132,21 @@ Services, stores and queues, what they send to each other, and the groups they b
 ![Order processing](examples/order-processing.svg)
 
 ```
-architecture "Order processing"
-highlight order
+architecture "Order processing" [legend-dashed: "Asynchronous"]
 
-person web title "Web shop" description "Next.js"
+person web "Web shop" [description: "Next.js"]
 
-group platform title "Commerce platform" {
-  service gateway title "API gateway" description "TLS, rate limits" icon gateway
-  service order title "Order service" description "validates and prices"
-  store orders description "PostgreSQL"
-  queue events title "Order events" description "Kafka topic"
-  service billing description "invoices and refunds"
-  service shipping description "labels and tracking"
+group platform "Commerce platform" {
+  service gateway "API gateway" [description: "TLS, rate limits", icon: gateway]
+  service order "Order service" [highlight, description: "validates and prices"]
+  store orders [description: "PostgreSQL"]
+  queue events "Order events" [description: "Kafka topic"]
+  service billing [description: "invoices and refunds"]
+  service shipping [description: "labels and tracking"]
 }
 
-external stripe description "card payments"
-external carrier title "Carrier API"
+external stripe [description: "card payments"]
+external carrier "Carrier API"
 
 web      ->  gateway           "HTTPS"
 gateway  ->  order             "POST /orders"
@@ -148,46 +155,42 @@ order    ..> events            "order.created"
 events   ..> billing, shipping
 billing  ->  stripe            "charge"
 shipping ->  carrier           "book pickup"
-
-legend dashed "Asynchronous"
 ```
 
-### Architecture deltas
+#### Two versions
 
-An `architecture-delta` diagram shows two versions of an architecture in one drawing: what is added, removed and changed, and what
-stays.
+With `delta` on its first line, an `architecture` diagram shows two versions in one drawing: what is added, removed and changed, and
+what stays.
 
 ![Checkout migration to events](examples/checkout-migration.svg)
 
 ```
-architecture-delta "Order service split"
-subtitle "The shop backend gives way to a dedicated service"
+architecture "Order service split" [delta, subtitle: "The shop backend gives way to a dedicated service"]
 
-service shop title "Web shop"
-service monolith title "Shop backend" removed
-service orders title "Order API" added
-store database description "PostgreSQL 14 to 17" changed
+service shop "Web shop"
+service monolith "Shop backend" [removed]
+service orders "Order API" [added]
+store database [changed, description: "PostgreSQL 14 to 17"]
 
-shop     -> monolith "REST"   removed
-shop     -> orders   "REST"   added
-monolith -> database "writes" removed
-orders   -> database "writes" added
+shop     -> monolith "REST" [removed]
+shop     -> orders   "REST" [added]
+monolith -> database "writes" [removed]
+orders   -> database "writes" [added]
 ```
 
-It accepts everything `architecture` does, plus one word at the end of an element, a group or a link: `added`, `removed` or
-`changed`. Without any of them, it stays the same.
+Elements, groups and links get one more option: `added`, `removed` or `changed`. Without any of them, they stay the same.
 
-- A link to a removed element is `removed`, a link to an added one is `added`. The word is always written, and a mismatch is an
+- A link to a removed element is `removed`, a link to an added one is `added`. The option is always written, and a mismatch is an
   error, as is a link between an added element and a removed one.
 - What a removed group holds is removed too. An element that leaves the group and stays is declared where it stands in the new
   version. An added group can hold elements that were already there.
 - To replace an element, declare both versions under two names. They are placed next to each other when they share a link.
-- The compiler draws the legend of the changes in use. `legend dashed` and `legend highlight` add to it, and a highlighted element
+- The compiler draws the legend of the changes in use. `legend-dashed` and `legend-highlight` add to it, and a highlighted element
   keeps the sign of its change.
 - A diagram where nothing changes is an error. A `changed` element without a description, or a `changed` link without a label, is a
   warning: say what changes, as in `"SOAP to REST"`.
 
-Changing only these words keeps the composition of the lock file.
+Changing only these options keeps the composition of the lock file.
 
 ### Flowcharts
 
@@ -197,15 +200,14 @@ Steps and decisions, from one event to another.
 
 ```
 flowchart "Life of a support ticket"
-highlight investigate
 
 event opened
-step triage description "priority and owner" icon mail
-decision known title "Known problem?"
-step article title "Send the article" icon file
-step investigate description "logs, traces, reproduction" icon function
-decision fixable title "Fix needed?"
-step fix title "Ship a fix" icon pipeline
+step triage [description: "priority and owner", icon: mail]
+decision known "Known problem?"
+step article "Send the article" [icon: file]
+step investigate [highlight, description: "logs, traces, reproduction", icon: function]
+decision fixable "Fix needed?"
+step fix "Ship a fix" [icon: pipeline]
 event closed
 
 opened      -> triage
@@ -232,11 +234,11 @@ The source is in [three-tier-web-application.trame](examples/three-tier-web-appl
 ```
 aws "Orders API"
 
-person client icon aws/mobile-client
+person client [icon: aws/mobile-client]
 
-region paris title "Region eu-west-3" {
-  service api title "API Gateway" icon aws/api-gateway
-  service orders title "DynamoDB" icon aws/dynamodb
+region paris "Region eu-west-3" {
+  service api "API Gateway" [icon: aws/api-gateway]
+  service orders "DynamoDB" [icon: aws/dynamodb]
 }
 
 client -> api     "HTTPS"
@@ -252,10 +254,10 @@ The messages appear in the order of the source, and the participants in the orde
 ```
 sequence "Password reset"
 
-person user title "Account holder"
-service app title "Web application"
-service accounts title "Account service"
-queue mail title "Mail queue"
+person user "Account holder"
+service app "Web application"
+service accounts "Account service"
+queue mail "Mail queue"
 
 user -> app "ask for a new password"
 app -> accounts "find the account"
@@ -266,15 +268,16 @@ opt "the account exists" {
 accounts ..> app "accepted"
 app ..> user "check your mailbox"
 
-section "Opening the link"
-user -> app "open the link"
-app -> accounts "verify the token"
-alt "the token is valid" {
-  accounts ..> app "valid"
-  app ..> user "choose a password"
-  else "it is more than 15 minutes old"
-  accounts ..> app "expired"
-  app ..> user "ask for a new link"
+section "Opening the link" {
+  user -> app "open the link"
+  app -> accounts "verify the token"
+  alt "the token is valid" {
+    accounts ..> app "valid"
+    app ..> user "choose a password"
+  } else "it is more than 15 minutes old" {
+    accounts ..> app "expired"
+    app ..> user "ask for a new link"
+  }
 }
 ```
 
@@ -282,7 +285,7 @@ alt "the token is valid" {
 reported as a warning.
 
 `alt`, `opt` and `loop` are the combined fragments of UML, with their condition. They can be nested. `else` starts the next
-case of an `alt`, and its condition is optional. `section` separates two parts of the exchange.
+case of an `alt`, and its condition is optional. `section` holds a part of the exchange, under its title.
 
 ### Data models
 
@@ -294,14 +297,14 @@ An `entities` diagram shows tables, or only the names of the entities for a conc
 entities "Online store"
 
 entity customer {
-  id     uuid  key
-  email  text  unique
+  id     uuid  [key]
+  email  text  [unique]
 }
 
 entity order {
-  id           uuid         key
-  customer_id  uuid         -> customer "places"
-  paid_at      timestamptz  null
+  id           uuid         [key]
+  customer_id  uuid         [ref: customer, label: "places"]
+  paid_at      timestamptz  [null]
 }
 
 entity supplier
@@ -311,10 +314,10 @@ supplier 1..* -- * order "ships"
 
 The full source of the drawing is in [online-store.trame](examples/online-store.trame).
 
-Each line of an entity is a field: its name, its type, then `key`, `unique` or `null`. A type of several words goes between
-quotes: `"double precision"`.
+Each line of an entity is a field: its name, its type, then its options among `key`, `unique` and `null`. A type of several words
+goes between quotes: `"double precision"`.
 
-`-> customer` makes the field a foreign key and draws the relation. Its cardinalities come from the field: several orders for
+`ref: customer` makes the field a foreign key and draws the relation, with an optional `label`. Its cardinalities come from the field: several orders for
 one customer, at most one when the field is `unique` or the only key, and `null` makes the customer optional.
 
 A relation can also be written on its own, with `1`, `0..1`, `*` or `1..*` on each side. The ends are drawn in crow's foot
@@ -332,20 +335,19 @@ A `swimlane` diagram shows a process that goes through several people, teams or 
 
 ```
 swimlane "Expense claim"
-highlight approve
 
 lane employee {
-  step submit title "Submit the claim"
-  step correct title "Correct the claim"
+  step submit "Submit the claim"
+  step correct "Correct the claim"
 }
 
 lane manager {
-  decision approve title "Within budget?"
+  decision approve "Within budget?" [highlight]
 }
 
-lane finance title "Finance team" icon file {
-  step pay title "Pay the claim"
-  event paid title "Claim paid"
+lane finance "Finance team" [icon: file] {
+  step pay "Pay the claim"
+  event paid "Claim paid"
 }
 
 submit -> approve
@@ -356,9 +358,9 @@ pay -> paid
 ```
 
 The elements are those of a flowchart: `step`, `decision`, `event` and `store`. Each one stands in the lane of the one who does
-it, between the braces. A lane has a name, and may have a title and an icon. The lanes are drawn in the order of the source.
+it, between the braces. A lane may have an `icon`. The lanes are drawn in the order of the source.
 
-Links join two elements, in one direction. `..>` draws a dashed one, explained by `legend dashed`.
+Links join two elements, in one direction. `..>` draws a dashed one, explained by `legend-dashed`.
 
 A process reads from left to right, and its lanes lie one above the other. When it is too long for the width of a page, the
 compiler places the lanes side by side and the process reads downward. In a `grid`, give each lane its own rows for the first
@@ -372,11 +374,10 @@ A `states` diagram shows the life of one object: its states, and what makes it g
 
 ```
 states "Order lifecycle"
-highlight paid
 
-state draft description "the customer edits it"
+state draft [description: "the customer edits it"]
 state submitted
-state paid
+state paid [highlight]
 state cancelled
 
 start -> draft
@@ -398,7 +399,7 @@ or its action when possible. A transition from a state to itself is drawn as a l
 group itself or lead to it:
 
 ```
-group payment title "Payment" {
+group payment "Payment" {
   state ready
   state sent
 
@@ -421,24 +422,25 @@ A `timeline` diagram shows what happened or what is planned: a roadmap, an incid
 
 ```
 timeline "Migration to the new platform"
-highlight cutover
 
-period design 2026-01 to 2026-03 description "target architecture"
-period build 2026-03 to 2026-08
-event review 2026-02-12 title "Architecture review"
-event cutover 2026-09-05 title "Production cutover" description "4 hours of downtime"
+period 2026-01..2026-03 "Design" [description: "target architecture"]
+period 2026-03..2026-08 "Build"
+event 2026-02-12 "Architecture review"
+event 2026-09-05 "Production cutover" [highlight, description: "4 hours of downtime"]
 
-section "Second phase"
-period decommission 2026-10 to 2027-01 title "Decommission the old platform"
+section "Second phase" {
+  period 2026-10..2027-01 "Decommission the old platform"
+}
 ```
 
-An `event` has one date, a `period` has two, right after the name. Then come `title`, `description` and `icon`, as elsewhere.
+An `event` has one date, a `period` has two, joined by `..`. The dates stand where other elements have a name, since no link refers
+to an entry. The text and the options come next, as elsewhere.
 
 A date is as precise as what the author knows: `2026`, `2026-03`, `2026-03-15` or `2026-03-15T14:30`, and all of them can be mixed.
 When everything happens in one day, `14:30` alone is enough, in the whole source. A period includes its last day, month or year:
-`2026-01 to 2026-03` ends with March. An event known to the month stands in the middle of that month.
+`2026-01..2026-03` ends with March. An event known to the month stands in the middle of that month.
 
-`section "…"` opens a part with its own rows, on the same scale. It goes on until the next one.
+`section "…" { … }` gathers entries in rows of their own, on the same scale.
 
 The scale is always proportional to time, and its graduations, from one minute to a thousand years, follow the span. When everything
 that matters fits in a corner of it, the empty stretch that takes most of the room is cut: the line is open there, with the length
@@ -454,28 +456,27 @@ A `git-graph` shows a branching strategy, or the real history of a change.
 
 ```
 git-graph "Release with a hotfix"
-highlight main
 
-branch main
-commit main "Initial release" tag "1.0.0"
-branch develop from main
+branch main [highlight]
+commit main "Initial release" [tag: "1.0.0"]
+branch develop [from: main]
 commit develop "Add the search"
-branch hotfix from main title "hotfix/login"
+branch hotfix "hotfix/login" [from: main]
 commit hotfix "Fix the login"
-merge hotfix into main tag "1.0.1"
-merge hotfix into develop
-merge develop into main "Release" tag "1.1.0"
+hotfix -> main [tag: "1.0.1"]
+hotfix -> develop
+develop -> main "Release" [tag: "1.1.0"]
 ```
 
 | Statement | Meaning |
 |---|---|
-| `branch <name> [title "…"]` | The first branch |
-| `branch <name> from <other> [title "…"]` | A branch that leaves the last commit of another one |
-| `commit <branch> ["message"] [tag "…"]` | A commit |
-| `merge <branch> into <other> ["message"] [tag "…"]` | A merge commit, drawn as a hollow dot |
+| `branch main` | The first branch |
+| `branch develop [from: main]` | A branch that leaves the last commit of another one |
+| `commit develop "Message" [tag: "1.0.0"]` | A commit. The message and the tag are optional |
+| `develop -> main "Message" [tag: "1.1.0"]` | A merge commit, drawn as a hollow dot |
 
 The order of the lines is the order of time. There is no current branch: each statement names its own. A branch shows its name
-as it is written, and `title` gives the real one when it holds other characters, as in `feature/search`.
+as it is written, and a text gives the real one when it holds other characters: `branch search "feature/search" [from: main]`.
 
 The compiler refuses a history that git could not hold, or that the drawing could not tell: a merge that brings nothing new, a
 tag given twice, a branch without a commit, or a branch that leaves another one before its first commit.
