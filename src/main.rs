@@ -26,7 +26,10 @@ enum Command {
     /// Compile the drawing of what changes between two versions of a source, next to the second one.
     Diff(Diff),
     /// Report errors without writing anything.
-    Check { sources: Vec<PathBuf> },
+    Check {
+        #[arg(required = true)]
+        sources: Vec<PathBuf>,
+    },
     /// Answer an editor on the standard input and output, with the Language Server Protocol.
     Lsp,
     /// List the icons, those of AWS with `aws`: `trame icons aws gateway`.
@@ -59,7 +62,7 @@ struct Diff {
 
 #[derive(Args)]
 struct Output {
-    /// Folder for the results.
+    /// Folder for the results, created when it does not exist.
     #[arg(short, long)]
     out: Option<PathBuf>,
     /// Also write a PNG.
@@ -87,8 +90,12 @@ fn main() -> ExitCode {
                 Some((first, rest)) if first == "aws" => (true, rest.join("-")),
                 _ => (false, words.join("-")),
             };
-            trame::icon_names(aws, &search).iter().for_each(|name| println!("{name}"));
-            true
+            let names = trame::icon_names(aws, &search);
+            names.iter().for_each(|name| println!("{name}"));
+            if names.is_empty() {
+                eprintln!("no icon is called `{search}`");
+            }
+            !names.is_empty()
         }
         Command::Grid { source } => {
             let options = Options { theme: None, lock: read_lock(&source) };
@@ -184,7 +191,10 @@ fn folder(path: &Path) -> &Path {
 }
 
 fn write(path: &Path, bytes: &[u8]) -> trame::Result<()> {
-    std::fs::write(path, bytes)
+    let folder = folder(path);
+    let is_ready = if folder.as_os_str().is_empty() { Ok(()) } else { std::fs::create_dir_all(folder) };
+    is_ready
+        .and_then(|()| std::fs::write(path, bytes))
         .map_err(|error| Diagnostic::new(format!("cannot write {}: {error}", path.display())))?;
     println!("{}", path.display());
     Ok(())
