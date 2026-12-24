@@ -7,11 +7,12 @@ use std::collections::HashMap;
 
 use crate::aws::{self, Frame};
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
+use crate::git_graph::{self, History};
 use crate::icons;
 use crate::model::*;
 
 #[derive(Debug, Clone, PartialEq)]
-enum Token {
+pub enum Token {
     Word(String),
     Text(String),
     Arrow {
@@ -231,6 +232,7 @@ impl Parser {
                 steps: Vec::new(),
                 legend: Legend::default(),
                 grid: None,
+                history: History::default(),
             },
             links: None,
             highlight: None,
@@ -253,6 +255,9 @@ impl Parser {
             return Err(Diagnostic::at(group.span, format!("the group `{}` is never closed", group.name))
                 .help("add a `}` on its own line after its last element"));
         }
+        if self.diagram.kind == DiagramKind::GitGraph {
+            self.diagram.history.close(self.highlight.take())?;
+        }
         self.resolve_steps()?;
         self.resolve_highlight()?;
         self.resolve_grid()?;
@@ -272,6 +277,12 @@ impl Parser {
         let Some((word, span)) = line.word() else {
             return Err(Diagnostic::at(line.here(), "a line starts with a keyword or with the name of an element"));
         };
+        if self.diagram.kind == DiagramKind::GitGraph && !git_graph::SHARED.contains(&word.as_str()) {
+            let mut history = std::mem::take(&mut self.diagram.history);
+            history.read((&word, span), &mut line, |name, span| self.check_name(name, span))?;
+            self.diagram.history = history;
+            return line.end();
+        }
         if matches!(line.peek(), Some(Token::Arrow { .. } | Token::Comma)) {
             return self.link((word, span), line);
         }
@@ -338,6 +349,10 @@ impl Parser {
                 }
                 let title = line.expect_text("the title of the section")?;
                 self.pending.push(PendingStep::Section(title));
+            }
+            "branch" | "commit" | "merge" => {
+                return Err(Diagnostic::at(span, format!("`{word}` only exists in a git graph"))
+                    .help("start the source with `git-graph`"));
             }
             "grid" => return self.read_grid(line, span),
             "group" => return self.group(None, line, span),
@@ -800,7 +815,7 @@ impl Parser {
 
     fn validate(&self) -> Result<()> {
         let diagram = &self.diagram;
-        if diagram.nodes.is_empty() {
+        if diagram.nodes.is_empty() && diagram.kind != DiagramKind::GitGraph {
             return Err(Diagnostic::new("the diagram has no element")
                 .help(format!("add one: `{} api`", diagram.kind.roles()[0].name())));
         }
@@ -812,7 +827,7 @@ impl Parser {
         for &(entry, span) in &self.legends {
             let is_used = match entry {
                 "dashed" => diagram.edges().any(|edge| edge.dashed),
-                _ => diagram.nodes.iter().any(|node| node.highlighted),
+                _ => diagram.nodes.iter().any(|node| node.highlighted) || diagram.history.has_highlight(),
             };
             if !is_used {
                 return Err(Diagnostic::at(
@@ -858,7 +873,7 @@ impl Parser {
 }
 
 /// Fills a setting that can only be given once.
-fn set<T>(slot: &mut Option<T>, value: T, what: &str, span: Span) -> Result<()> {
+pub fn set<T>(slot: &mut Option<T>, value: T, what: &str, span: Span) -> Result<()> {
     if slot.is_some() {
         return Err(Diagnostic::at(span, format!("`{what}` is given twice")).help("keep one of them"));
     }
@@ -907,7 +922,7 @@ fn check_icon(name: &str, span: Span) -> Result<()> {
 }
 
 /// A cursor over the tokens of one line.
-struct Line {
+pub struct Line {
     tokens: Vec<Spanned>,
     position: usize,
 }
@@ -917,12 +932,12 @@ impl Line {
         Self { tokens, position: 0 }
     }
 
-    fn peek(&self) -> Option<&Token> {
+    pub fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.position).map(|(token, _)| token)
     }
 
     /// Span of the next token, or of the end of the line.
-    fn here(&self) -> Span {
+    pub fn here(&self) -> Span {
         self.tokens.get(self.position).map(|(_, span)| *span).unwrap_or_else(|| {
             let last = self.tokens.last().map_or(Span { line: 1, column: 1, length: 0 }, |(_, span)| *span);
             Span { column: last.column + last.length, length: 1, ..last }
@@ -939,13 +954,13 @@ impl Line {
         found
     }
 
-    fn word(&mut self) -> Option<(String, Span)> {
+    pub fn word(&mut self) -> Option<(String, Span)> {
         let Some((Token::Word(word), span)) = self.tokens.get(self.position) else { return None };
         self.position += 1;
         Some((word.clone(), *span))
     }
 
-    fn text(&mut self) -> Option<String> {
+    pub fn text(&mut self) -> Option<String> {
         let Some(Token::Text(text)) = self.peek().cloned() else { return None };
         self.position += 1;
         Some(text)
@@ -957,7 +972,7 @@ impl Line {
         Some((dashed, both_ways))
     }
 
-    fn count(&mut self) -> Option<Count> {
+    pub fn count(&mut self) -> Option<Count> {
         let Some(&Token::Count(count)) = self.peek() else { return None };
         self.position += 1;
         Some(count)
@@ -971,12 +986,12 @@ impl Line {
         Ok(names)
     }
 
-    fn expect_word(&mut self, what: &str) -> Result<(String, Span)> {
+    pub fn expect_word(&mut self, what: &str) -> Result<(String, Span)> {
         let here = self.here();
         self.word().ok_or_else(|| Diagnostic::at(here, format!("expected {what}")))
     }
 
-    fn expect_text(&mut self, what: &str) -> Result<String> {
+    pub fn expect_text(&mut self, what: &str) -> Result<String> {
         let here = self.here();
         self.text().ok_or_else(|| {
             Diagnostic::at(here, format!("expected {what}")).help("texts are written between double quotes")

@@ -1,0 +1,295 @@
+//! Git graphs: the mistakes of the author, and drawings where nothing touches a text.
+
+use std::collections::BTreeSet;
+use std::fmt::Write;
+use std::path::Path;
+
+use rustybuzz::{Face, UnicodeBuffer};
+use trame::{Diagnostic, Options, compile, grid};
+
+const START: &str = "git-graph \"T\"\nbranch main\ncommit main\n";
+const DEVELOP: &str = "git-graph \"T\"\nbranch main\ncommit main\nbranch develop from main\ncommit develop\n";
+
+fn error(source: &str) -> Diagnostic {
+    compile(source, Path::new("."), &Options::default()).expect_err("the source is wrong")
+}
+
+fn assert_error(source: &str, line: usize, message: &str, help: &str) {
+    let error = error(source);
+    assert_eq!(error.span.map(|span| span.line), Some(line), "{error:?}");
+    assert!(error.message.contains(message), "{error:?}");
+    assert!(error.help.as_deref().unwrap_or_default().contains(help), "{error:?}");
+}
+
+fn svg(source: &str) -> String {
+    compile(source, Path::new("."), &Options::default()).unwrap_or_else(|e| panic!("{}", e.render("t", source))).svg
+}
+
+#[test]
+fn a_branch_is_created_before_it_is_used() {
+    assert_error(&format!("{START}commit develop"), 4, "no branch `develop` yet", "`branch develop from main`");
+    assert_error(&format!("{START}commit mian"), 4, "no branch `mian` yet", "`main`");
+    assert_error(&format!("{START}highlight develop"), 4, "no branch `develop`", "create it");
+    assert_error("git-graph \"T\"\ncommit main", 2, "no branch `main` yet", "`branch main`");
+    assert_error(&format!("{START}branch develop"), 4, "where `develop` starts", "`branch develop from main`");
+    assert_error(&format!("{START}branch main from main"), 4, "created twice", "own name");
+}
+
+#[test]
+fn a_branch_has_commits() {
+    assert_error("git-graph \"T\"\nbranch main\nbranch develop from main", 3, "`main` has no commit", "`commit main`");
+    let unused = format!("{START}branch develop from main\n");
+    assert_error(&unused, 4, "`develop` has no commit", "remove the branch");
+    assert_error(&format!("{unused}branch search from develop"), 5, "no commit of its own", "name `main`");
+    assert_error(&format!("{unused}merge develop into main"), 5, "no commit of its own", "`commit develop`");
+    assert!(error("git-graph \"T\"").message.contains("no branch"));
+}
+
+#[test]
+fn a_merge_brings_something() {
+    assert_error(&format!("{DEVELOP}merge develop into develop"), 6, "into itself", "another branch");
+    let merge = "merge develop into main\n";
+    assert_error(&format!("{DEVELOP}{merge}{merge}"), 7, "nothing new for `main`", "remove it");
+    assert_error(&format!("{DEVELOP}merge main into develop"), 6, "nothing new for `develop`", "commit on `main`");
+    // What came through a third branch counts too.
+    let through = "branch next from main\ncommit next\nmerge develop into next\nmerge next into main\n";
+    assert_error(&format!("{DEVELOP}{through}{merge}"), 10, "nothing new for `main`", "");
+    assert_error(&format!("{DEVELOP}merge develop main"), 6, "expected `into`", "`merge develop into main`");
+}
+
+#[test]
+fn a_real_name_goes_in_the_title() {
+    let help = "`branch feature-search title \"feature/search\"`";
+    assert_error(&format!("{START}branch feature/search from main"), 4, "not a valid name", help);
+    assert_error(
+        &format!("{START}branch release-1.2 from main"),
+        4,
+        "`release-1.2` is not",
+        "`branch release-1-2 title",
+    );
+    let declared = format!("{START}branch feature-search title \"feature/search\" from main\n");
+    assert_error(&format!("{declared}commit feature/search"), 5, "no branch", "`feature-search`");
+    assert!(svg(&format!("{declared}commit feature-search")).contains(">feature/search<"));
+    assert_error(&format!("{START}branch merge from main"), 4, "word of the language", "`main-merge`");
+}
+
+#[test]
+fn a_commit_has_a_message_then_a_tag() {
+    assert_error(&format!("{START}commit \"Fix\""), 4, "expected the branch", "`commit main");
+    assert_error(&format!("{START}commit main tag \"1\" \"Fix\""), 4, "comes before the tag", "\"Release\" tag");
+    assert_error(&format!("{START}commit main tag 1.0"), 4, "expected the tag", "double quotes");
+    assert_error(&format!("{START}commit main tag \"\""), 4, "the tag is empty", "remove");
+    assert_error(&format!("{START}commit main tag \"1\"\ncommit main tag \"1\""), 5, "given twice", "single commit");
+    assert_error(&format!("{START}commit main as \"1\""), 4, "unknown field `as`", "a tag");
+    assert_error(&format!("{START}commit main \"漢\""), 4, "font has no", "");
+}
+
+#[test]
+fn other_kinds_and_git_commands_are_explained() {
+    assert_error(&format!("{START}checkout main"), 4, "no current branch", "names its branch");
+    assert_error(&format!("{START}commt main"), 4, "not a statement", "`commit`");
+    assert_error(&format!("{START}service api"), 4, "not a statement", "`merge`");
+    assert_error(&format!("{START}main -> main"), 4, "not a statement", "`merge`");
+    assert_error(&format!("{START}grid {{\nmain\n}}"), 4, "has no grid", "left to right");
+    assert_error(&format!("{START}legend highlight \"Production\""), 4, "never uses", "remove");
+    assert_error("architecture \"T\"\nservice a\ncommit main", 3, "only exists in a git graph", "`git-graph`");
+    assert!(grid(START, &Options::default()).unwrap_err().message.contains("no grid"));
+}
+
+#[test]
+fn a_history_needs_no_lock() {
+    assert!(compile(DEVELOP, Path::new("."), &Options::default()).unwrap().lock.is_none());
+}
+
+#[test]
+fn only_the_highlighted_branch_has_the_accent() {
+    const ACCENT: &str = "#244EDD";
+    assert!(!svg(DEVELOP).contains(ACCENT));
+    // Its curve, its line, its name and its commit, drawn with an outline.
+    assert_eq!(svg(&format!("{DEVELOP}highlight develop")).matches(ACCENT).count(), 5);
+}
+
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) % bound as u64) as usize
+    }
+
+    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
+        from[self.below(from.len())]
+    }
+}
+
+/// A valid history of up to 30 commits. Merges go in every direction.
+fn random_history(seed: u64) -> String {
+    const MESSAGES: [&str; 6] =
+        ["", "", "Fix the login", "Release", "Keep the cart of the visitor between two visits", "Update dependencies"];
+    const TITLES: [&str; 5] = ["develop", "feature/search", "hotfix/expired-token", "release/2.4", "ci"];
+    let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 3);
+    let count = 2 + random.below(29);
+    let mut source = format!("git-graph \"Random {seed}\"\nbranch b0 title \"main\"\ncommit b0 \"Start\"\n");
+    // The commits that each branch holds: a merge has to bring a new one.
+    let mut held = vec![BTreeSet::from([0])];
+    for commit in 1..count {
+        let extra = match random.below(4) {
+            0 => format!("\"{}\" tag \"{commit}.0.0\"", random.pick(&MESSAGES)),
+            _ => format!("\"{}\"", random.pick(&MESSAGES)),
+        };
+        let branches = held.len();
+        let branch = random.below(branches);
+        let other = random.below(branches);
+        match random.below(5) {
+            0 | 1 if branches < 8 => {
+                let title = random.pick(&TITLES);
+                let _ =
+                    writeln!(source, "branch b{branches} from b{branch} title \"{title}\"\ncommit b{branches} {extra}");
+                held.push(held[branch].clone());
+                held[branches].insert(commit);
+            }
+            2 | 3 if !held[other].is_subset(&held[branch]) => {
+                let _ = writeln!(source, "merge b{other} into b{branch} {extra}");
+                let brought = held[other].clone();
+                held[branch].extend(brought);
+                held[branch].insert(commit);
+            }
+            _ => {
+                let _ = writeln!(source, "commit b{branch} {extra}");
+                held[branch].insert(commit);
+            }
+        }
+    }
+    source
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Area {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+impl Area {
+    fn overlaps(self, other: Area) -> bool {
+        self.left < other.right && other.left < self.right && self.top < other.bottom && other.top < self.bottom
+    }
+}
+
+fn attribute<'a>(element: &'a str, name: &str) -> &'a str {
+    let start = element.find(&format!(" {name}=\"")).map_or(element.len(), |at| at + name.len() + 3);
+    element[start..].split('"').next().unwrap_or_default()
+}
+
+fn number(element: &str, name: &str) -> f64 {
+    attribute(element, name).parse().unwrap_or_default()
+}
+
+/// The boxes around the pieces of a line, its arcs cut in short chords.
+fn pieces(path: &str) -> Vec<Area> {
+    let spaced: String =
+        path.chars().flat_map(|c| if c.is_ascii_uppercase() { vec![' ', c, ' '] } else { vec![c] }).collect();
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let value = |at: usize| words[at].parse::<f64>().unwrap();
+    let mut points = vec![(value(1), value(2))];
+    let mut at = 3;
+    while at < words.len() {
+        let (x, y) = points[points.len() - 1];
+        match words[at] {
+            "H" => points.push((value(at + 1), y)),
+            "V" => points.push((x, value(at + 1))),
+            "A" => {
+                // The first arc starts flat, the second one ends flat.
+                let (end_x, end_y) = (value(at + 6), value(at + 7));
+                let is_first = at == 3;
+                points.extend((1..=8).map(|i| {
+                    let (sin, cos) = (f64::from(i) * std::f64::consts::PI / 16.0).sin_cos();
+                    let (across, down) = if is_first { (sin, 1.0 - cos) } else { (1.0 - cos, sin) };
+                    (x + (end_x - x) * across, y + (end_y - y) * down)
+                }));
+            }
+            other => panic!("unknown command {other} in {path}"),
+        }
+        at += if words[at] == "A" { 8 } else { 2 };
+    }
+    let half = 1.5;
+    let piece = |pair: &[(f64, f64)]| Area {
+        left: pair[0].0.min(pair[1].0) - half,
+        top: pair[0].1.min(pair[1].1) - half,
+        right: pair[0].0.max(pair[1].0) + half,
+        bottom: pair[0].1.max(pair[1].1) + half,
+    };
+    points.windows(2).map(piece).collect()
+}
+
+/// Reads the drawing again, without the compiler: no text touches a line, a commit, a tag or another text,
+/// and everything stays on the canvas.
+fn audit(svg: &str) -> Result<(), String> {
+    let fonts =
+        ["Regular", "Medium", "SemiBold"].map(|name| std::fs::read(format!("assets/fonts/Inter-{name}.ttf")).unwrap());
+    let faces = [0, 1, 2].map(|index| Face::from_slice(&fonts[index], 0).unwrap());
+    let (mut texts, mut tags, mut marks) = (Vec::new(), Vec::new(), Vec::new());
+    for element in svg.lines().filter(|line| line.contains(" x=\"") || line.starts_with("<path")) {
+        if element.starts_with("<text") {
+            let content = element.split_once('>').unwrap().1.trim_end_matches("</text>");
+            let face = &faces[(number(element, "font-weight") as usize - 400) / 100];
+            let mut buffer = UnicodeBuffer::new();
+            buffer.push_str(content);
+            let advance: i32 = rustybuzz::shape(face, &[], buffer).glyph_positions().iter().map(|p| p.x_advance).sum();
+            let size = number(element, "font-size");
+            let width = f64::from(advance) * size / f64::from(face.units_per_em());
+            let is_centered = element.contains("text-anchor");
+            let (x, y) = (number(element, "x") - if is_centered { width / 2.0 } else { 0.0 }, number(element, "y"));
+            let area = Area { left: x, top: y - 0.74 * size, right: x + width, bottom: y + 0.2 * size };
+            // Only the text of a tag is centered: its frame stands for it.
+            if !is_centered {
+                texts.push((content.to_owned(), area));
+            }
+        } else if element.starts_with("<rect") {
+            let (left, top) = (number(element, "x"), number(element, "y"));
+            let area =
+                Area { left, top, right: left + number(element, "width"), bottom: top + number(element, "height") };
+            if area.right - area.left == 16.0 { marks.push(area) } else { tags.push(("a tag".to_owned(), area)) }
+        } else if !element.contains("butt") {
+            marks.extend(pieces(attribute(element, "d")));
+        }
+    }
+    texts.extend(tags);
+    let (width, height) = (number(svg, "width"), number(svg, "height"));
+    for (index, (text, area)) in texts.iter().enumerate() {
+        if area.left < 47.0 || area.right > width - 47.0 || area.bottom > height - 24.0 {
+            return Err(format!("{text} leaves the canvas: {area:?}"));
+        }
+        if let Some((other, _)) = texts[..index].iter().find(|(_, other)| other.overlaps(*area)) {
+            return Err(format!("{text} touches {other}: {area:?}"));
+        }
+        if let Some(mark) = marks.iter().find(|mark| mark.overlaps(*area)) {
+            return Err(format!("a line or a commit runs over {text}: {area:?} {mark:?}"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn nothing_touches_a_text() {
+    let mut commits = 0;
+    for seed in 0..80 {
+        let source = random_history(seed);
+        audit(&svg(&source)).unwrap_or_else(|problem| panic!("{problem}\n{source}"));
+        commits += source.matches("commit ").count();
+    }
+    assert!(commits > 500, "the histories are long enough to mean something");
+}
+
+/// A page is 1200 pixels wide, and its smallest text has at least 11 of them.
+#[test]
+fn thirty_commits_stay_readable() {
+    let messages = ["Add the login page", "Fix the date format", "Upgrade the runtime", "Cache the prices"];
+    let commits: Vec<String> = (0..30).map(|i| format!("commit main \"{}\"", messages[i % 4])).collect();
+    let on_one_branch = svg(&format!("git-graph \"T\"\nbranch main\n{}", commits.join("\n")));
+    audit(&on_one_branch).unwrap();
+    let sizes = on_one_branch.lines().filter(|line| line.starts_with("<text")).map(|text| number(text, "font-size"));
+    let smallest = sizes.fold(f64::MAX, f64::min) * 1200.0 / number(&on_one_branch, "width");
+    assert!(smallest >= 11.0, "{smallest}");
+}

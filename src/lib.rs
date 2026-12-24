@@ -8,6 +8,7 @@ mod aws;
 pub mod diagnostic;
 mod entity;
 mod geometry;
+mod git_graph;
 mod graph;
 mod icons;
 mod lock;
@@ -56,11 +57,13 @@ pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled>
     check_glyphs(&diagram, &fonts)?;
     let name = options.theme.as_deref().or(diagram.theme.as_deref()).unwrap_or("light");
     let theme = Theme::load(name, base)?;
-    let (svg, lock) = if diagram.kind == DiagramKind::Sequence {
-        (sequence::render(&diagram, &theme, &fonts), None)
-    } else {
-        let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
-        (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
+    let (svg, lock) = match diagram.kind {
+        DiagramKind::Sequence => (sequence::render(&diagram, &theme, &fonts), None),
+        DiagramKind::GitGraph => (git_graph::render(&diagram, &theme, &fonts), None),
+        _ => {
+            let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
+            (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
+        }
     };
     Ok(Compiled { svg, warnings: warnings(&diagram), lock })
 }
@@ -92,6 +95,9 @@ pub fn grid(source: &str, options: &Options) -> Result<String> {
     let diagram = parser::parse(source)?;
     if diagram.kind == DiagramKind::Sequence {
         return Err(Diagnostic::new("a sequence diagram has no grid"));
+    }
+    if diagram.kind == DiagramKind::GitGraph {
+        return Err(Diagnostic::new("a git graph has no grid"));
     }
     let composition = compose(source, &diagram, &Fonts::new(), options)?;
     Ok(write_grid(&diagram, &composition.drawing))
@@ -193,6 +199,9 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
     }
     for edge in diagram.edges() {
         edge.label.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(edge.span))?;
+    }
+    for (text, span) in diagram.history.texts() {
+        fonts.check(text).map_err(at(span))?;
     }
     for text in [&diagram.legend.highlight, &diagram.legend.dashed].into_iter().flatten() {
         fonts.check(text)?;

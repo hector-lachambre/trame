@@ -1,0 +1,26 @@
+git-graph "GitFlow release cycle"
+subtitle "From the first feature to a patched version in production"
+highlight release
+
+branch main
+commit main "First version" tag "2.0.0"
+branch develop from main
+commit develop "Open version 2.1"
+branch search from develop title "feature/search"
+commit search "Index the catalogue"
+branch cart from develop title "feature/cart"
+commit cart "Keep the cart between visits"
+commit search "Rank the results"
+merge search into develop
+commit cart
+merge cart into develop
+branch release from develop title "release/2.1"
+commit release "Freeze the translations" tag "2.1.0-rc.1"
+commit develop "Open version 2.2"
+commit release "Fix the empty cart" tag "2.1.0-rc.2"
+merge release into main tag "2.1.0"
+merge release into develop
+branch hotfix from main title "hotfix/2.1.1"
+commit hotfix "Escape the search query"
+merge hotfix into main tag "2.1.1"
+merge hotfix into develop

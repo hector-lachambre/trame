@@ -117,7 +117,7 @@ impl Profile {
                 ..architecture
             },
             DiagramKind::Aws => Self { alike_groups: true, twins: 150.0, ..architecture },
-            DiagramKind::Architecture | DiagramKind::Sequence => architecture,
+            DiagramKind::Architecture | DiagramKind::Sequence | DiagramKind::GitGraph => architecture,
         }
     }
 }

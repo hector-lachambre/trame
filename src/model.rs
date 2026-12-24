@@ -2,6 +2,7 @@
 
 use crate::aws::Frame;
 use crate::diagnostic::Span;
+use crate::git_graph::History;
 
 pub type NodeId = usize;
 pub type GroupId = usize;
@@ -14,15 +15,17 @@ pub enum DiagramKind {
     Aws,
     Sequence,
     Entities,
+    GitGraph,
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 5] = [
+    pub const ALL: [(&'static str, DiagramKind); 6] = [
         ("architecture", DiagramKind::Architecture),
         ("flowchart", DiagramKind::Flowchart),
         ("aws", DiagramKind::Aws),
         ("sequence", DiagramKind::Sequence),
         ("entities", DiagramKind::Entities),
+        ("git-graph", DiagramKind::GitGraph),
     ];
 
     pub fn parse(word: &str) -> Option<Self> {
@@ -41,6 +44,7 @@ impl DiagramKind {
             Self::Flowchart => &[Step, Decision, Event, Store, Person, External],
             Self::Aws => &[Service, Person, External],
             Self::Entities => &[Entity],
+            Self::GitGraph => &[],
         }
     }
 }
@@ -246,6 +250,8 @@ pub struct Diagram {
     pub legend: Legend,
     /// Cells of each node, when the author wrote a `grid`.
     pub grid: Option<Vec<Cells>>,
+    /// The branches and the commits of a git graph.
+    pub history: History,
 }
 
 impl Diagram {
