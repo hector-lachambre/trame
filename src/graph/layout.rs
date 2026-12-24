@@ -91,6 +91,8 @@ pub struct Needs {
     pub frames: Frames,
     /// Share of the usual spacing. A large diagram is tighter, so that its texts stay readable on a page.
     pub spacing: f64,
+    /// Length of the symbol at both ends of a link, 0 for a plain arrow.
+    pub symbol: f64,
 }
 
 impl Needs {
@@ -654,11 +656,12 @@ impl Dimensioner<'_> {
             }
             (None, None) => {
                 let gaps = if horizontal { &self.gaps_x } else { &self.gaps_y };
-                gaps[channel] * self.needs.spacing
+                // A straight link shows a piece of line between its two symbols.
+                (gaps[channel] * self.needs.spacing).max(3.0 * self.needs.symbol)
             }
         };
         // Links that turn in a lane need room for it.
-        let run = RUN * (1.0 + self.needs.spacing) / 2.0;
+        let run = (RUN * (1.0 + self.needs.spacing) / 2.0).max(1.5 * self.needs.symbol);
         let side = |i: usize| (gap / 2.0).max(if used && !at_edge[i] { run } else { 0.0 }) + slack[track][i];
         [side(0), side(1)]
     }

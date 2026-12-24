@@ -1,0 +1,26 @@
+entities "Staff"
+
+entity employee {
+  id             integer  key
+  manager_id     integer  null -> employee
+  department_id  integer  -> department "employs"
+  name           text
+  hired_on       date
+}
+
+entity department {
+  id       integer  key
+  head_id  integer  unique null -> employee "leads"
+  name     text
+}
+
+entity assignment {
+  employee_id  integer  key -> employee
+  project_id   integer  key -> project
+  share        numeric(3,2)
+}
+
+entity project {
+  id    integer  key
+  name  text
+}

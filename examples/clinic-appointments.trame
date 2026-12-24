@@ -1,0 +1,59 @@
+entities "Clinic appointments"
+subtitle "From the booking to the prescription"
+highlight appointment
+
+entity patient {
+  id          uuid  key
+  full_name   text
+  born_on     date
+  insurer_id  uuid  null -> insurer "covers"
+}
+
+entity insurer {
+  id    uuid  key
+  name  text
+}
+
+entity practitioner {
+  id            uuid  key
+  full_name     text
+  specialty_id  uuid  -> specialty
+}
+
+entity specialty {
+  id    uuid  key
+  name  text  unique
+}
+
+entity room {
+  id     uuid      key
+  floor  smallint
+  label  text
+}
+
+entity appointment {
+  id               uuid         key
+  patient_id       uuid         -> patient "books"
+  practitioner_id  uuid         -> practitioner "receives"
+  room_id          uuid         null -> room "hosts"
+  starts_at        timestamptz
+  status           text
+}
+
+entity prescription {
+  id              uuid  key
+  appointment_id  uuid  unique -> appointment "results in"
+  signed_on       date
+}
+
+entity prescription-line {
+  prescription_id  uuid  key -> prescription
+  drug_id          uuid  key -> drug
+  dosage           text
+}
+
+entity drug {
+  id    uuid  key
+  name  text
+  form  text
+}

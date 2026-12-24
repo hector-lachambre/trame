@@ -11,6 +11,7 @@ const SIDE_GAP: f64 = 15.0;
 const LINK_CLEARANCE: f64 = 5.0;
 const NODE_CLEARANCE: f64 = 9.0;
 const FRAME_CLEARANCE: f64 = 9.0;
+const SYMBOL_CLEARANCE: f64 = 5.0;
 /// Below this distance from a node or a frame, a label starts to look cramped.
 const COMFORT: f64 = 16.0;
 const STRANGER_CLEARANCE: f64 = 16.0;
@@ -27,6 +28,8 @@ pub struct Obstacles<'a> {
     pub nodes: &'a [Rect],
     pub titles: &'a [Rect],
     pub frames: &'a [Rect],
+    /// The symbols at the ends of the links.
+    pub symbols: &'a [Rect],
     /// For each link, the frames that hold neither of its ends.
     pub foreign: &'a [Vec<usize>],
     /// The drawing without its labels.
@@ -187,6 +190,9 @@ fn inside(bounds: Rect, rect: Rect) -> bool {
 fn is_free(rect: Rect, links: &[Line], obstacles: &Obstacles) -> bool {
     let near_node = rect.inflate(NODE_CLEARANCE);
     if obstacles.nodes.iter().chain(obstacles.titles).any(|node| node.overlaps(near_node)) {
+        return false;
+    }
+    if obstacles.symbols.iter().any(|symbol| symbol.overlaps(rect.inflate(SYMBOL_CLEARANCE))) {
         return false;
     }
     let near_line = rect.inflate(LINK_CLEARANCE);

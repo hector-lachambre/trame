@@ -1,0 +1,7 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 8b9c06b89c637ca9
+grid {
+  project     department
+  assignment  employee
+}

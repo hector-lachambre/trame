@@ -1,6 +1,7 @@
 //! Paints a laid out graph.
 
 use super::{BEND_RADIUS, Drawing, Path, outline};
+use crate::entity;
 use crate::geometry::{Point, Rect, Size, crossing};
 use crate::model::{Diagram, DiagramKind, Edge, Endpoint, Node, Role};
 use crate::shapes::{Content, ICON, LID, is_frameless};
@@ -59,13 +60,27 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
             bridge(&mut canvas, &drawing.links[link], &drawing.links[under], &backdrop);
         }
         let edge = edges[link];
-        canvas.link(&match &drawing.links[link] {
-            Path::Angular(corners) => Link::angular(corners, BEND_RADIUS, edge.dashed, edge.both_ways),
-            Path::Curve(points) => Link::curve(points, edge.dashed, edge.both_ways),
-        });
+        match &drawing.links[link] {
+            Path::Angular(corners) => {
+                canvas.link(&Link::angular(corners, BEND_RADIUS, edge.dashed, edge.both_ways));
+            }
+            Path::Curve(points) => canvas.link(&Link::curve(points, edge.dashed, edge.both_ways)),
+            Path::Relation(corners) => {
+                let relation = edge.relation.expect("entities are only joined by relations");
+                entity::draw_relation(&mut canvas, relation, corners, BEND_RADIUS, backdrop);
+            }
+        }
     }
 
     for (node, (rect, content)) in diagram.nodes.iter().zip(drawing.nodes.iter().zip(contents)) {
+        let rect = &rect.inflate(-entity::halo(node));
+        if let Some(relation) = node.own_relation {
+            entity::draw_loop(&mut canvas, relation, *rect, backdrop(Point::new(rect.right(), rect.y)));
+        }
+        if entity::is_table(node) {
+            entity::draw(&mut canvas, diagram, node, *rect);
+            continue;
+        }
         shape(&mut canvas, node, *rect);
         if is_final(diagram, node) {
             let inner = rect.inflate(-6.0);
@@ -87,13 +102,40 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         }
         canvas.text(&group.title, at, GROUP_TITLE, &theme.ink, Anchor::Start);
     }
-    for (edge, area) in edges.iter().zip(&drawing.labels) {
+    let upstream: Vec<bool> = (0..edges.len()).map(|link| reads_upstream(&drawing, link)).collect();
+    for (link, (edge, area)) in edges.iter().zip(&drawing.labels).enumerate() {
         if let (Some(label), Some(area)) = (&edge.label, area) {
+            if edge.relation.is_some() {
+                // Two relations between the same entities both say how they read as soon as one has to.
+                let ends = |edge: &Edge| [edge.from, edge.to];
+                let is_parallel = |other: &Edge| ends(other).iter().all(|end| ends(edge).contains(end));
+                let is_marked = (0..edges.len()).any(|other| upstream[other] && is_parallel(edges[other]));
+                entity::draw_label(&mut canvas, label, *area, nearest_run(&drawing, link), is_marked);
+                continue;
+            }
             let at = Point::new(area.x + area.width / 2.0, area.bottom() - 5.0);
             canvas.text(label, at, LABEL, &theme.ink, Anchor::Middle);
         }
     }
     canvas.finish(diagram, Size { width, height: top + drawing.size.height + MARGIN })
+}
+
+/// The straight part of a link that its label stands next to.
+fn nearest_run(drawing: &Drawing, link: usize) -> (Point, Point) {
+    let points = drawing.links[link].points();
+    let label = drawing.labels[link].map_or(points[0], Rect::center);
+    let distance = |run: &[Point]| {
+        let clamp = |value: f64, a: f64, b: f64| value.clamp(a.min(b), a.max(b));
+        Point::new(clamp(label.x, run[0].x, run[1].x), clamp(label.y, run[0].y, run[1].y)).distance(label)
+    };
+    let run = points.windows(2).min_by(|a, b| distance(a).total_cmp(&distance(b)));
+    run.map(|run| (run[0], run[1])).expect("a link has two ends")
+}
+
+/// Whether the label of a link reads leftward or upward, against the habit of the reader.
+fn reads_upstream(drawing: &Drawing, link: usize) -> bool {
+    let (from, to) = nearest_run(drawing, link);
+    drawing.labels[link].is_some() && (to.x < from.x - 1.0 || to.y < from.y - 1.0)
 }
 
 /// How far a link is from a straight line, in whole units so that ties fall back to source order.
@@ -179,7 +221,7 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect) {
         Role::Decision => canvas.path(&diamond(rect), fill, stroke),
         Role::Event => canvas.rect(rect, height / 2.0, fill, stroke),
         Role::Icon => {}
-        Role::Service | Role::Step | Role::Person | Role::External => {
+        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity => {
             canvas.rect(rect, 20.0_f64.min(width / 2.0), fill, stroke)
         }
     }

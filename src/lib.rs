@@ -6,6 +6,7 @@
 
 mod aws;
 pub mod diagnostic;
+mod entity;
 mod geometry;
 mod graph;
 mod icons;
@@ -123,13 +124,17 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
     let tightness = diagram.crowding();
     let mut contents: Vec<Content> = diagram.nodes.iter().map(|node| shapes::measure(node, tightness, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
+    entity::settle(diagram, &mut contents, fonts);
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
         // From the top of the capitals to the bottom of the descenders.
         labels: diagram
             .edges()
-            .map(|edge| edge.label.as_ref().map(|label| Size { width: fonts.width(label, LABEL), height: 19.0 }))
+            .map(|edge| {
+                let mark = if edge.relation.is_some() { entity::READING_MARK } else { 0.0 };
+                edge.label.as_ref().map(|label| Size { width: fonts.width(label, LABEL) + mark, height: 19.0 })
+            })
             .collect(),
         conditions: diagram.edges().map(|edge| shapes::is_decision(diagram, edge.from)).collect(),
         group_titles: diagram
@@ -146,6 +151,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         alike_groups: if is_aws { graph::alike_groups(diagram) } else { Vec::new() },
         frames: if is_aws { Frames::TIGHT } else { Frames::ROOMY },
         spacing: 1.0 - 0.35 * tightness,
+        symbol: if diagram.kind == DiagramKind::Entities { entity::SYMBOL } else { 0.0 },
     };
     let drawing = graph::draw(diagram, &needs)?;
     Ok((contents, drawing))
@@ -178,6 +184,9 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
     for node in &diagram.nodes {
         fonts.check(&node.title).map_err(at(node.span))?;
         node.description.as_deref().map_or(Ok(()), |text| fonts.check(text)).map_err(at(node.span))?;
+        for text in node.fields.iter().flat_map(|field| [Some(&field.name), field.kind.as_ref()]).flatten() {
+            fonts.check(text).map_err(at(node.span))?;
+        }
     }
     for group in &diagram.groups {
         fonts.check(&group.title).map_err(at(group.span))?;

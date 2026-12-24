@@ -120,6 +120,14 @@ Place text without a box. Centre a horizontal label between ports, baseline 14 a
 - Place a section rule 40 below the preceding message. Left-align the title at x = 48, baseline rule y + 7. Begin the 2 wide rule 20 after the measured title, rounded to the nearest pixel, and end at width − 48. Use `accent` and `sectionRule` for the first section without a focal participant. Otherwise use `ink` and `frame`. End lifelines at the last full dash through the preceding message plus 1. Restart 32 below the rule. The next message sits 80 below the rule.
 - The eight message y coordinates are 288, 352, 416, 480, 544, 664, 728 and 832. The Session rule sits at 584 and the self-call returns at 768. These values assume one title line and no subtitle.
 
+## Data models
+
+- A table has a 56 header in `shape` with its title in `ink`, left-aligned 20 from the edge, then one row of 32 per field, with 8 above the first and under the last. Radius 16, outline `outline`. The highlighted one has its header and its outline in `accent`, and its title in `onAccent`.
+- Three columns, 16 apart: marks (`PK`, `FK`, `UK`, 17 SemiBold in `symbol`), names (19, Medium for a key) and types (19 in `secondary`). `NULL` is a word of its own, 15 Medium, 10 after the type. All the tables of a diagram share their width and the start of their columns.
+- The ends of a relation are in crow's foot notation, inside a run of 32 that stays straight. Labels keep 5 of clear space around these symbols. No arrowhead.
+- A label that reads upward or leftward gets a solid triangle of 10 with a gap of 6, ahead of the text on a flat run, between the text and the line on an upright one. Two relations between the same entities both get one as soon as one of them needs it.
+- The relation of an entity with itself goes around its top right corner.
+
 ## Reference dimensions
 
 | Target | Canvas | Column centres | Row centres | Cell sizes |

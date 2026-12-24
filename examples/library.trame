@@ -1,0 +1,14 @@
+entities "Library"
+
+entity author
+entity book
+entity copy
+entity member
+entity loan
+entity branch
+
+author 1..* -- * book "writes"
+book   1    -- 1..* copy "exists as"
+branch 1    -- * copy "keeps"
+member 1    -- * loan "takes"
+copy   1    -- * loan "is lent in"

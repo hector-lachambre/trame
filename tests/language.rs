@@ -64,9 +64,44 @@ fn each_kind_has_its_vocabulary() {
 }
 
 #[test]
+fn data_models_are_checked() {
+    let start = "entities \"T\"\nentity a\nentity b\n";
+    assert_error(&format!("{start}a -> b"), 4, "joined by relations", "1 -- *");
+    assert_error(&format!("{start}a 1 -- many b"), 4, "expected `1`", "1 -- *");
+    assert_error(&format!("{start}group g {{\nentity c\n}}\na 1 -- * g"), 7, "is a group", "entities");
+    assert_error(&format!("{start}links curved"), 4, "right angles", "");
+    assert_error("architecture \"T\"\nservice a\nservice b\na 1 -- * b", 4, "between entities", "`a -> b`");
+    let field = |line: &str| format!("{start}entity c {{\nid uuid key\n{line}\n}}");
+    assert_error(&field("id text"), 6, "already has a field", "");
+    assert_error(&field("name text primary"), 6, "says nothing about a field", "`unique`");
+    assert_error(&field("a_id uuid key null -> a"), 6, "never null", "remove");
+    assert_error(&field("a_id uuid ..> a"), 6, "with `->`", "");
+    assert_error(&field("a_id uuid -> aa"), 6, "not declared", "`a`");
+    assert_error(&format!("{start}entity c {{\nid uuid"), 4, "never closed", "}");
+    assert_error(
+        &format!("{start}entity c description \"x\" {{\nid uuid\n}}"),
+        4,
+        "description and fields",
+        "keep one",
+    );
+}
+
+#[test]
+fn a_reference_is_a_relation() {
+    let svg = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    let start = "entities \"T\"\nentity a\nentity b\n";
+    assert_eq!(svg(&format!("{start}a 1 -- * b")), svg(&format!("{start}a 1 -- 0..* b")));
+    assert_ne!(svg(&format!("{start}a 1 -- * b")), svg(&format!("{start}a 1 -- 1..* b")));
+    let model = |field: &str| format!("entities \"T\"\nentity a\nentity b {{\n{field}\n}}");
+    assert!(svg(&model("a_id uuid -> a")).contains(">FK<"));
+    assert!(svg(&model("a_id uuid unique -> a")).contains(">FK UK<"));
+    assert!(svg(&model("a_id uuid null -> a")).contains(">NULL<"));
+}
+
+#[test]
 fn fields_come_in_any_order_and_titles_have_a_default() {
     let one = "architecture \"T\"\nservice order-api description \"validates\" icon browser";
-    let other = "architecture \"T\"\nservice order-api icon browser title \"Order api\" description \"validates\"";
+    let other = "architecture \"T\"\nservice order-api icon browser title \"Order API\" description \"validates\"";
     let svg = |source| compile(source, Path::new("."), &Options::default()).unwrap().svg;
     assert_eq!(svg(one), svg(other));
 }

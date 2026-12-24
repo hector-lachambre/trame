@@ -1,0 +1,8 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 7d9f30ac63c282ac
+grid {
+  sponsor  speaker  attendee
+  track    talk     review
+  room     slot     .
+}

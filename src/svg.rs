@@ -257,22 +257,14 @@ pub struct Link {
 impl Link {
     /// Straight lines joined by quarter circles of at most `radius`.
     pub fn angular(corners: &[Point], radius: f64, dashed: bool, both_ways: bool) -> Link {
-        let heads = heads(corners, both_ways);
-        let points = shaft(corners, both_ways);
-        let mut data = format!("M{}", pair(points[0]));
-        let mut total = length(&points);
-        for (window, radius) in points.windows(3).zip(corner_radii(&points, radius, END_RUN)) {
-            let (before, corner, after) = (window[0], window[1], window[2]);
-            let (incoming, outgoing) = (before.distance(corner), corner.distance(after));
-            let start = corner.lerp(before, radius / incoming);
-            let end = corner.lerp(after, radius / outgoing);
-            let turn = (corner.x - before.x) * (after.y - corner.y) - (corner.y - before.y) * (after.x - corner.x);
-            let r = num(radius);
-            let _ = write!(data, "L{}A{r} {r} 0 0 {} {}", pair(start), u8::from(turn > 0.0), pair(end));
-            total -= radius * (2.0 - std::f64::consts::FRAC_PI_2);
-        }
-        let _ = write!(data, "L{}", pair(points[points.len() - 1]));
-        Link { data, length: total, dashed, heads }
+        let (data, length) = bent(&shaft(corners, both_ways), radius, END_RUN);
+        Link { data, length, dashed, heads: heads(corners, both_ways) }
+    }
+
+    /// The same line without any arrowhead, kept straight over `end` at both ends.
+    pub fn plain(corners: &[Point], radius: f64, end: f64) -> Link {
+        let (data, length) = bent(corners, radius, end);
+        Link { data, length, dashed: false, heads: Vec::new() }
     }
 
     /// A smooth curve through close points.
@@ -304,6 +296,24 @@ impl Link {
         }
         Link { data, length: length(&points), dashed, heads }
     }
+}
+
+/// The path of a line whose corners are rounded, and its length.
+fn bent(points: &[Point], radius: f64, end: f64) -> (String, f64) {
+    let mut data = format!("M{}", pair(points[0]));
+    let mut total = length(points);
+    for (window, radius) in points.windows(3).zip(corner_radii(points, radius, end)) {
+        let (before, corner, after) = (window[0], window[1], window[2]);
+        let (incoming, outgoing) = (before.distance(corner), corner.distance(after));
+        let start = corner.lerp(before, radius / incoming);
+        let stop = corner.lerp(after, radius / outgoing);
+        let turn = (corner.x - before.x) * (after.y - corner.y) - (corner.y - before.y) * (after.x - corner.x);
+        let r = num(radius);
+        let _ = write!(data, "L{}A{r} {r} 0 0 {} {}", pair(start), u8::from(turn > 0.0), pair(stop));
+        total -= radius * (2.0 - std::f64::consts::FRAC_PI_2);
+    }
+    let _ = write!(data, "L{}", pair(points[points.len() - 1]));
+    (data, total)
 }
 
 fn heads(line: &[Point], both_ways: bool) -> Vec<(Point, f64)> {

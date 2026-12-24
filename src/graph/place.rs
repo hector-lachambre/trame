@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use super::families::{Families, node_links};
 use super::profile::{Flow, Profile};
 use crate::geometry::{Point, Rect};
-use crate::model::{Cells, Diagram, Endpoint, GroupId, Node, NodeId};
+use crate::model::{Cells, Diagram, DiagramKind, Endpoint, GroupId, Node, NodeId};
 use crate::shapes::keeps_own_size;
 
 /// Half of them read rightward, the other half downward.
@@ -291,7 +291,8 @@ impl<'a> Problem<'a> {
         let mut opening = Vec::new();
         let mut reached = origin;
         while let Some(next) = (0..links.len()).find(|&l| links[l].0 == reached && !backward[l]) {
-            if opening.len() == 2 {
+            // A data model has no first step.
+            if opening.len() == 2 || diagram.kind == DiagramKind::Entities {
                 break;
             }
             opening.push(next);
@@ -339,7 +340,9 @@ impl<'a> Problem<'a> {
 
     /// How much wider the search is on a small diagram, where every drawing is quick.
     pub fn effort(&self) -> usize {
-        (48 / self.diagram.nodes.len().max(1)).clamp(1, 4)
+        let effort = (48 / self.diagram.nodes.len().max(1)).clamp(1, 4);
+        // Without a direction to follow, there are more ways to go wrong.
+        if self.diagram.kind == DiagramKind::Entities { 2 * effort } else { effort }
     }
 
     fn holds(&self, group: GroupId, node: NodeId) -> bool {
@@ -643,7 +646,10 @@ impl<'a> Problem<'a> {
             &|| 4.0 * occupancy.empty_blocks() as f64 + 5.0 * occupancy.sparse_lines() as f64,
             &|| self.profile.crossing * self.crossings(&joints) as f64,
             &|| self.stretching(read),
-            &|| self.profile.obstacle * self.nodes_crossed(read, &joints, &occupancy) as f64,
+            &|| {
+                let price = self.profile.obstacle + self.profile.interposed;
+                price * self.nodes_crossed(read, &joints, &occupancy) as f64
+            },
             &|| self.framing(spots),
         ];
         for term in terms {

@@ -1,0 +1,18 @@
+entities "Conference programme"
+
+entity speaker
+entity talk
+entity track
+entity room
+entity attendee
+entity review
+entity sponsor
+entity slot
+
+speaker  1..* -- * talk     "presents"
+track    1    -- 1..* talk  "gathers"
+talk     1    -- 0..1 slot  "is scheduled in"
+room     1    -- * slot     "hosts"
+attendee 1    -- * review   "writes"
+talk     1    -- * review   "receives"
+sponsor  0..1 -- * track    "funds"

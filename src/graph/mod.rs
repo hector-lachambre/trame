@@ -22,8 +22,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use crate::diagnostic::{Diagnostic, Result};
+use crate::entity::{SYMBOL, SYMBOL_INK};
 use crate::geometry::{Point, Rect, Side, Size, corner_radii, rounded};
-use crate::model::{Cells, Diagram, Edge, Endpoint, GroupId, LinkStyle};
+use crate::model::{Cells, Diagram, DiagramKind, Edge, Endpoint, GroupId, LinkStyle};
 use crate::svg::END_RUN;
 use layout::{Dimensioner, Layout, Slack};
 use route::Route;
@@ -63,6 +64,8 @@ const FARTHEST: f64 = 1000.0;
 pub enum Path {
     /// Corners to join with straight lines and rounded angles.
     Angular(Vec<Point>),
+    /// The same, between two entities: straight along the symbols of its ends.
+    Relation(Vec<Point>),
     /// Close points of a smooth curve.
     Curve(Vec<Point>),
 }
@@ -70,7 +73,7 @@ pub enum Path {
 impl Path {
     pub fn points(&self) -> &[Point] {
         match self {
-            Path::Angular(points) | Path::Curve(points) => points,
+            Path::Angular(points) | Path::Relation(points) | Path::Curve(points) => points,
         }
     }
 
@@ -78,6 +81,7 @@ impl Path {
     pub fn drawn(&self) -> Vec<Point> {
         match self {
             Path::Angular(corners) => rounded(corners, &corner_radii(corners, BEND_RADIUS, END_RUN)),
+            Path::Relation(corners) => rounded(corners, &corner_radii(corners, BEND_RADIUS, SYMBOL)),
             Path::Curve(points) => points.clone(),
         }
     }
@@ -124,12 +128,18 @@ impl Drawing {
                 .into_iter()
                 .map(|path| match path {
                     Path::Angular(points) => Path::Angular(line(points)),
+                    Path::Relation(points) => Path::Relation(line(points)),
                     Path::Curve(points) => Path::Curve(line(points)),
                 })
                 .collect(),
             ..self
         }
     }
+}
+
+/// A link with right angles.
+fn angular(diagram: &Diagram, corners: Vec<Point>) -> Path {
+    if diagram.kind == DiagramKind::Entities { Path::Relation(corners) } else { Path::Angular(corners) }
 }
 
 struct Draft {
@@ -237,7 +247,7 @@ fn draft(diagram: &Diagram, needs: &Needs, candidate: place::Candidate, limit: f
         return None;
     }
     let layout = grow(&grid, needs, &dimensioner, &mut slack, |layout| {
-        layout.links.iter().map(|link| Path::Angular(link.clone()).drawn()).collect()
+        layout.links.iter().map(|link| angular(diagram, link.clone()).drawn()).collect()
     })?;
     let score = score(&layout);
     Some(Draft { candidate, grid, routes, slack, layout, score })
@@ -417,7 +427,7 @@ fn grow(
             Err(stuck) => {
                 for link in stuck {
                     let size = needs.labels[link].expect("only labelled links can be stuck");
-                    make_room(grid, &layout, slack, link, size, attempts[link]);
+                    make_room(grid, needs, &layout, slack, link, size, attempts[link]);
                     attempts[link] += 1;
                 }
             }
@@ -433,7 +443,9 @@ fn place_labels(
     strict: bool,
 ) -> std::result::Result<Vec<Option<Rect>>, Vec<usize>> {
     let titles = place_titles(needs, &layout.groups, links);
+    let symbols = if needs.symbol > 0.0 { links.iter().flat_map(|link| symbols(link)).collect() } else { Vec::new() };
     let obstacles = labels::Obstacles {
+        symbols: &symbols,
         nodes: &layout.nodes,
         titles: &titles,
         frames: &layout.groups,
@@ -441,6 +453,18 @@ fn place_labels(
         bounds: Rect::new(0.0, 0.0, layout.size.width, layout.size.height),
     };
     labels::place(links, &needs.labels, &needs.conditions, &obstacles, strict)
+}
+
+/// Where the symbols at both ends of a relation are drawn.
+fn symbols(link: &[Point]) -> [Rect; 2] {
+    let (along, across) = SYMBOL_INK;
+    let last = link.len() - 1;
+    [(link[0], link[1]), (link[last], link[last - 1])].map(|(tip, before)| {
+        let center = tip.lerp(before, along / 2.0 / tip.distance(before).max(1.0));
+        let is_flat = (tip.y - before.y).abs() < (tip.x - before.x).abs();
+        let (width, height) = if is_flat { (along, across) } else { (across, along) };
+        Rect::centered(center, width, height)
+    })
 }
 
 /// Writes each group title at the left of its strip, or at the first place no link goes through.
@@ -458,7 +482,15 @@ fn place_titles(needs: &Needs, groups: &[Rect], links: &[Vec<Point>]) -> Vec<Rec
 }
 
 /// Widens the lane where the label of `link` lacks room.
-fn make_room(grid: &TrackGrid, layout: &Layout, slack: &mut Slack, link: usize, label: Size, attempt: usize) {
+fn make_room(
+    grid: &TrackGrid,
+    needs: &Needs,
+    layout: &Layout,
+    slack: &mut Slack,
+    link: usize,
+    label: Size,
+    attempt: usize,
+) {
     let own: Vec<(usize, &layout::Segment)> = layout.segments.iter().filter(|s| s.link == link).enumerate().collect();
     let run = |position: usize| layout.links[link][position].distance(layout.links[link][position + 1]);
     let longest = |horizontal: bool| {
@@ -480,19 +512,24 @@ fn make_room(grid: &TrackGrid, layout: &Layout, slack: &mut Slack, link: usize, 
         (None, None) => return,
     };
     let need = if along { label.width + 40.0 } else { label.height + 32.0 };
-    let missing = need - run(position);
-    if missing <= 0.0 && attempt.is_multiple_of(2) {
+    let (axis, room) = if along { (&grid.x, &mut slack.x) } else { (&grid.y, &mut slack.y) };
+    let (low, high) = (segment.from.min(segment.to), segment.from.max(segment.to));
+    // Between two frames, a relation needs its label in the space that separates them.
+    let framed = |track: usize| matches!(axis.tracks[track], Track::Lane { frame: Some(_), .. });
+    let leaves_a_frame = needs.symbol > 0.0 && (low..=high).any(framed);
+    let missing = need + 2.0 * needs.symbol - run(position);
+    if missing <= 0.0 && !leaves_a_frame && attempt.is_multiple_of(2) {
         // Long enough, but a neighbour is in the way.
         slack.apart[link] =
             (slack.apart[link] + 8.0).min(if along { label.height + 24.0 } else { label.width + labels::BESIDE });
         return;
     }
-    let (axis, room) = if along { (&grid.x, &mut slack.x) } else { (&grid.y, &mut slack.y) };
-    let (low, high) = (segment.from.min(segment.to), segment.from.max(segment.to));
     let lane = |track: &usize| matches!(axis.tracks[*track], Track::Lane { .. });
     let turns_at = |track: usize| (track == segment.to && !segment.last) || (track == segment.from && !segment.first);
     // Prefer a lane the link goes straight through, then the one where it turns.
-    let Some(track) = (low..=high).filter(lane).min_by_key(|&t| (turns_at(t), t)) else { return };
+    let Some(track) = (low..=high).filter(lane).min_by_key(|&t| (turns_at(t), leaves_a_frame && framed(t), t)) else {
+        return;
+    };
     let amount = missing.clamp(8.0, 64.0);
     if !turns_at(track) {
         room[track][0] += amount / 2.0;
@@ -519,7 +556,7 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
     let mut dimensioner = Dimensioner::new(diagram, &grid, needs, &routes);
     dimensioner.untangle(&Slack::new(&grid, routes.len()));
     let shape = |layout: &Layout| -> Vec<Path> {
-        let angular = || layout.links.iter().cloned().map(Path::Angular);
+        let angular = || layout.links.iter().map(|link| angular(diagram, link.clone()));
         if diagram.links == LinkStyle::Orthogonal {
             return angular().collect();
         }

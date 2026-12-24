@@ -1,5 +1,6 @@
 //! The shape of each role: how much room its text needs, where links touch it, what outlines it.
 
+use crate::entity;
 use crate::geometry::{Point, Rect, Side, Size};
 use crate::model::{Diagram, Endpoint, Node, Role};
 use crate::text::{self, Fonts, NAME, Style};
@@ -30,7 +31,7 @@ pub struct Content {
 
 /// Elements that keep their own size in the middle of their cell instead of filling it.
 pub fn keeps_own_size(node: &Node) -> bool {
-    is_frameless(node) || matches!(node.role, Role::Event | Role::Decision | Role::Icon)
+    is_frameless(node) || matches!(node.role, Role::Event | Role::Decision | Role::Icon | Role::Entity)
 }
 
 /// Elements that stand in open space, without an outline.
@@ -67,7 +68,10 @@ pub fn measure(node: &Node, tightness: f64, fonts: &Fonts) -> Content {
         Role::Person | Role::External if is_frameless(node) => boxed(Size { width: 0.0, height: 128.0 }, 8.0),
         // The text goes under the lid.
         Role::Store => boxed(Size { width: narrowest, height: height + 2.0 * LID }, 20.0),
-        Role::Service | Role::Step | Role::Person | Role::External => boxed(Size { width: narrowest, height }, 20.0),
+        Role::Entity if entity::is_table(node) => entity::measure(node, fonts),
+        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity => {
+            boxed(Size { width: narrowest, height }, 20.0)
+        }
         Role::Queue => boxed(Size { width: narrowest, height }, 40.0),
         Role::Event => boxed(Size { width: 144.0, height: if description.is_empty() { 64.0 } else { 88.0 } }, 40.0),
         // The icon is in the middle, where the links aim, so the box is as tall above it as below.
@@ -116,6 +120,7 @@ pub fn attach(node: &Node, rect: Rect, side: Side, across: f64) -> Point {
             Side::Top => (rect.height - ICON) / 2.0 - ICON_GAP,
             Side::Left | Side::Right => (rect.width - ICON) / 2.0 - ICON_GAP,
         },
+        Role::Entity => entity::halo(node),
         Role::Store if !side.is_horizontal() => lid_inset((point.x - rect.x) / rect.width),
         _ => 0.0,
     };

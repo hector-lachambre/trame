@@ -57,7 +57,7 @@ legend dashed "Asynchronous"
 
 | Statement | Meaning |
 |---|---|
-| `<role> <name> [title "…"] [description "…"] [icon …]` | An element. Without a title, `order-events` reads `Order events` |
+| `<role> <name> [title "…"] [description "…"] [icon …]` | An element. Without a title, `order-events` reads `Order events`, `api-key` reads `API key` |
 | `group <name> [title "…"] {` ... `}` | A frame around elements, can be nested |
 | `a -> b ["Label"]` | A link. `..>` is dashed, `<->` and `<..>` go both ways |
 | `a -> b, c` | One link to each target |
@@ -68,6 +68,7 @@ legend dashed "Asynchronous"
 | `theme light`, `theme dark`, `theme "path.toml"` | The colours |
 | `grid {` ... `}` | An imposed composition, see below |
 | `section "…"` | A divider, in a sequence |
+| `entity <name> {` ... `}`, `a 1 -- * b` | A table and a relation, in a [data model](#data-models) |
 
 Names are in lower case, with hyphens between words.
 
@@ -81,6 +82,45 @@ The kind decides which roles exist and how the drawing is composed.
 | `flowchart` | `step`, `decision`, `event`, `store`, `person`, `external` | A main path that goes down or folds, and never climbs |
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source |
+| `entities` | `entity` | Tables near the ones they are related to, with no direction |
+
+### Data models
+
+An `entities` diagram shows tables, or only the names of the entities for a conceptual model.
+
+![Online store](examples/online-store.svg)
+
+```
+entities "Online store"
+
+entity customer {
+  id     uuid  key
+  email  text  unique
+}
+
+entity order {
+  id           uuid         key
+  customer_id  uuid         -> customer "places"
+  paid_at      timestamptz  null
+}
+
+entity supplier
+
+supplier 1..* -- * order "ships"
+```
+
+Each line of an entity is a field: its name, its type, then `key`, `unique` or `null`. A type of several words goes between
+quotes: `"double precision"`.
+
+`-> customer` makes the field a foreign key and draws the relation. Its cardinalities come from the field: several orders for
+one customer, at most one when the field is `unique` or the only key, and `null` makes the customer optional.
+
+A relation can also be written on its own, with `1`, `0..1`, `*` or `1..*` on each side. The ends are drawn in crow's foot
+notation.
+
+The label reads from the referenced entity to the one that holds the key ("customer places order"), or from left to right when
+the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
+UML.
 
 ### AWS diagrams
 
@@ -153,17 +193,17 @@ A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). 
 
 ## Limits
 
-- Outside sequences, an element has no link to itself.
+- Outside sequences and data models, an element has no link to itself.
 - Up to about 17 elements, the texts stay readable on a page of 1200 pixels. With 28, the page has to be 1600 pixels wide, or
   the diagram split in two.
 - The first compilation of a small diagram takes less than a second, one of 28 elements about 12 seconds. With its lock
   file, any of them takes less than 50 milliseconds.
-- Layer stacks, state machines, timelines and entity models are not covered yet.
+- Layer stacks, state machines and timelines are not covered yet.
 
 ## Development
 
 ```sh
-cargo test --release   # unit tests, language, reference drawings, large diagrams, 120 random graphs
+cargo test --release   # unit tests, language, reference drawings, large diagrams, 120 random graphs, 60 random data models
 cargo run -- build examples/*.trame   # after a deliberate change of the drawing
 ```
 

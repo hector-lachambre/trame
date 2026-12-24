@@ -1,0 +1,54 @@
+entities "Online store"
+subtitle "Orders, catalogue and payments"
+highlight order
+
+entity customer {
+  id          uuid         key
+  email       text         unique
+  name        text
+  created_at  timestamptz
+}
+
+entity address {
+  id           uuid  key
+  customer_id  uuid  -> customer
+  street       text
+  city         text
+  country      char(2)
+}
+
+entity order {
+  id           uuid         key
+  customer_id  uuid         -> customer "places"
+  address_id   uuid         -> address "receives"
+  status       text
+  placed_at    timestamptz
+}
+
+entity order-line {
+  order_id    uuid           key -> order "contains"
+  product_id  uuid           key -> product
+  quantity    integer
+  unit_price  numeric(12,2)
+}
+
+entity product {
+  id           uuid           key
+  category_id  uuid           -> category
+  sku          text           unique
+  name         text
+  price        numeric(12,2)
+}
+
+entity category {
+  id         uuid  key
+  parent_id  uuid  null -> category
+  name       text
+}
+
+entity payment {
+  id        uuid           key
+  order_id  uuid           unique -> order "is paid by"
+  amount    numeric(12,2)
+  paid_at   timestamptz    null
+}

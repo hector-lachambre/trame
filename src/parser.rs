@@ -14,7 +14,13 @@ use crate::model::*;
 enum Token {
     Word(String),
     Text(String),
-    Arrow { dashed: bool, both_ways: bool },
+    Arrow {
+        dashed: bool,
+        both_ways: bool,
+    },
+    /// `--`, between two entities.
+    Relation,
+    Count(Count),
     Comma,
     Open,
     Close,
@@ -44,6 +50,16 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
     while i < chars.len() {
         let start = i;
         let rest = &chars[i..];
+        // `1` is a count on its own, and the start of a word in `1st`.
+        let count = Count::ALL.into_iter().find(|(symbol, _)| {
+            let next = rest.get(symbol.len());
+            starts_with(rest, symbol) && next.is_none_or(|c| c.is_whitespace())
+        });
+        if let Some((symbol, count)) = count {
+            i += symbol.len();
+            tokens.push((Token::Count(count), Span { line: number, column: start + 1, length: symbol.len() }));
+            continue;
+        }
         let token = match chars[i] {
             c if c.is_whitespace() => {
                 i += 1;
@@ -89,6 +105,9 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                     let span = Span { line: number, column: start + 1, length: symbol.len() };
                     return Err(Diagnostic::at(span, format!("`{symbol}` is not a link"))
                         .help(format!("a dashed link is written `{right}`")));
+                } else if starts_with(rest, "--") {
+                    i += 1;
+                    Token::Relation
                 } else if chars[i] == '.' {
                     Token::Word(".".to_owned())
                 } else {
@@ -105,6 +124,7 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
                         is_word(**c) && !starts_with(&rest[*k..], "->") && !starts_with(&rest[*k..], "-->")
                     })
                     .count();
+                let length = length + parameters(&rest[length..]);
                 i += length - 1;
                 Token::Word(rest[..length].iter().collect())
             }
@@ -126,6 +146,16 @@ fn tokenize(line: &str, number: usize) -> Result<Vec<Spanned>> {
 
 fn starts_with(chars: &[char], prefix: &str) -> bool {
     prefix.chars().enumerate().all(|(i, c)| chars.get(i) == Some(&c))
+}
+
+/// Length of what completes the name of a type: `(12, 2)` in `numeric(12, 2)`, `[]` in `text[]`.
+fn parameters(chars: &[char]) -> usize {
+    let close = match chars.first() {
+        Some('(') => ')',
+        Some('[') => ']',
+        _ => return 0,
+    };
+    chars.iter().position(|&c| c == close).map_or(0, |end| end + 1)
 }
 
 fn is_word(c: char) -> bool {
@@ -245,6 +275,9 @@ impl Parser {
         if matches!(line.peek(), Some(Token::Arrow { .. } | Token::Comma)) {
             return self.link((word, span), line);
         }
+        if matches!(line.peek(), Some(Token::Count(_) | Token::Relation)) {
+            return self.relation((word, span), line);
+        }
         if let Some(role) = Role::parse(&word) {
             return self.node(role, span, line);
         }
@@ -260,6 +293,9 @@ impl Parser {
             "links" => {
                 if self.diagram.kind == DiagramKind::Sequence {
                     return Err(Diagnostic::at(span, "the messages of a sequence are always straight"));
+                }
+                if self.diagram.kind == DiagramKind::Entities {
+                    return Err(Diagnostic::at(span, "the relations between entities always have right angles"));
                 }
                 let (style, at) = line.expect_word("`curved` or `orthogonal`")?;
                 let style = match style.as_str() {
@@ -338,7 +374,8 @@ impl Parser {
         }
         let (name, span) = line.expect_word("the name of the element")?;
         self.check_name(&name, span)?;
-        let fields = self.fields(&mut line, &FIELDS)?;
+        let allowed: &[&str] = if role == Role::Entity { &FIELDS[..2] } else { &FIELDS };
+        let fields = self.fields(&mut line, allowed)?;
         // The shape of a store already says what it is, except in a sequence where nothing is drawn around it.
         let shape_is_enough = role == Role::Store && kind != DiagramKind::Sequence;
         let icon = match fields.icon {
@@ -362,8 +399,125 @@ impl Parser {
         let parent = self.open_groups.last().copied();
         let title = fields.title.unwrap_or_else(|| title_from(&name));
         let description = fields.description;
-        self.diagram.nodes.push(Node { name, role, title, description, icon, highlighted: false, parent, span });
+        if description.is_some() && role == Role::Entity && line.peek() == Some(&Token::Open) {
+            return Err(Diagnostic::at(line.here(), format!("`{name}` has a description and fields"))
+                .help("a table has no room for a description: keep one of them"));
+        }
+        let fields =
+            if line.peek() == Some(&Token::Open) { self.entity_fields(role, line, &name, span)? } else { Vec::new() };
+        self.diagram.nodes.push(Node {
+            name,
+            role,
+            title,
+            description,
+            icon,
+            highlighted: false,
+            fields,
+            own_relation: None,
+            parent,
+            span,
+        });
         Ok(())
+    }
+
+    /// Reads the fields of an entity, up to its `}`. A field that points to another entity is also a relation.
+    fn entity_fields(&mut self, role: Role, mut line: Line, entity: &str, span: Span) -> Result<Vec<Field>> {
+        if role != Role::Entity {
+            return Err(Diagnostic::at(line.here(), format!("`{entity}` cannot hold anything"))
+                .help("use `group` to gather elements"));
+        }
+        line.expect_open()?;
+        line.end()?;
+        let mut fields: Vec<Field> = Vec::new();
+        let mut references = Vec::new();
+        loop {
+            let Some(line) = self.lines.next() else {
+                return Err(Diagnostic::at(span, format!("the entity `{entity}` is never closed"))
+                    .help("add a `}` on its own line after its last field"));
+            };
+            let mut line = Line::new(line);
+            if line.take(&Token::Close) {
+                line.end()?;
+                break;
+            }
+            if line.peek().is_none() {
+                continue;
+            }
+            let (name, at) = line.expect_word("the name of a field")?;
+            if fields.iter().any(|field| field.name == name) {
+                return Err(Diagnostic::at(at, format!("`{entity}` already has a field `{name}`")));
+            }
+            let mut field = Field { name, kind: line.text(), key: false, unique: false, null: false, foreign: false };
+            while let Some((word, span)) = line.word() {
+                match word.as_str() {
+                    "key" => field.key = true,
+                    "unique" => field.unique = true,
+                    "null" => field.null = true,
+                    _ if field.kind.is_none() && !(field.key || field.unique || field.null) => field.kind = Some(word),
+                    _ => {
+                        return Err(Diagnostic::at(span, format!("`{word}` says nothing about a field"))
+                            .help("after its name and its type, a field can be `key`, `unique` or `null`"));
+                    }
+                }
+            }
+            if field.key && field.null {
+                return Err(Diagnostic::at(at, "a key is never null").help("remove `key` or `null`"));
+            }
+            let here = line.here();
+            if let Some((dashed, both_ways)) = line.arrow() {
+                if dashed || both_ways {
+                    return Err(Diagnostic::at(here, "a field points to an entity with `->`"));
+                }
+                let target = line.expect_word("the entity this field points to")?;
+                field.foreign = true;
+                references.push((fields.len(), target, line.text(), at));
+            }
+            line.end()?;
+            fields.push(field);
+        }
+        let keys = fields.iter().filter(|field| field.key).count();
+        for (index, target, label, span) in references {
+            let field = &fields[index];
+            let is_alone = field.unique || (field.key && keys == 1);
+            let relation = Relation {
+                from: if field.null { Count::ZeroOrOne } else { Count::One },
+                to: if is_alone { Count::ZeroOrOne } else { Count::ZeroOrMany },
+            };
+            self.relate(target, (entity.to_owned(), span), relation, label);
+        }
+        Ok(fields)
+    }
+
+    /// `customer 1 -- * order "places"`.
+    fn relation(&mut self, from: (String, Span), mut line: Line) -> Result<()> {
+        const EXAMPLE: &str = "write how many on each side: `customer 1 -- * order`";
+        if self.diagram.kind != DiagramKind::Entities {
+            return Err(Diagnostic::at(line.here(), "this only exists between entities").help("write `a -> b`"));
+        }
+        let missing = |line: &Line| Diagnostic::at(line.here(), "expected `1`, `0..1`, `*` or `1..*`").help(EXAMPLE);
+        let first = line.count().ok_or_else(|| missing(&line))?;
+        if !line.take(&Token::Relation) {
+            return Err(Diagnostic::at(line.here(), "expected `--`").help(EXAMPLE));
+        }
+        let second = line.count().ok_or_else(|| missing(&line))?;
+        let to = line.expect_word("the other entity")?;
+        let label = line.text();
+        line.end()?;
+        self.relate(from, to, Relation { from: first, to: second }, label);
+        Ok(())
+    }
+
+    fn relate(&mut self, from: (String, Span), to: (String, Span), relation: Relation, label: Option<String>) {
+        let edge = Edge {
+            from: Endpoint::Node(0),
+            to: Endpoint::Node(0),
+            label: label.filter(|label| !label.is_empty()),
+            dashed: false,
+            both_ways: false,
+            relation: Some(relation),
+            span: from.1,
+        };
+        self.pending.push(PendingStep::Message(Box::new(PendingEdge { from, to, edge })));
     }
 
     fn group(&mut self, frame: Option<&'static Frame>, mut line: Line, keyword: Span) -> Result<()> {
@@ -463,6 +617,10 @@ impl Parser {
     }
 
     fn link(&mut self, first: (String, Span), mut line: Line) -> Result<()> {
+        if self.diagram.kind == DiagramKind::Entities {
+            return Err(Diagnostic::at(line.here(), "entities are joined by relations")
+                .help("write how many on each side: `customer 1 -- * order`"));
+        }
         let sources = line.names_after(first)?;
         let Some((dashed, both_ways)) = line.arrow() else {
             return Err(Diagnostic::at(line.here(), "expected a link").help("for example `a, b -> c`"));
@@ -479,6 +637,7 @@ impl Parser {
                     label: label.clone(),
                     dashed,
                     both_ways,
+                    relation: None,
                     span: from.1,
                 };
                 let pending = PendingEdge { from: from.clone(), to: to.clone(), edge };
@@ -537,6 +696,26 @@ impl Parser {
                 PendingStep::Message(pending) => {
                     let from = self.lookup(&pending.from)?;
                     let to = self.lookup(&pending.to)?;
+                    for (end, (name, span)) in [(from, &pending.from), (to, &pending.to)] {
+                        if pending.edge.relation.is_some() && matches!(end, Endpoint::Group(_)) {
+                            return Err(Diagnostic::at(
+                                *span,
+                                format!("`{name}` is a group, and only entities have relations"),
+                            )
+                            .help("write the relation with one of its entities"));
+                        }
+                    }
+                    if let (Endpoint::Node(node), Some(relation), true) = (from, pending.edge.relation, from == to) {
+                        if pending.edge.label.is_some() {
+                            return Err(Diagnostic::at(
+                                pending.edge.span,
+                                "a relation of an entity with itself has no label",
+                            )
+                            .help("name the field that holds it: `manager_id uuid -> employee`"));
+                        }
+                        self.diagram.nodes[node].own_relation.get_or_insert(relation);
+                        continue;
+                    }
                     Step::Message(Edge { from, to, ..pending.edge })
                 }
             };
@@ -688,10 +867,21 @@ fn set<T>(slot: &mut Option<T>, value: T, what: &str, span: Span) -> Result<()> 
 }
 
 /// `order-events` becomes `Order events`.
+/// Words that a title made from a name writes in capitals.
+const ACRONYMS: [&str; 24] = [
+    "ai", "api", "cdn", "ci", "crm", "csv", "db", "dns", "erp", "etl", "gps", "http", "id", "iot", "ip", "json", "jwt",
+    "pdf", "sdk", "sku", "sql", "sso", "ui", "url",
+];
+
 fn title_from(name: &str) -> String {
-    let words = name.replace('-', " ");
-    let first = words.chars().next().map(|c| c.to_ascii_uppercase());
-    first.into_iter().chain(words.chars().skip(1)).collect()
+    let write = |(position, word): (usize, &str)| {
+        if ACRONYMS.contains(&word) {
+            return word.to_ascii_uppercase();
+        }
+        let first = word.chars().next().filter(|_| position == 0).map(|c| c.to_ascii_uppercase());
+        first.into_iter().chain(word.chars().skip(usize::from(position == 0))).collect()
+    };
+    name.split('-').enumerate().map(write).collect::<Vec<_>>().join(" ")
 }
 
 fn check_icon(name: &str, span: Span) -> Result<()> {
@@ -765,6 +955,12 @@ impl Line {
         let Some(&Token::Arrow { dashed, both_ways }) = self.peek() else { return None };
         self.position += 1;
         Some((dashed, both_ways))
+    }
+
+    fn count(&mut self) -> Option<Count> {
+        let Some(&Token::Count(count)) = self.peek() else { return None };
+        self.position += 1;
+        Some(count)
     }
 
     fn names_after(&mut self, first: (String, Span)) -> Result<Vec<(String, Span)>> {

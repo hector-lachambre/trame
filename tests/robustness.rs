@@ -75,11 +75,53 @@ fn random_graph(seed: u64) -> String {
     source
 }
 
+/// A data model: tables of every size, some without fields, relations of every count, some with themselves.
+fn random_model(seed: u64) -> String {
+    const COUNTS: [&str; 4] = ["1", "0..1", "*", "1..*"];
+    let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 7);
+    let count = 2 + random.below(11);
+    let grouped = if random.below(2) == 0 { 0 } else { 1 + random.below(count - 1) };
+    let is_conceptual = random.below(4) == 0;
+    let mut source = format!("entities \"Random {seed}\"\n");
+    let mut relations = String::new();
+    for node in 0..count {
+        if grouped > 0 && node == 1 {
+            source.push_str("group g title \"Billing\" {\n");
+        }
+        if is_conceptual || random.below(6) == 0 {
+            let _ = writeln!(source, "entity n{node}");
+        } else {
+            let _ = writeln!(source, "entity n{node} {{\nid uuid key");
+            for field in 0..random.below(8) {
+                let kind = random.pick(&["text", "numeric(12,2)", "timestamptz", ""]);
+                let _ = writeln!(source, "field_{field} {kind} {}", random.pick(&["", "", "unique", "null"]));
+            }
+            if random.below(5) == 0 {
+                let _ = writeln!(source, "parent_id uuid null -> n{node}");
+            }
+            if node > 0 {
+                let target = random.below(node);
+                let _ = writeln!(source, "owner_id uuid -> n{target} \"{}\"", random.pick(&["", "owns", "is part of"]));
+            }
+            source.push_str("}\n");
+        }
+        if grouped > 0 && node == grouped {
+            source.push_str("}\n");
+        }
+        if node > 0 && (is_conceptual || random.below(4) == 0) {
+            let (a, b) = (random.pick(&COUNTS), random.pick(&COUNTS));
+            let _ =
+                writeln!(relations, "n{} {a} -- {b} n{node} \"{}\"", random.below(node), random.pick(&["", "places"]));
+        }
+    }
+    source + &relations
+}
+
 /// The seeds are shared between several tests so that they run side by side.
-fn compile_seeds(seeds: std::ops::Range<u64>) {
+fn compile_seeds(write: fn(u64) -> String, seeds: std::ops::Range<u64>) {
     let failures: Vec<String> = seeds
         .filter_map(|seed| {
-            let source = random_graph(seed);
+            let source = write(seed);
             let error = compile(&source, Path::new("."), &Options::default()).err()?;
             Some(format!("{}\n{source}", error.render("random.trame", &source)))
         })
@@ -88,16 +130,18 @@ fn compile_seeds(seeds: std::ops::Range<u64>) {
 }
 
 macro_rules! seeds {
-    ($($name:ident: $seeds:expr),* $(,)?) => {
-        $(#[test] fn $name() { compile_seeds($seeds); })*
+    ($($name:ident: $write:ident $seeds:expr),* $(,)?) => {
+        $(#[test] fn $name() { compile_seeds($write, $seeds); })*
     };
 }
 
 seeds! {
-    random_graphs_0: 0..20,
-    random_graphs_1: 20..40,
-    random_graphs_2: 40..60,
-    random_graphs_3: 60..80,
-    random_graphs_4: 80..100,
-    random_graphs_5: 100..120,
+    random_graphs_0: random_graph 0..20,
+    random_graphs_1: random_graph 20..40,
+    random_graphs_2: random_graph 40..60,
+    random_graphs_3: random_graph 60..80,
+    random_graphs_4: random_graph 80..100,
+    random_graphs_5: random_graph 100..120,
+    random_models_0: random_model 0..30,
+    random_models_1: random_model 30..60,
 }

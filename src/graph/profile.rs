@@ -24,6 +24,8 @@ pub struct Profile {
     /// Cost of two links that cross, and of a link with an element on its way, before they are drawn.
     pub crossing: f64,
     pub obstacle: f64,
+    /// What an element between two linked ones still costs once the link is drawn around it.
+    pub interposed: f64,
     /// Cost of a turn on the main path.
     pub spine: f64,
     /// Cost of a step of the main path that goes up the page.
@@ -78,6 +80,7 @@ impl Profile {
             askew: 12.0,
             crossing: 45.0,
             obstacle: 35.0,
+            interposed: 0.0,
             spine: 0.0,
             climb: 0.0,
             twins: 18.0,
@@ -100,6 +103,16 @@ impl Profile {
                 climb: 60.0,
                 vacancy: 0.0,
                 group_vacancy: 0.0,
+                span: 1,
+                ..architecture
+            },
+            // Relations have no direction: an entity stands near the ones it is related to.
+            DiagramKind::Entities => Self {
+                ratio: (0.9, 1.8),
+                reversal: 8.0,
+                fold: 8.0,
+                interposed: 70.0,
+                twins: 0.0,
                 span: 1,
                 ..architecture
             },

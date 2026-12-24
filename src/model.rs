@@ -13,14 +13,16 @@ pub enum DiagramKind {
     Flowchart,
     Aws,
     Sequence,
+    Entities,
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 4] = [
+    pub const ALL: [(&'static str, DiagramKind); 5] = [
         ("architecture", DiagramKind::Architecture),
         ("flowchart", DiagramKind::Flowchart),
         ("aws", DiagramKind::Aws),
         ("sequence", DiagramKind::Sequence),
+        ("entities", DiagramKind::Entities),
     ];
 
     pub fn parse(word: &str) -> Option<Self> {
@@ -38,6 +40,7 @@ impl DiagramKind {
             Self::Architecture | Self::Sequence => &[Service, Store, Queue, Person, External],
             Self::Flowchart => &[Step, Decision, Event, Store, Person, External],
             Self::Aws => &[Service, Person, External],
+            Self::Entities => &[Entity],
         }
     }
 }
@@ -70,10 +73,12 @@ pub enum Role {
     Event,
     /// Anything in an AWS diagram: an icon, with its name underneath.
     Icon,
+    /// A table of a data model, with its fields.
+    Entity,
 }
 
 impl Role {
-    pub const ALL: [(&'static str, Role); 8] = [
+    pub const ALL: [(&'static str, Role); 9] = [
         ("service", Role::Service),
         ("step", Role::Step),
         ("store", Role::Store),
@@ -82,6 +87,7 @@ impl Role {
         ("external", Role::External),
         ("decision", Role::Decision),
         ("event", Role::Event),
+        ("entity", Role::Entity),
     ];
 
     pub fn parse(word: &str) -> Option<Role> {
@@ -100,7 +106,7 @@ impl Role {
             Role::Queue => Some("queue"),
             Role::Person => Some("person"),
             Role::External => Some("external"),
-            Role::Step | Role::Decision | Role::Event | Role::Icon => None,
+            Role::Step | Role::Decision | Role::Event | Role::Icon | Role::Entity => None,
         }
     }
 }
@@ -113,8 +119,50 @@ pub struct Node {
     pub description: Option<String>,
     pub icon: Option<String>,
     pub highlighted: bool,
+    /// What an entity is made of.
+    pub fields: Vec<Field>,
+    /// The relation of an entity with itself.
+    pub own_relation: Option<Relation>,
     pub parent: Option<GroupId>,
     pub span: Span,
+}
+
+/// A line of an entity.
+#[derive(Debug, Clone)]
+pub struct Field {
+    pub name: String,
+    pub kind: Option<String>,
+    pub key: bool,
+    pub unique: bool,
+    pub null: bool,
+    /// Whether it holds the key of another entity.
+    pub foreign: bool,
+}
+
+/// How many instances of an entity take part in a relation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    One,
+    ZeroOrOne,
+    ZeroOrMany,
+    OneOrMany,
+}
+
+impl Count {
+    pub const ALL: [(&'static str, Count); 5] = [
+        ("0..1", Count::ZeroOrOne),
+        ("0..*", Count::ZeroOrMany),
+        ("1..*", Count::OneOrMany),
+        ("1", Count::One),
+        ("*", Count::ZeroOrMany),
+    ];
+}
+
+/// The counts at both ends of a link between entities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Relation {
+    pub from: Count,
+    pub to: Count,
 }
 
 #[derive(Debug, Clone)]
@@ -140,6 +188,7 @@ pub struct Edge {
     pub label: Option<String>,
     pub dashed: bool,
     pub both_ways: bool,
+    pub relation: Option<Relation>,
     pub span: Span,
 }
 
