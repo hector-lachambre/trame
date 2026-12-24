@@ -124,6 +124,40 @@ Place text without a box. Centre a horizontal label between ports, baseline 14 a
 - A fragment is a frame of radius 12 with the fill of a group of its depth and a 1.5 stroke in `outline`. It reaches 28 past the lifelines of its messages and 14 past a nested fragment. Its operator sits in a cut tab of 30, 18 SemiBold in `ink`, and each condition between brackets, 18 Medium in `secondary`. Cases are separated by a dashed line.
 - Sections all look the same: in `accent`, or in `ink` when a participant is highlighted.
 
+## Architecture deltas
+
+The drawing is the one of an architecture. A change is a sign first, so that it reads in greyscale, then a colour.
+
+| Token | light | dark | Use |
+| --- | --- | --- | --- |
+| `added` | `#12703F` | `#74D69B` | Sign, outline, icon and link |
+| `added_fill` | `#E4F4EA` | `#173A2E` | Fill of an added element |
+| `removed` | `#B4281E` | `#FF9A8F` | Sign, outline, icon, link and the line through a name |
+| `changed` | `#8A5600` | `#F2C063` | Sign, outline, icon and link |
+| `changed_fill` | `#FCF0D9` | `#3B3120` | Fill of a changed element |
+| `unchanged` | `#6F8399` | `#8098B3` | Outline, icon and link of what stays |
+
+The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark. `ink` and `secondary` on both fills stay over 7.5:1.
+`unchanged` stays over 3:1 on every group. A theme whose signs or texts fall under 4.5:1 is refused.
+
+- **Signs:** a disc in the colour of the change with a plus, a minus or a tilde in `canvas`, strokes of a fifth of the radius, 2.25 at
+  least. Radius 13 on an element, 11 before the title of a group and in the legend, 10 before a label. 7 between a sign and its
+  text.
+- **Place on an element:** centred 9 inside the top right corner, under the lid for a store (18 below the top), on the right of the icon for an
+  element without an outline. A ring of 3 in the colour behind separates it from the outline. Links stay 40 from a corner, against
+  28 elsewhere, so that an arrowhead never touches a sign.
+- **Added and changed elements:** their own fill, outline 2.25 wide.
+- **Removed elements:** no fill, outline 2.25 wide, and a line through the name, 0.29 of the font size above the baseline and 0.09 of it
+  thick. The line is under the letters. Descriptions are not crossed out.
+- **Unchanged elements:** usual fill, outline 1.75 wide in `unchanged`, name in `secondary`.
+- **Links:** 2.75 wide in the colour of their change, 2.25 in `unchanged` otherwise. The sign comes before the label, and stands alone
+  when there is none. Dashes keep the meaning the author gives them: a removed link is never dashed for being removed.
+- **Groups:** the usual fill, the frame 1.75 wide in the colour of the change, the sign before the title.
+- **Highlight:** the fill of the accent replaces the one of the change. The sign and the line through the name stay.
+- **Legend:** Added, Removed, Changed, only those in use, then the entries of the author.
+- **Dense diagrams:** labels and legend grow from 18 to 20 with the descriptions. Spacing gets tighter, but never under 56 between two
+  linked elements, where a dashed link still shows three dashes.
+
 ## Data models
 
 - A table has a 56 header in `shape` with its title in `ink`, left-aligned 20 from the edge, then one row of 32 per field, with 8 above the first and under the last. Radius 16, outline `outline`. The highlighted one has its header and its outline in `accent`, and its title in `onAccent`.

@@ -27,8 +27,6 @@ pub mod spacing {
     pub const WIDEST_PORT_GAP: f64 = 56.0;
     /// Straight run kept between a turn and an element, long enough for an arrowhead.
     pub const RUN: f64 = 40.0;
-    /// Space between the last link on a side and the corner of the element.
-    pub const CORNER: f64 = 28.0;
 }
 use spacing::*;
 
@@ -93,6 +91,10 @@ pub struct Needs {
     pub spacing: f64,
     /// Length of the symbol at both ends of a link, 0 for a plain arrow.
     pub symbol: f64,
+    /// Smallest space between two elements that a link goes across, 0 for none.
+    pub shortest_link: f64,
+    /// Space between the last link on a side and the corner of the element.
+    pub corner: f64,
 }
 
 impl Needs {
@@ -462,7 +464,7 @@ impl<'a> Dimensioner<'a> {
             .map(|track| match axis.tracks[track] {
                 Track::Cell => {
                     let reach = tracks[track].iter().map(|&s| offsets[s].abs()).reduce(f64::max);
-                    reach.map_or(0.0, |reach| 2.0 * (reach + CORNER))
+                    reach.map_or(0.0, |reach| 2.0 * (reach + self.needs.corner))
                 }
                 Track::Lane { .. } => self.lane_size(axis, track, tracks, offsets, slack, horizontal),
             })
@@ -656,8 +658,16 @@ impl Dimensioner<'_> {
             }
             (None, None) => {
                 let gaps = if horizontal { &self.gaps_x } else { &self.gaps_y };
+                let is_crossed = |segment: &Segment| {
+                    segment.horizontal == horizontal
+                        && segment.from.min(segment.to) <= track
+                        && track <= segment.from.max(segment.to)
+                };
+                let shortest = self.needs.shortest_link;
+                let is_linked = shortest > 0.0 && self.segments.iter().any(is_crossed);
+                let tight = (gaps[channel] * self.needs.spacing).max(if is_linked { shortest } else { 0.0 });
                 // A straight link shows a piece of line between its two symbols.
-                (gaps[channel] * self.needs.spacing).max(3.0 * self.needs.symbol)
+                tight.max(3.0 * self.needs.symbol)
             }
         };
         // Links that turn in a lane need room for it.

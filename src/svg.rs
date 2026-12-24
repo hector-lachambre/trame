@@ -6,11 +6,12 @@ use std::fmt::Write;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use crate::architecture_delta as delta;
 use crate::geometry::{Point, Rect, Size, corner_radii, length};
 use crate::icons::{self, Icon};
-use crate::model::{Diagram, Stroke};
+use crate::model::{Change, Diagram, DiagramKind, Stroke};
 use crate::shapes::ceil8;
-use crate::text::{FONT_FAMILY, Fonts, LABEL, SUBTITLE, Style, TITLE, Weight};
+use crate::text::{self, FONT_FAMILY, Fonts, LABEL, SUBTITLE, Style, TITLE, Weight};
 use crate::theme::{Theme, is_light};
 
 pub const MARGIN: f64 = 48.0;
@@ -30,6 +31,30 @@ const NARROWEST_HEADER: f64 = 720.0;
 pub enum Anchor {
     Start,
     Middle,
+}
+
+/// What an entry of the legend explains.
+#[derive(Debug, Clone, Copy)]
+enum Sample {
+    Highlight,
+    Dashed,
+    Change(Change),
+}
+
+impl Sample {
+    /// Space it takes, up to its meaning.
+    fn width(self) -> f64 {
+        match self {
+            Self::Highlight => 40.0,
+            Self::Dashed => 72.0,
+            Self::Change(_) => 30.0,
+        }
+    }
+}
+
+/// The legend is written like the labels.
+fn legend_style(diagram: &Diagram) -> Style {
+    if diagram.kind == DiagramKind::ArchitectureDelta { text::label(diagram.crowding()) } else { LABEL }
 }
 
 /// Collects the elements of a drawing, in painting order.
@@ -144,13 +169,16 @@ impl<'a> Canvas<'a> {
 
     /// Draws a link along `line`, whose corners are already shaped in `outline`.
     pub fn link(&mut self, link: &Link) {
-        let color = &self.theme.link;
+        self.link_in(link, &self.theme.link, LINK_WIDTH);
+    }
+
+    pub fn link_in(&mut self, link: &Link, color: &str, width: f64) {
         let dash = if link.dashed { dash_pattern(link.length) } else { String::new() };
         let _ = writeln!(
             self.body,
             r#"<path d="{}" fill="none" stroke="{color}" stroke-width="{}"{dash}/>"#,
             link.data,
-            num(LINK_WIDTH)
+            num(width)
         );
         for (tip, direction) in &link.heads {
             if link.open {
@@ -197,36 +225,40 @@ impl<'a> Canvas<'a> {
             let mut at =
                 if beside { Point::new(width - MARGIN - legend, 64.0) } else { Point::new(MARGIN, 112.0 + shift) };
             shift += if beside { 0.0 } else { 40.0 };
-            for (highlighted, meaning, entry_width) in entries {
-                self.legend_entry(highlighted, meaning, at);
+            for (sample, meaning, entry_width) in entries {
+                self.legend_entry(sample, meaning, at, legend_style(diagram));
                 at.x += entry_width + 32.0;
             }
         }
         (width, HEADER + shift)
     }
 
-    fn legend_entries<'d>(&self, diagram: &'d Diagram) -> Vec<(bool, &'d str, f64)> {
+    fn legend_entries<'d>(&self, diagram: &'d Diagram) -> Vec<(Sample, &'d str, f64)> {
         let legend = &diagram.legend;
-        [(true, 40.0, &legend.highlight), (false, 72.0, &legend.dashed)]
-            .into_iter()
-            .filter_map(|(highlighted, sample, meaning)| {
-                let meaning = meaning.as_deref()?;
-                Some((highlighted, meaning, sample + (self.fonts.width(meaning, LABEL) / 2.0).ceil() * 2.0))
-            })
-            .collect()
+        let changes = delta::legend(diagram).into_iter().map(|change| (Sample::Change(change), Some(change.meaning())));
+        let written = [(Sample::Highlight, legend.highlight.as_deref()), (Sample::Dashed, legend.dashed.as_deref())];
+        let entry = |(sample, meaning): (Sample, Option<&'d str>)| {
+            let meaning = meaning?;
+            Some((
+                sample,
+                meaning,
+                sample.width() + (self.fonts.width(meaning, legend_style(diagram)) / 2.0).ceil() * 2.0,
+            ))
+        };
+        changes.chain(written).filter_map(entry).collect()
     }
 
-    fn legend_entry(&mut self, highlighted: bool, meaning: &str, at: Point) {
+    fn legend_entry(&mut self, sample: Sample, meaning: &str, at: Point, style: Style) {
         let theme = self.theme;
-        let text_x = if highlighted {
-            self.rect(Rect::new(at.x, at.y - 9.0, 28.0, 18.0), 6.0, &theme.accent, None);
-            at.x + 40.0
-        } else {
-            let tip = Point::new(at.x + 54.0, at.y);
-            self.link(&Link::angular(&[at, tip], 0.0, true, false));
-            at.x + 72.0
-        };
-        self.text(meaning, Point::new(text_x, at.y + 6.0), LABEL, &theme.ink, Anchor::Start);
+        match sample {
+            Sample::Highlight => self.rect(Rect::new(at.x, at.y - 9.0, 28.0, 18.0), 6.0, &theme.accent, None),
+            Sample::Dashed => {
+                let tip = Point::new(at.x + 54.0, at.y);
+                self.link(&Link::angular(&[at, tip], 0.0, true, false));
+            }
+            Sample::Change(change) => delta::draw_sign(self, change, Point::new(at.x + 11.0, at.y), 11.0),
+        }
+        self.text(meaning, Point::new(at.x + sample.width(), at.y + 6.0), style, &theme.ink, Anchor::Start);
     }
 
     /// Wraps everything drawn so far into a standalone document.

@@ -1,0 +1,30 @@
+architecture-delta "Checkout migration to events"
+subtitle "Release 3.4 compared with release 4.0"
+
+person customer title "Customer" description "web and mobile"
+
+group commerce title "Commerce platform" {
+  service gateway title "API gateway" description "TLS, rate limits" icon gateway
+  service checkout title "Checkout" description "version 3 to version 4" changed
+  service scheduler title "Nightly export" description "cron job" removed
+  queue events title "Order events" description "Kafka topic" added
+  service billing description "invoices and refunds"
+  service shipping description "labels and tracking"
+  store orders description "PostgreSQL"
+}
+
+external carrier title "Carrier API"
+external payments title "Card processor"
+
+customer -> gateway "HTTPS"
+gateway -> checkout "POST /orders"
+checkout -> orders "writes"
+orders -> scheduler "reads" removed
+scheduler -> billing "CSV file" removed
+scheduler -> shipping "CSV file" removed
+checkout ..> events "order.created" added
+events ..> billing, shipping added
+billing -> payments "charge"
+shipping -> carrier "SOAP to REST" changed
+
+legend dashed "Asynchronous"

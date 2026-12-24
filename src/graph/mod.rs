@@ -53,6 +53,8 @@ const TITLE_CLEARANCE: f64 = 10.0;
 const BLOCKED_TITLE: f64 = 300.0;
 /// A link that goes through a group it has nothing to do with.
 const INTRUSION: f64 = 30.0;
+/// A link that leaves the group of both its ends, and comes back.
+const EXCURSION: f64 = 60.0;
 const WIDEST: f64 = 1440.0;
 /// From there, on a page of 1200 pixels, a name falls under 12 pixels and a label under 10.
 const UNREADABLE: f64 = 2400.0;
@@ -264,6 +266,8 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
         + 45.0 * displaced as f64
         + BLOCKED_TITLE * blocked as f64
         + INTRUSION * intrusions(needs, layout) as f64
+        + EXCURSION * excursions(diagram, layout) as f64
+        + hugging(layout)
         + congestion(layout)
         + 14.0 * bent_resources(diagram, routes) as f64
         + widths(diagram, cells)
@@ -277,6 +281,43 @@ fn intrusions(needs: &Needs, layout: &Layout) -> usize {
         foreign.iter().filter(|&&group| layout.groups[group].hit_by_line(line)).count()
     };
     layout.links.iter().zip(&needs.foreign_groups).map(through).sum()
+}
+
+/// Links that leave a group that holds both of their ends.
+fn excursions(diagram: &Diagram, layout: &Layout) -> usize {
+    let holds = |group: GroupId, end: Endpoint| match end {
+        Endpoint::Node(node) => diagram.group_contains(group, node),
+        Endpoint::Group(other) => diagram.ancestors(Some(other)).skip(1).any(|ancestor| ancestor == group),
+    };
+    let leaves = |edge: &Edge, line: &[Point]| {
+        let is_out = |frame: &Rect| line.iter().any(|&point| !frame.contains(point));
+        (layout.groups.iter().enumerate())
+            .any(|(group, frame)| holds(group, edge.from) && holds(group, edge.to) && is_out(frame))
+    };
+    diagram.edges().zip(&layout.links).filter(|(edge, line)| leaves(edge, line)).count()
+}
+
+/// Links that run along the side of a group for long enough to be taken for a second frame.
+fn hugging(layout: &Layout) -> f64 {
+    const CLOSE: f64 = 40.0;
+    const TOGETHER: f64 = 160.0;
+    let cost = |run: &[Point], side: &[Point]| {
+        let shared = |a: (f64, f64), b: (f64, f64)| a.0.max(a.1).min(b.0.max(b.1)) - a.0.min(a.1).max(b.0.min(b.1));
+        let is_upright = |line: &[Point]| (line[0].x - line[1].x).abs() < 1.0;
+        let along = match (is_upright(run), is_upright(side)) {
+            (true, true) if (run[0].x - side[0].x).abs() < CLOSE => {
+                shared((run[0].y, run[1].y), (side[0].y, side[1].y))
+            }
+            (false, false) if (run[0].y - side[0].y).abs() < CLOSE => {
+                shared((run[0].x, run[1].x), (side[0].x, side[1].x))
+            }
+            _ => 0.0,
+        };
+        if along > TOGETHER { (4.0 + along / 40.0).min(18.0) } else { 0.0 }
+    };
+    let sides: Vec<[Point; 5]> = layout.groups.iter().map(|group| outline(*group)).collect();
+    let runs = layout.links.iter().flat_map(|link| link.windows(2));
+    runs.map(|run| sides.iter().flat_map(|sides| sides.windows(2)).map(|side| cost(run, side)).sum::<f64>()).sum()
 }
 
 /// For each link, the groups that hold neither of its ends.

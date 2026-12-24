@@ -30,6 +30,14 @@ pub struct Theme {
     pub on_accent: String,
     pub on_accent_secondary: String,
     pub section_rule: String,
+    /// What changes between two versions of an architecture, and the fill of its elements.
+    pub added: String,
+    pub added_fill: String,
+    pub removed: String,
+    pub changed: String,
+    pub changed_fill: String,
+    /// The outlines and the links that stay the same.
+    pub unchanged: String,
 }
 
 impl Theme {
@@ -57,7 +65,8 @@ impl Theme {
         if self.groups.is_empty() {
             return Err(Diagnostic::new(format!("the theme `{name}` has no group colour")));
         }
-        let backgrounds = [&self.canvas, &self.surface, &self.shape].into_iter().chain(&self.groups);
+        let fills = [&self.canvas, &self.surface, &self.shape, &self.added_fill, &self.changed_fill];
+        let backgrounds = fills.into_iter().chain(&self.groups);
         let mut pairs: Vec<(&str, &String, &String)> = Vec::new();
         for background in backgrounds {
             pairs.extend([("ink", &self.ink, background), ("secondary", &self.secondary, background)]);
@@ -66,6 +75,9 @@ impl Theme {
         pairs.extend([
             ("accent", &self.accent, &self.canvas),
             ("on_accent", &self.on_accent, &self.accent),
+            ("added", &self.added, &self.canvas),
+            ("removed", &self.removed, &self.canvas),
+            ("changed", &self.changed, &self.canvas),
             ("on_accent_secondary", &self.on_accent_secondary, &self.accent),
         ]);
         for (role, text, background) in pairs {

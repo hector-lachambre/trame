@@ -103,6 +103,7 @@ has its example below, and others in [examples/](examples).
 | Kind | Roles | Composition |
 |---|---|---|
 | `architecture` | `service`, `store`, `queue`, `person`, `external` | Groups as bands, wide elements above what they lead to |
+| `architecture-delta` | Those of `architecture` | An architecture and what changes in it, from one version to the next |
 | `flowchart` | `step`, `decision`, `event`, `store`, `person`, `external` | A main path that goes down or folds, and never climbs |
 | `aws` | `service`, `person`, `external` | The conventions of the AWS architecture diagrams |
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
@@ -142,6 +143,43 @@ shipping ->  carrier           "book pickup"
 
 legend dashed "Asynchronous"
 ```
+
+### Architecture deltas
+
+An `architecture-delta` diagram shows two versions of an architecture in one drawing: what is added, removed and changed, and what
+stays.
+
+![Checkout migration to events](examples/checkout-migration.svg)
+
+```
+architecture-delta "Order service split"
+subtitle "The shop backend gives way to a dedicated service"
+
+service shop title "Web shop"
+service monolith title "Shop backend" removed
+service orders title "Order API" added
+store database description "PostgreSQL 14 to 17" changed
+
+shop     -> monolith "REST"   removed
+shop     -> orders   "REST"   added
+monolith -> database "writes" removed
+orders   -> database "writes" added
+```
+
+It accepts everything `architecture` does, plus one word at the end of an element, a group or a link: `added`, `removed` or
+`changed`. Without any of them, it stays the same.
+
+- A link to a removed element is `removed`, a link to an added one is `added`. The word is always written, and a mismatch is an
+  error, as is a link between an added element and a removed one.
+- What a removed group holds is removed too. An element that leaves the group and stays is declared where it stands in the new
+  version. An added group can hold elements that were already there.
+- To replace an element, declare both versions under two names. They are placed next to each other when they share a link.
+- The compiler draws the legend of the changes in use. `legend dashed` and `legend highlight` add to it, and a highlighted element
+  keeps the sign of its change.
+- A diagram where nothing changes is an error. A `changed` element without a description, or a `changed` link without a label, is a
+  warning: say what changes, as in `"SOAP to REST"`.
+
+Changing only these words keeps the composition of the lock file.
 
 ### Flowcharts
 

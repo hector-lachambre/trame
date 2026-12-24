@@ -10,6 +10,8 @@ pub type GroupId = usize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagramKind {
     Architecture,
+    /// What changes between two versions of an architecture.
+    ArchitectureDelta,
     Flowchart,
     Aws,
     Sequence,
@@ -17,8 +19,9 @@ pub enum DiagramKind {
 }
 
 impl DiagramKind {
-    pub const ALL: [(&'static str, DiagramKind); 5] = [
+    pub const ALL: [(&'static str, DiagramKind); 6] = [
         ("architecture", DiagramKind::Architecture),
+        ("architecture-delta", DiagramKind::ArchitectureDelta),
         ("flowchart", DiagramKind::Flowchart),
         ("aws", DiagramKind::Aws),
         ("sequence", DiagramKind::Sequence),
@@ -37,7 +40,7 @@ impl DiagramKind {
     pub fn roles(self) -> &'static [Role] {
         use Role::*;
         match self {
-            Self::Architecture | Self::Sequence => &[Service, Store, Queue, Person, External],
+            Self::Architecture | Self::ArchitectureDelta | Self::Sequence => &[Service, Store, Queue, Person, External],
             Self::Flowchart => &[Step, Decision, Event, Store, Person, External],
             Self::Aws => &[Service, Person, External],
             Self::Entities => &[Entity],
@@ -111,6 +114,36 @@ impl Role {
     }
 }
 
+/// What happens to an element, a group or a link from one version of an architecture to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Added,
+    Removed,
+    Changed,
+}
+
+impl Change {
+    pub const ALL: [(&'static str, Change); 3] =
+        [("added", Change::Added), ("removed", Change::Removed), ("changed", Change::Changed)];
+
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(name, _)| *name == word).map(|(_, change)| *change)
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(_, change)| *change == self).map_or("", |(name, _)| name)
+    }
+
+    /// What the legend calls it.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Added => "Added",
+            Self::Removed => "Removed",
+            Self::Changed => "Changed",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Node {
     pub name: String,
@@ -119,6 +152,8 @@ pub struct Node {
     pub description: Option<String>,
     pub icon: Option<String>,
     pub highlighted: bool,
+    /// Nothing when it stays the same.
+    pub change: Option<Change>,
     /// What an entity is made of.
     pub fields: Vec<Field>,
     /// The relation of an entity with itself.
@@ -171,6 +206,7 @@ pub struct Group {
     pub title: String,
     /// The preset it follows, in an AWS diagram.
     pub frame: Option<&'static Frame>,
+    pub change: Option<Change>,
     pub parent: Option<GroupId>,
     pub span: Span,
 }
@@ -191,6 +227,7 @@ pub struct Edge {
     /// A message whose sender does not wait for an answer.
     pub asynchronous: bool,
     pub relation: Option<Relation>,
+    pub change: Option<Change>,
     pub span: Span,
 }
 

@@ -4,6 +4,7 @@
 //! owns everything that is measured: sizes, spacing, routes, labels. The same source always gives the
 //! same bytes. A composition can be kept in a lock, so that it outlives a change of wording.
 
+mod architecture_delta;
 mod aws;
 pub mod diagnostic;
 mod entity;
@@ -89,7 +90,8 @@ fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
             .warning()
             .help("write `->>` for a message that waits for no answer, or `->` for a call")
     };
-    dashed.map(warning).into_iter().chain(sequence::astray_replies(diagram).into_iter().map(astray)).collect()
+    let replies = sequence::astray_replies(diagram).into_iter().map(astray);
+    dashed.map(warning).into_iter().chain(replies).chain(architecture_delta::warnings(diagram)).collect()
 }
 
 /// The composition the compiler chose, written as a `grid` block ready to paste in the source.
@@ -126,10 +128,12 @@ fn compose(source: &str, diagram: &Diagram, fonts: &Fonts, options: &Options) ->
 fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> {
     // From 10 to 22 elements, boxes and gaps shrink so that the texts stay readable on a page.
     let is_aws = diagram.kind == DiagramKind::Aws;
+    let is_delta = diagram.kind == DiagramKind::ArchitectureDelta;
     let tightness = diagram.crowding();
     let mut contents: Vec<Content> = diagram.nodes.iter().map(|node| shapes::measure(node, tightness, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
     entity::settle(diagram, &mut contents, fonts);
+    architecture_delta::settle(diagram, &mut contents);
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
@@ -137,6 +141,9 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         labels: diagram
             .edges()
             .map(|edge| {
+                if is_delta {
+                    return architecture_delta::label_size(edge, text::label(tightness), fonts);
+                }
                 let mark = if edge.relation.is_some() { entity::READING_MARK } else { 0.0 };
                 edge.label.as_ref().map(|label| Size { width: fonts.width(label, LABEL) + mark, height: 19.0 })
             })
@@ -146,7 +153,8 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
             .groups
             .iter()
             .map(|group| Size {
-                width: fonts.width(&group.title, GROUP_TITLE) + if is_aws { FRAME_ICON + 12.0 } else { 0.0 },
+                width: fonts.width(&group.title, GROUP_TITLE)
+                    + if is_aws { FRAME_ICON + 12.0 } else { architecture_delta::title_offset(group.change) },
                 height: if is_aws { FRAME_ICON } else { GROUP_TITLE.line_height },
             })
             .collect(),
@@ -157,6 +165,8 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         frames: if is_aws { Frames::TIGHT } else { Frames::ROOMY },
         spacing: 1.0 - 0.35 * tightness,
         symbol: if diagram.kind == DiagramKind::Entities { entity::SYMBOL } else { 0.0 },
+        shortest_link: if is_delta { architecture_delta::SHORTEST_LINK } else { 0.0 },
+        corner: if is_delta { architecture_delta::CORNER } else { 28.0 },
     };
     let drawing = graph::draw(diagram, &needs)?;
     Ok((contents, drawing))

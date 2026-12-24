@@ -3,7 +3,9 @@
 use crate::entity;
 use crate::geometry::{Point, Rect, Side, Size};
 use crate::model::{Diagram, Endpoint, Node, Role};
+use crate::svg::OUTLINE_WIDTH;
 use crate::text::{self, Fonts, NAME, Style};
+use crate::theme::Theme;
 
 /// Depth of the lid of a store.
 pub const LID: f64 = 18.0;
@@ -27,6 +29,46 @@ pub struct Content {
     pub description: Vec<String>,
     pub description_style: Style,
     pub size: Size,
+}
+
+/// The colours of an element.
+#[derive(Debug, Clone, Copy)]
+pub struct Paint<'t> {
+    pub fill: &'t str,
+    pub line: &'t str,
+    /// The lines inside the outline.
+    pub seam: &'t str,
+    pub name: &'t str,
+    pub description: &'t str,
+    pub symbol: &'t str,
+    /// Width of the outline.
+    pub width: f64,
+}
+
+impl<'t> Paint<'t> {
+    pub fn of(node: &Node, theme: &'t Theme) -> Self {
+        let is_deep = matches!(node.role, Role::Store | Role::Queue | Role::Decision);
+        if node.highlighted {
+            return Self {
+                fill: &theme.accent,
+                line: &theme.accent,
+                seam: &theme.on_accent,
+                name: &theme.on_accent,
+                description: &theme.on_accent_secondary,
+                symbol: &theme.on_accent,
+                width: OUTLINE_WIDTH,
+            };
+        }
+        Self {
+            fill: if is_deep { &theme.shape } else { &theme.surface },
+            line: &theme.outline,
+            seam: &theme.outline,
+            name: &theme.ink,
+            description: &theme.secondary,
+            symbol: &theme.symbol,
+            width: OUTLINE_WIDTH,
+        }
+    }
 }
 
 /// Elements that keep their own size in the middle of their cell instead of filling it.
