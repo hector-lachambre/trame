@@ -521,7 +521,7 @@ A theme is a TOML file with the keys of [themes/light.toml](themes/light.toml). 
 ## Development
 
 ```sh
-cargo test --release   # unit tests, language, reference drawings, large diagrams, 120 random graphs, 60 random data models
+cargo test --release   # unit tests, language, reference drawings, large diagrams, hundreds of random sources
 cargo run -- build examples/*.trame   # after a deliberate change of the drawing
 ```
 
