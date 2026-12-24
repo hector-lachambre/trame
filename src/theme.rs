@@ -51,8 +51,16 @@ impl Theme {
                     .help("use `light`, `dark`, or the path of a theme file")
             })?,
         };
-        let theme: Theme = toml::from_str(&source)
-            .map_err(|error| Diagnostic::new(format!("the theme `{name}` is not valid: {}", error.message())))?;
+        let is_not_valid =
+            |error: toml::de::Error| Diagnostic::new(format!("the theme `{name}` is not valid: {}", error.message()));
+        let theme: Theme = toml::from_str(&source).map_err(is_not_valid)?;
+        for (key, value) in toml::from_str::<toml::Table>(&source).map_err(is_not_valid)? {
+            let colors = value.as_array().map_or(std::slice::from_ref(&value), Vec::as_slice);
+            if let Some(wrong) = colors.iter().find(|color| color.as_str().and_then(luminance).is_none()) {
+                let message = format!("the theme `{name}` has a colour that is not `#RRGGBB`: `{key}` is {wrong}");
+                return Err(Diagnostic::new(message));
+            }
+        }
         theme.validate(name)?;
         Ok(theme)
     }
@@ -81,8 +89,7 @@ impl Theme {
             ("on_accent_secondary", &self.on_accent_secondary, &self.accent),
         ]);
         for (role, text, background) in pairs {
-            let contrast = contrast(text, background)
-                .ok_or_else(|| Diagnostic::new(format!("the theme `{name}` has a colour that is not `#RRGGBB`")))?;
+            let contrast = contrast(text, background).expect("the colours are valid");
             if contrast < MINIMAL_CONTRAST {
                 return Err(Diagnostic::new(format!(
                     "the theme `{name}` is hard to read: `{role}` ({text}) on {background} has a contrast of {contrast:.2}"
@@ -105,7 +112,7 @@ pub fn is_light(color: &str) -> bool {
 }
 
 fn luminance(color: &str) -> Option<f64> {
-    let hex = color.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.is_ascii())?;
+    let hex = color.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|c| c.is_ascii_hexdigit()))?;
     let channel = |at: usize| {
         let value = f64::from(u8::from_str_radix(&hex[at..at + 2], 16).ok()?) / 255.0;
         Some(if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) })

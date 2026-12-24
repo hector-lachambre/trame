@@ -16,11 +16,14 @@ pub fn write(diagram: &Diagram, grid: &str) -> String {
     format!("{HEADER}{STRUCTURE}{:016x}\n{grid}", fingerprint(diagram))
 }
 
-/// The `grid` block of a lock, unless the structure of the diagram has changed since.
+/// The `grid` block of a lock, unless the structure of the diagram has changed since. A lock holds nothing else: what a
+/// merge would leave in it is not part of the diagram.
 pub fn read<'a>(lock: &'a str, diagram: &Diagram) -> Option<&'a str> {
     let (_, content) = lock.split_once(STRUCTURE)?;
     let (structure, grid) = content.split_once('\n')?;
-    (structure.trim_end() == format!("{:016x}", fingerprint(diagram))).then_some(grid)
+    let is_alone =
+        grid.starts_with("grid {") && grid.trim_end().ends_with('}') && grid.matches(['{', '}']).count() == 2;
+    (is_alone && structure.trim_end() == format!("{:016x}", fingerprint(diagram))).then_some(grid)
 }
 
 /// Identifies what a composition depends on: the elements, their groups, their links and their phases. Texts,

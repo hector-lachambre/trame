@@ -141,3 +141,19 @@ fn an_unknown_request_is_refused() {
     assert_eq!(answer["error"]["code"], -32601);
     editor.stop();
 }
+
+#[test]
+fn a_source_can_be_wrong_at_every_key() {
+    let mut editor = Editor::start();
+    editor.open(SOURCE);
+    // As typed, letter after letter, with a cursor that is sometimes ahead of the text the server knows.
+    for (version, (end, _)) in SOURCE.char_indices().enumerate() {
+        editor.change(version as i32 + 2, &SOURCE[..end]);
+        let line = SOURCE[..end].matches('\n').count();
+        for (line, character) in [(line, 0), (line, 500), (line + 40, 3)] {
+            editor.ask("textDocument/completion", at(line, character));
+            editor.ask("textDocument/documentHighlight", at(line, character));
+        }
+    }
+    editor.stop();
+}
