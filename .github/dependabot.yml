@@ -29,5 +29,7 @@ updates:
       extension:
         patterns: ["*"]
     ignore:
-      # The oldest version of VS Code that the extension supports.
+      # The oldest version of VS Code that the extension supports, and its version of Node.
       - dependency-name: "@types/vscode"
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
