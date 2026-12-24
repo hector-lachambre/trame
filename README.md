@@ -28,7 +28,7 @@ compilations reuse it, which takes a few milliseconds, and the drawing stays the
 `trame`.
 
 A new title, icon, highlight or theme keeps the composition. A new element, group or link makes the compiler look for another
-one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence nor a timeline.
+one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence, a timeline or a git graph.
 
 ## Language
 
@@ -70,6 +70,7 @@ legend dashed "Asynchronous"
 | `section "…"`, `a ->> b`, `alt "…" {` ... `}` | A divider, an asynchronous message and a fragment, in a [sequence](#sequence-diagrams) |
 | `entity <name> {` ... `}`, `a 1 -- * b` | A table and a relation, in a [data model](#data-models) |
 | `event <name> <date>`, `period <name> <date> to <date>` | What happens and what lasts, in a [timeline](#timelines) |
+| `branch`, `commit`, `merge` | The history of a [git graph](#git-graphs) |
 
 Names are in lower case, with hyphens between words.
 
@@ -110,6 +111,7 @@ has its example below, and others in [examples/](examples).
 | `sequence` | `service`, `store`, `queue`, `person`, `external` | Messages from top to bottom, in the order of the source, with the fragments of UML |
 | `entities` | `entity` | Tables near the ones they are related to, with no direction |
 | `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
+| `git-graph` | none, it has `branch`, `commit` and `merge` | One line per branch, time from left to right |
 
 ### Architecture diagrams
 
@@ -350,6 +352,43 @@ that matters fits in a corner of it, the empty stretch that takes most of the ro
 of what is left out, and the scale is the same on both sides.
 
 The dates decide where everything goes: a timeline has no links, no groups and no `grid`.
+
+### Git graphs
+
+A `git-graph` shows a branching strategy, or the real history of a change.
+
+![GitFlow release cycle](examples/gitflow.svg)
+
+```
+git-graph "Release with a hotfix"
+highlight main
+
+branch main
+commit main "Initial release" tag "1.0.0"
+branch develop from main
+commit develop "Add the search"
+branch hotfix from main title "hotfix/login"
+commit hotfix "Fix the login"
+merge hotfix into main tag "1.0.1"
+merge hotfix into develop
+merge develop into main "Release" tag "1.1.0"
+```
+
+| Statement | Meaning |
+|---|---|
+| `branch <name> [title "…"]` | The first branch |
+| `branch <name> from <other> [title "…"]` | A branch that leaves the last commit of another one |
+| `commit <branch> ["message"] [tag "…"]` | A commit |
+| `merge <branch> into <other> ["message"] [tag "…"]` | A merge commit, drawn as a hollow dot |
+
+The order of the lines is the order of time. There is no current branch: each statement names its own. A branch shows its name
+as it is written, and `title` gives the real one when it holds other characters, as in `feature/search`.
+
+The compiler refuses a history that git could not hold, or that the drawing could not tell: a merge that brings nothing new, a
+tag given twice, a branch without a commit, or a branch that leaves another one before its first commit.
+
+The first branch stays at the top, and the others are ordered to avoid crossings. A git graph has no `grid` and needs no lock
+file. Up to 30 commits, its texts stay readable on a page of 1200 pixels, as long as the names of the branches are short.
 
 ## Spacing
 

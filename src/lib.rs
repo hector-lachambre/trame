@@ -9,6 +9,7 @@ mod aws;
 pub mod diagnostic;
 mod entity;
 mod geometry;
+mod git_graph;
 mod graph;
 mod icons;
 mod lock;
@@ -61,6 +62,7 @@ pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled>
     let (svg, lock) = match diagram.kind {
         DiagramKind::Sequence => (sequence::render(&diagram, &theme, &fonts), None),
         DiagramKind::Timeline => (timeline::render(&diagram, &theme, &fonts), None),
+        DiagramKind::GitGraph => (git_graph::render(&diagram, &theme, &fonts), None),
         _ => {
             let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
             (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
@@ -105,6 +107,9 @@ pub fn grid(source: &str, options: &Options) -> Result<String> {
     }
     if diagram.kind == DiagramKind::Timeline {
         return Err(Diagnostic::new("a timeline has no grid").help("the dates decide where everything goes"));
+    }
+    if diagram.kind == DiagramKind::GitGraph {
+        return Err(Diagnostic::new("a git graph has no grid"));
     }
     let composition = compose(source, &diagram, &Fonts::new(), options)?;
     Ok(write_grid(&diagram, &composition.drawing))
@@ -222,6 +227,9 @@ fn check_glyphs(diagram: &Diagram, fonts: &Fonts) -> Result<()> {
         if let model::Step::Section(text) | model::Step::Open(_, text) | model::Step::Else(text) = step {
             fonts.check(text)?;
         }
+    }
+    for (text, span) in diagram.history.texts() {
+        fonts.check(text).map_err(at(span))?;
     }
     for text in [&diagram.legend.highlight, &diagram.legend.dashed].into_iter().flatten() {
         fonts.check(text)?;

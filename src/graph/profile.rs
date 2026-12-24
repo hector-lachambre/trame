@@ -120,7 +120,8 @@ impl Profile {
             DiagramKind::Architecture
             | DiagramKind::ArchitectureDelta
             | DiagramKind::Sequence
-            | DiagramKind::Timeline => architecture,
+            | DiagramKind::Timeline
+            | DiagramKind::GitGraph => architecture,
         }
     }
 }

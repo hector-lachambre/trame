@@ -179,6 +179,17 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 - When two moments are less than 16 apart and an empty stretch takes more than half of the scale, the stretch is cut to 152: the line is open between two slanted strokes, with the length left out in the middle. "over" says that this length is rounded down.
 - Dates leave out the year, and the day, when all the entries share it: the scale says it.
 
+## Git graphs
+
+- One lane per branch, 88 apart at least, more when texts sit between two lanes. The first branch is at the top. A lane is used again once its branch is over. Lines are 3 wide in `link`, those of the highlighted branch in `accent`, its curves included.
+- A commit is a dot of radius 8, filled with the colour of its branch. A merge is the same dot with the `canvas` inside.
+- A curve is two quarter circles joined by a vertical, over a width of 0.75 step, from 44 to 80. A branch leaves just after its commit, a merge arrives just before its own. All the curves of a drawing have the same radius, and the branches that leave the same commit share their vertical, the highlighted one on top. Where a curve crosses a lane, it is interrupted by 8 on each side of the line.
+- The step between commits is the largest one from 144 down to 48 that fits a canvas of 1200, or 102 % of the smallest width of a longer history. Each commit then moves towards the middle of its neighbours, as far as the texts allow.
+- Names are 21 SemiBold in `ink`, `accent` for the highlighted one, on their lane, 12 before their curve. When a merge passes there, the name goes on the line itself, with 12 on each side.
+- Messages are 18 Medium in `secondary`, on three lines at most, 184 wide, then 152 and 128 when the drawing is wider than a page. They start 18 from the line, outside the first and the last lanes, on the side with the fewest curves for the others. They are centred on their commit, or aligned with it on the side that its own curves leave free. Past a canvas of 1440, they change sides where it saves room.
+- A tag is a frame of radius 8 in `shape` and `outline`, 12 of padding, its text in `ink`. It is always the closest to the commit, 8 before the message.
+- Two texts keep 20 between them, a text and a line 12, measured line by line. From 14 to 24 commits, messages and tags grow from 18 to 22 and names from 21 to 23, since a page of 1200 pixels shrinks the drawing.
+
 ## Reference dimensions
 
 | Target | Canvas | Column centres | Row centres | Cell sizes |
