@@ -69,18 +69,9 @@ impl Schedule {
         Ok(Self { slots, links, calendar })
     }
 
-    /// Whether the second task waits for the first one, and both decide when the schedule ends.
-    pub fn is_critical(&self, (from, to): (usize, usize)) -> bool {
-        let (from, to) = (self.slots[from], self.slots[to]);
-        from.is_critical() && to.is_critical() && from.finish == to.start
-    }
-
-    /// When a task starts and stops on the scale, and the latest moment when it can finish.
-    pub fn moments(&self, task: usize) -> [Minutes; 3] {
-        let slot = self.slots[task];
-        let end = |at| if slot.is_evening { self.calendar.evening(at) } else { self.calendar.morning(at) };
-        let start = if slot.is_milestone() { end(slot.start) } else { self.calendar.morning(slot.start) };
-        [start, end(slot.finish), end(slot.finish + slot.slack)]
+    /// When everything is finished.
+    pub fn end(&self) -> i64 {
+        self.slots.iter().map(|slot| slot.finish).max().unwrap_or(0)
     }
 }
 
@@ -199,24 +190,24 @@ impl Calendar {
     }
 
     /// The start of a working day. Without a date, they follow each other without any weekend.
-    fn morning(self, day: i64) -> Minutes {
+    pub fn morning(self, day: i64) -> Minutes {
         let Some(start) = self.start else { return day * DAY };
         let monday = calendar::week_start(start);
-        let day = day + (start - monday) / DAY;
+        let day = day + self.weekday();
         monday + day.div_euclid(WEEK) * calendar::WEEK + day.rem_euclid(WEEK) * DAY
     }
 
-    /// The end of the working day before a moment, so that nothing goes over the weekend that follows it.
-    fn evening(self, moment: i64) -> Minutes {
-        self.morning(moment - 1) + DAY
+    /// The rank of the first day in its week.
+    pub fn weekday(self) -> i64 {
+        self.start.map_or(0, |start| (start - calendar::week_start(start)) / DAY)
     }
 
-    /// The rank of a working day.
-    fn day(self, date: Minutes) -> i64 {
+    /// The rank of a working day, or of the next one for a day of the weekend.
+    pub fn day(self, date: Minutes) -> i64 {
         let start = self.start.unwrap_or(0);
         let rank = |at: Minutes| {
             let monday = calendar::week_start(at);
-            monday.div_euclid(calendar::WEEK) * WEEK + (at - monday) / DAY
+            monday.div_euclid(calendar::WEEK) * WEEK + ((at - monday) / DAY).min(WEEK)
         };
         rank(date) - rank(start)
     }

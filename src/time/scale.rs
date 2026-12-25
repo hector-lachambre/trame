@@ -23,12 +23,7 @@ enum Step {
     Week,
     /// A month, a quarter, or whole years.
     Months(i64),
-    /// Working days, counted from the first one.
-    Counted(i64),
 }
-
-/// Working days in a week.
-const WORKED: i64 = 5;
 
 /// From the finest to the coarsest, each with the room its labels need.
 const STEPS: [(Step, f64); 24] = [
@@ -58,20 +53,6 @@ const STEPS: [(Step, f64); 24] = [
     (Step::Months(1000 * 12), 60.0),
 ];
 
-/// The same, for days that are only counted: one of them, a week, then whole weeks.
-const COUNTED_STEPS: [(Step, f64); 10] = [
-    (Step::Counted(1), 40.0),
-    (Step::Counted(WORKED), 88.0),
-    (Step::Counted(2 * WORKED), 88.0),
-    (Step::Counted(4 * WORKED), 88.0),
-    (Step::Counted(10 * WORKED), 88.0),
-    (Step::Counted(20 * WORKED), 88.0),
-    (Step::Counted(50 * WORKED), 88.0),
-    (Step::Counted(100 * WORKED), 88.0),
-    (Step::Counted(500 * WORKED), 88.0),
-    (Step::Counted(1000 * WORKED), 88.0),
-];
-
 impl Step {
     /// Typical length, to compare a step with a precision or with a width.
     fn length(self) -> Minutes {
@@ -79,14 +60,12 @@ impl Step {
             Step::Minutes(minutes) => minutes,
             Step::Week => WEEK,
             Step::Months(months) => 28 * DAY * months,
-            Step::Counted(days) => DAY * days,
         }
     }
 
     fn floor(self, at: Minutes) -> Minutes {
         match self {
             Step::Minutes(step) => at - at.rem_euclid(step),
-            Step::Counted(days) => at - at.rem_euclid(DAY * days),
             Step::Week => calendar::week_start(at),
             Step::Months(step) => {
                 let month = calendar::month_of(at);
@@ -98,7 +77,6 @@ impl Step {
     fn next(self, at: Minutes) -> Minutes {
         match self {
             Step::Minutes(step) => self.floor(at) + step,
-            Step::Counted(days) => self.floor(at) + DAY * days,
             Step::Week => self.floor(at) + WEEK,
             Step::Months(step) => calendar::month_start(calendar::month_of(self.floor(at)) + step),
         }
@@ -116,8 +94,6 @@ impl Step {
             Step::Months(1) => calendar::short_month(at, words).to_owned(),
             Step::Months(3) => format!("{}{}", words.quarter, calendar::month_of(at).rem_euclid(12) / 3 + 1),
             Step::Months(_) => calendar::year_of(at).to_string(),
-            Step::Counted(1) => (at / DAY + 1).to_string(),
-            Step::Counted(_) => counted_week(at, words),
         }
     }
 
@@ -130,22 +106,19 @@ impl Step {
                 Some(format!("{} {} {year}", calendar::day(at, words), calendar::month_name(at, words)))
             }
             Step::Week | Step::Months(1 | 3) => Some(year.to_string()),
-            Step::Counted(1) => Some(counted_week(at, words)),
-            Step::Months(_) | Step::Counted(_) => None,
+            Step::Months(_) => None,
         }
     }
 }
 
-fn counted_week(at: Minutes, words: &Words) -> String {
-    format!("{} {}", words.week[0], at / DAY / WORKED + 1)
-}
-
-/// Something to show: the time it takes, and the width of the text that starts at its middle.
+/// Something to show: the time it takes, and the room to keep on the right of its middle.
 #[derive(Debug, Clone, Copy)]
 pub struct Mark {
     pub from: Minutes,
     pub to: Minutes,
-    pub text: Option<f64>,
+    /// Whether only its middle can be seen.
+    pub is_instant: bool,
+    pub room: f64,
 }
 
 impl Mark {
@@ -197,16 +170,6 @@ impl Scale {
         }
     }
 
-    /// The most detailed scale of this width that goes from the first day to the last one, without any cut.
-    pub fn of_days((from, to): (Minutes, Minutes), is_dated: bool, width: f64) -> Self {
-        let marks = [Mark { from, to, text: None }];
-        if is_dated {
-            Self::with_cuts(&marks, &[], Precision::Day, width)
-        } else {
-            Self::among(&COUNTED_STEPS, &marks, &[], true, width)
-        }
-    }
-
     fn with_cuts(marks: &[Mark], stretches: &[(Minutes, Minutes)], finest: Precision, width: f64) -> Self {
         let narrowest = match finest {
             Precision::Clock | Precision::Minute => 1,
@@ -214,19 +177,7 @@ impl Scale {
             Precision::Month => Step::Months(1).length(),
             Precision::Year => Step::Months(12).length(),
         };
-        let mut steps = STEPS.to_vec();
-        steps.retain(|(step, _)| step.length() >= narrowest);
-        Self::among(&steps, marks, stretches, finest != Precision::Clock, width)
-    }
-
-    /// The scale of the first of these steps whose labels have enough room, or of the last one.
-    fn among(
-        steps: &[(Step, f64)],
-        marks: &[Mark],
-        stretches: &[(Minutes, Minutes)],
-        has_day: bool,
-        width: f64,
-    ) -> Self {
+        let has_day = finest != Precision::Clock;
         let fitted = |step: Step| {
             let mut cuts: Vec<_> = stretches.iter().map(|&(from, to)| (step.next(from), step.floor(to))).collect();
             cuts.retain(|(from, to)| from < to);
@@ -235,7 +186,7 @@ impl Scale {
             let least = (0..FEWEST).fold(start, |at, _| step.next(at));
             let end = step.ceil(marks.iter().map(|mark| mark.to).max().unwrap_or(0)).max(least);
             let mut scale = Self { step, start, cuts, ratio: 1.0, width, has_day };
-            let texts = marks.iter().filter_map(|mark| Some((mark.anchor(), mark.text?)));
+            let texts = marks.iter().map(|mark| (mark.anchor(), mark.room));
             let limits = texts.chain([(end, 0.0)]).filter(|&(at, _)| scale.kept(at) > 0).map(|(at, text)| {
                 let cut = CUT * scale.cuts.iter().filter(|cut| cut.1 <= at).count() as f64;
                 (width - text - cut) / scale.kept(at) as f64
@@ -243,15 +194,16 @@ impl Scale {
             scale.ratio = limits.fold(f64::INFINITY, f64::min);
             scale
         };
-        let mut scales = steps.iter().map(|&(step, room)| (fitted(step), room));
+        let steps = STEPS.iter().filter(|(step, _)| step.length() >= narrowest);
+        let mut scales = steps.map(|&(step, room)| (fitted(step), room));
         let suits = |(scale, room): &(Self, f64)| scale.step.length() as f64 * scale.ratio >= *room;
-        let coarsest = || fitted(steps[steps.len() - 1].0);
+        let coarsest = || fitted(STEPS[STEPS.len() - 1].0);
         scales.find(suits).map_or_else(coarsest, |(scale, _)| scale)
     }
 
     /// Whether two moments fall so close that their marks would touch.
     fn is_crowded(&self, marks: &[Mark]) -> bool {
-        let ends = |mark: &Mark| if mark.text.is_some() { [mark.anchor(); 2] } else { [mark.from, mark.to] };
+        let ends = |mark: &Mark| if mark.is_instant { [mark.anchor(); 2] } else { [mark.from, mark.to] };
         let mut moments: Vec<Minutes> = marks.iter().flat_map(ends).collect();
         moments.sort_unstable();
         moments.dedup();
@@ -273,14 +225,14 @@ impl Scale {
         self.width
     }
 
-    /// Whether a graduation names an instant, as an hour does, and not the time that follows it, as a month does.
+    /// Whether a graduation names where it stands, as an hour or the first day of a week does, and not the time that
+    /// follows it, as a month does.
     pub fn has_instants(&self) -> bool {
-        matches!(self.step, Step::Minutes(minutes) if minutes < DAY)
-    }
-
-    /// Whether each day has its graduation.
-    pub fn shows_days(&self) -> bool {
-        self.step == Step::Minutes(DAY)
+        match self.step {
+            Step::Minutes(minutes) => minutes < DAY,
+            Step::Week => true,
+            Step::Months(months) => months > 12,
+        }
     }
 
     /// Where the scale is interrupted, and how long for.
@@ -316,11 +268,12 @@ impl Scale {
 
     /// The start of each graduation, up to the last one the width has room for.
     fn graduations(&self) -> impl Iterator<Item = Minutes> + '_ {
+        let last = if self.has_instants() { 0.0 } else { LAST };
         let next = |at: &Minutes| {
             let next = self.step.next(*at);
             Some(self.cuts.iter().find(|cut| cut.0 == next).map_or(next, |cut| cut.1))
         };
-        std::iter::successors(Some(self.start), next).take_while(|&at| self.x(at) + LAST <= self.width)
+        std::iter::successors(Some(self.start), next).take_while(move |&at| self.x(at) + last <= self.width + 0.01)
     }
 }
 
@@ -394,18 +347,8 @@ mod tests {
         let end_of = |count: i64| month_start(calendar::month_of(start) + 12 * count);
         let ends = minutes.map(|(length, labels)| (start + 12 * length, labels)).into_iter();
         for (end, labels) in ends.chain(months.map(|(count, labels)| (end_of(count), labels))) {
-            let mark = Mark { from: start, to: end, text: None };
+            let mark = Mark { from: start, to: end, is_instant: false, room: 0.0 };
             assert_eq!(first_two(&Scale::new(&[mark], Precision::Minute, WIDTH)), labels);
-        }
-    }
-
-    #[test]
-    fn days_without_dates_are_counted_by_whole_weeks() {
-        let steps = [1, 5, 10, 20, 50, 100, 250, 500, 2500, 5000];
-        for step in steps {
-            let scale = Scale::of_days((0, 12 * step * DAY), false, WIDTH);
-            let expected = if step == 1 { "1, 2".to_owned() } else { format!("Week 1, Week {}", step / 5 + 1) };
-            assert_eq!(first_two(&scale), expected);
         }
     }
 }

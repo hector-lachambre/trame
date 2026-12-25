@@ -1,4 +1,4 @@
-//! The axis of a scale: its line, its graduations, and the year, the month or the day they belong to.
+//! The axis of a scale: the names of its graduations over the drawing, and the lines where they are marked.
 
 use super::calendar::Minutes;
 use super::scale::{CUT, Scale, Tick};
@@ -8,21 +8,23 @@ use crate::svg::{Anchor, Canvas, num};
 use crate::text::{Style, Weight};
 use crate::words::Words;
 
-const GRADUATION: Style = Style { size: 17.0, weight: Weight::Regular, line_height: 24.0 };
-const CONTEXT: Style = Style { size: 17.0, weight: Weight::SemiBold, line_height: 24.0 };
+const GRADUATION: Style = Style { size: 16.0, weight: Weight::Regular, line_height: 24.0 };
+const CONTEXT: Style = Style { size: 16.0, weight: Weight::SemiBold, line_height: 24.0 };
 /// Where the line stops on both sides of a cut.
 const CUT_EDGE: f64 = 16.0;
-/// Length of a graduation that has its label underneath.
-const INSTANT: f64 = 8.0;
-/// Between a graduation and what it says.
-const TICK_GAP: f64 = 6.0;
+/// Height of a graduation on a line.
+const MARK: f64 = 10.0;
+/// Between two names.
+const NAME_GAP: f64 = 8.0;
+/// Under the names.
+const UNDER: f64 = 10.0;
 
 /// A scale, and where it starts on the page.
 pub struct Axis {
     pub scale: Scale,
     /// The year, the month or the day of the graduations.
     contexts: Vec<Tick>,
-    pub words: &'static Words,
+    words: &'static Words,
     pub left: f64,
 }
 
@@ -43,63 +45,62 @@ impl Axis {
         self.left + self.scale.width()
     }
 
-    /// What the graduations and their labels take under the line.
+    /// What the names take.
     pub fn height(&self) -> f64 {
-        if self.contexts.is_empty() { 36.0 } else { 60.0 }
+        GRADUATION.line_height + UNDER + if self.contexts.is_empty() { 0.0 } else { CONTEXT.line_height }
     }
 
-    /// The line, open where the scale is cut.
-    pub fn draw_line(&self, canvas: &mut Canvas, y: f64) {
-        let mut data = String::new();
-        let mut from = self.left;
-        for (x, _) in self.scale.cuts(self.words) {
-            let (left, right) = (self.left + x + CUT_EDGE, self.left + x + CUT - CUT_EDGE);
-            data.push_str(&format!("M{} {y}H{}", num(from), num(left)));
-            for x in [left, right] {
-                data.push_str(&format!("M{} {}l8 -16", num(x - 4.0), num(y + 8.0)));
-            }
-            from = right;
-        }
-        data.push_str(&format!("M{} {y}H{}", num(from), num(self.right())));
-        canvas.path(&data, "none", Some((&canvas.theme.outline, 2.0)));
-    }
-
-    /// The line, its graduations, and under them the year, the month or the day they belong to.
-    pub fn draw(&self, canvas: &mut Canvas, y: f64) {
+    /// The names of the graduations, under the year, the month or the day they belong to.
+    pub fn draw_names(&self, canvas: &mut Canvas, top: f64) {
         let theme = canvas.theme;
-        self.draw_line(canvas, y);
-        let ticks = self.scale.ticks(self.words);
-        let (contexts, height) = (&self.contexts, self.height());
-        let has_instants = self.scale.has_instants();
-        let depth = |tick: &Tick| {
-            let is_first = contexts.is_empty() || contexts.iter().any(|context| context.from == tick.from);
-            match (has_instants, is_first) {
-                (true, _) => INSTANT,
-                (false, true) => height,
-                (false, false) => 28.0,
+        let baseline = top + self.height() - UNDER - 7.0;
+        let width = |canvas: &Canvas, tick: &Tick, style| canvas.fonts.width(&tick.label, style);
+        for tick in &self.contexts {
+            // A name that does not fit belongs to a graduation the drawing cuts short.
+            if tick.from + width(canvas, tick, CONTEXT) <= tick.to.min(self.scale.width()) {
+                let at = Point::new(self.left + tick.from, baseline - GRADUATION.line_height);
+                canvas.text(&tick.label, at, CONTEXT, &theme.ink, Anchor::Start);
             }
-        };
-        let mark = |tick: &Tick| format!("M{} {y}v{}", num(self.left + tick.from), num(depth(tick)));
-        let marks: String = ticks.iter().map(mark).collect();
-        canvas.path(&marks, "none", Some((&theme.frame, 1.5)));
-        // An instant is written under its graduation, a month after the graduation it starts with.
-        let gap = if has_instants { -canvas.fonts.width(&ticks[0].label, GRADUATION) / 2.0 } else { TICK_GAP };
-        for (labels, style, color, baseline) in
-            [(&ticks, GRADUATION, &theme.secondary, 25.0), (contexts, CONTEXT, &theme.ink, height - 10.0)]
-        {
-            for tick in labels {
-                // A label that does not fit belongs to a graduation the drawing cuts short.
-                let start = (tick.from + gap).max(0.0);
-                let end = (tick.to + gap.min(0.0)).min(self.scale.width());
-                if start + canvas.fonts.width(&tick.label, style) <= end {
-                    let at = Point::new(self.left + start, y + baseline + if has_instants { 2.0 } else { 0.0 });
-                    canvas.text(&tick.label, at, style, color, Anchor::Start);
-                }
+        }
+        let has_instants = self.scale.has_instants();
+        let mut free = 0.0;
+        for tick in self.scale.ticks(self.words) {
+            let width = width(canvas, &tick, GRADUATION);
+            // An instant has its name on its graduation, a month between two of them.
+            let middle = if has_instants { tick.from } else { f64::midpoint(tick.from, tick.to) };
+            let x = (middle - width / 2.0).max(0.0);
+            let x = if has_instants { x.min(self.scale.width() - width) } else { x };
+            if x >= free && x + width <= self.scale.width() {
+                let at = Point::new(self.left + x, baseline);
+                canvas.text(&tick.label, at, GRADUATION, &theme.secondary, Anchor::Start);
+                free = x + width + NAME_GAP;
             }
         }
         for (x, length) in self.scale.cuts(self.words) {
-            let at = Point::new(self.left + x + CUT / 2.0, y + 25.0);
+            let at = Point::new(self.left + x + CUT / 2.0, baseline);
             canvas.text(&length, at, GRADUATION, &theme.secondary, Anchor::Middle);
         }
+    }
+
+    /// A line with its graduations, open where the scale is cut. Those that `is_hidden` tells would touch something.
+    pub fn draw_line(&self, canvas: &mut Canvas, y: f64, is_hidden: impl Fn(f64) -> bool) {
+        let color = &canvas.theme.outline;
+        let mut line = String::new();
+        let mut from = self.left;
+        for (x, _) in self.scale.cuts(self.words) {
+            let (left, right) = (self.left + x + CUT_EDGE, self.left + x + CUT - CUT_EDGE);
+            line.push_str(&format!("M{} {}H{}", num(from), num(y), num(left)));
+            for x in [left, right] {
+                line.push_str(&format!("M{} {}l8 -16", num(x - 4.0), num(y + 8.0)));
+            }
+            from = right;
+        }
+        line.push_str(&format!("M{} {}H{}", num(from), num(y), num(self.right())));
+        canvas.path(&line, "none", Some((color, 2.0)));
+
+        let ticks = self.scale.ticks(self.words).into_iter().map(|tick| self.left + tick.from);
+        let shown = ticks.chain([self.right()]).filter(|x| !is_hidden(*x));
+        let marks: String = shown.map(|x| format!("M{} {}v{MARK}", num(x), num(y - MARK / 2.0))).collect();
+        canvas.path(&marks, "none", Some((color, 1.25)));
     }
 }

@@ -24,11 +24,11 @@ const PLAN: &str = "task a \"Un\" [duration: 2w]\ntask b \"Deux\" [duration: 1w]
 #[test]
 fn a_schedule_is_written_in_french() {
     let dated = texts(&format!("gantt \"T\" [language: fr, start: 2027-02-01]\n{PLAN}"));
-    assert_holds(&dated, &["Tâche", "Dates", "Chemin critique", "Marge", "1er au 12 févr.", "15 au 19 févr."]);
+    assert_holds(&dated, &["Chemin critique", "Avec marge", "Après", "1er au 12 févr.", "15 au 19 févr."]);
     let counted = texts(&format!("gantt \"T\" [language: fr]\n{PLAN}"));
     assert_holds(&counted, &["Semaines 1 à 2", "Semaine 3"]);
     let english = texts(&format!("gantt \"T\" [language: en]\n{PLAN}"));
-    assert_holds(&english, &["Task", "Critical path", "Slack", "Weeks 1 to 2", "Week 3"]);
+    assert_holds(&english, &["Critical path", "With slack", "After", "Weeks 1 to 2", "Week 3"]);
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn dates_are_written_in_french() {
     let written = texts(&format!("timeline \"T\" [language: fr]\n{dates}"));
     assert_holds(
         &written,
-        &["janv. 2026", "mars à août 2026", "1er déc. 2027", "28 janv. au 3 févr. 2027", "T1", "T2"],
+        &["janv. 2026", "mars à août 2026", "1er déc. 2027", "28 janv. au 3 févr. 2027, 7 jours", "T1", "T2"],
     );
     let incident = "period 2027-03-01T08:05..2027-03-01T10:30 \"A\"\nevent 2027-04-01T09:00 \"B\"";
     let written = texts(&format!("timeline \"T\" [language: fr]\n{incident}"));
