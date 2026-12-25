@@ -451,3 +451,32 @@ fn a_theme_needs_a_file_and_a_colour_for_its_groups() {
     let empty = error("no-groups.toml");
     assert!(empty.message.contains("has no group colour"), "{empty:?}");
 }
+
+#[test]
+fn a_chain_is_a_way_to_write_several_links() {
+    let drawn = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    let same = [
+        ("architecture \"T\"\nservice a\nservice b\nservice c\nservice d\n", "a, b -> c ..> d", "a, b -> c\nc ..> d"),
+        ("flowchart \"T\"\nstep a\nstep b\nstep c\nstep d\n", "a -> b, c -> d", "a -> b, c\nb, c -> d"),
+        ("states \"T\"\nstate a\n", "start -> a -> end", "start -> a\na -> end"),
+        ("sequence \"T\"\nservice a\nservice b\n", "a -> b -> b ..> a", "a -> b\nb -> b\nb ..> a"),
+        ("classes \"T\"\nclass A\nclass B\nclass C\n", "A 1 -- 2..5 B * -- C", "A 1 -- 2..5 B\nB * -- C"),
+        ("entities \"T\"\nentity a\nentity b\nentity c\n", "a 1 -- * b * -- 1 c", "a 1 -- * b\nb * -- 1 c"),
+        (
+            "architecture \"T\" [delta]\nservice a\nservice b\nservice c\n",
+            "a -> b -> c [added]",
+            "a -> b [added]\nb -> c [added]",
+        ),
+    ];
+    for (start, chain, links) in same {
+        assert!(drawn(&format!("{start}{chain}")) == drawn(&format!("{start}{links}")), "{chain}");
+    }
+    let start = "architecture \"T\"\nservice a\nservice b\nservice c\n";
+    assert_error(&format!("{start}a -> b -> c \"calls\""), 5, "has no label", "on its own line");
+    assert_error(&format!("{start}a -> b -> d"), 5, "`d` is not declared", "did you mean");
+    for wrong in ["a -> -> b", "a -> b ->", "-> a -> b"] {
+        let error = error(&format!("{start}{wrong}"));
+        assert_eq!(error.span.map(|span| span.line), Some(5), "{wrong}: {error:?}");
+    }
+    assert_error("sankey \"T\"\nnode a\nnode b\nnode c\na -> b -> c 5", 5, "expected the quantity", "");
+}

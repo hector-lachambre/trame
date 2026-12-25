@@ -37,6 +37,7 @@ api ..> events
 | `group shop "Commerce platform" { … }` | A frame around elements, can be nested |
 | `a -> b "Label"` | A link. `..>` is dashed, `<->` and `<..>` go both ways |
 | `a, b -> c, d` | One link from each source to each target |
+| `a -> b -> c` | A chain, the same as `a -> b` and `b -> c`. The links that have a label are written one by one |
 | `grid { … }` | An imposed composition, see below |
 
 | Option of an element | Meaning |
