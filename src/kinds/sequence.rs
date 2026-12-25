@@ -46,6 +46,13 @@ const LONGEST_LABEL: f64 = 320.0;
 const DENSE_LABEL: Style = Style { size: 20.0, line_height: 25.0, ..LABEL };
 const LONGEST_DENSE_LABEL: f64 = 190.0;
 
+/// The names of the participants, written again at a section that starts further than this under the previous ones.
+const FAR_NAMES: f64 = 20.0 * LABEL.size;
+const REPEATED_NAME: Style = Style { size: 20.0, ..NAME };
+/// From a section to these names, then to the lifelines under them.
+const NAMES_DROP: f64 = 54.0;
+const NAMES_AIR: f64 = 22.0;
+
 const OPERATOR: Style = Style { size: 18.0, weight: Weight::SemiBold, line_height: 24.0 };
 /// Height of the row that names a fragment and gives its condition.
 const FRAGMENT_HEADER: f64 = 36.0;
@@ -61,6 +68,7 @@ const FIRST_MESSAGE: f64 = 52.0;
 enum Row<'a> {
     Message { edge: &'a Edge, label: &'a Label, from: usize, to: usize, y: f64 },
     Section { title: &'a str, y: f64 },
+    Names { y: f64 },
 }
 
 /// A placed fragment. Nested ones come after the one that holds them.
@@ -78,8 +86,8 @@ struct Fragment<'a> {
 struct Rows<'a> {
     rows: Vec<Row<'a>>,
     fragments: Vec<Fragment<'a>>,
-    /// Stretches of lifeline between the sections.
-    spans: Vec<(f64, f64)>,
+    /// Lower end of the lifelines.
+    bottom: f64,
 }
 
 /// How the messages are written.
@@ -154,7 +162,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
             };
             hidden.extend(conditions.filter(covers).map(|(_, (y, _))| (*y, y + FRAGMENT_HEADER)));
         }
-        lifeline(&mut canvas, x, &placed.spans, &hidden);
+        lifeline(&mut canvas, x, (start, placed.bottom), &hidden);
     }
     for (fragment, &(left, _)) in placed.fragments.iter().zip(&sides) {
         conditions(&mut canvas, fragment, left);
@@ -162,23 +170,19 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
 
     let has_highlight = diagram.nodes.iter().any(|node| node.highlighted);
     for (node, &x) in diagram.nodes.iter().zip(&centers) {
-        let (ink, symbol) = if node.highlighted {
-            (theme.accent.as_str(), theme.accent.as_str())
+        let symbol = if node.highlighted {
+            theme.accent.as_str()
         } else if diagram.delta {
-            let paint = delta::paint(node, theme);
-            (paint.name, paint.symbol)
+            delta::paint(node, theme).symbol
         } else {
-            (theme.ink.as_str(), theme.symbol.as_str())
+            theme.symbol.as_str()
         };
         let icon = Rect::centered(Point::new(x, top + 20.0), 40.0, 40.0);
         if let Some(name) = &node.icon {
             canvas.icon(name, icon.center(), icon.width, symbol);
         }
         delta::draw_badge(&mut canvas, node, icon, Some(icon), &theme.canvas);
-        if node.change == Some(Change::Removed) {
-            delta::strike(&mut canvas, &node.title, Point::new(x, top + 75.0), NAME, &theme.removed, Anchor::Middle);
-        }
-        canvas.text(&node.title, Point::new(x, top + 75.0), NAME, ink, Anchor::Middle);
+        name(&mut canvas, node, Point::new(x, top + 75.0), NAME, diagram.delta);
         if let Some(subtitle) = &node.description {
             canvas.text(subtitle, Point::new(x, top + 102.0), DESCRIPTION, &theme.secondary, Anchor::Middle);
         }
@@ -192,6 +196,11 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
                 canvas.text(title, Point::new(MARGIN, y + 7.0), GROUP_TITLE, ink, Anchor::Start);
                 let x = (MARGIN + fonts.width(title, GROUP_TITLE) + 20.0).round();
                 canvas.path(&format!("M{x} {y}H{}", num(width - MARGIN)), "none", Some((rule, 2.0)));
+            }
+            Row::Names { y } => {
+                for (node, &x) in diagram.nodes.iter().zip(&centers) {
+                    name(&mut canvas, node, Point::new(x, *y), REPEATED_NAME, diagram.delta);
+                }
             }
             Row::Message { edge, label, from, to, y } => {
                 let (a, b) = (centers[*from], centers[*to]);
@@ -226,8 +235,23 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
             }
         }
     }
-    let bottom = placed.spans.last().map_or(start, |span| span.1);
-    Ok(canvas.finish(diagram, Size { width, height: (bottom + MARGIN).ceil() }))
+    Ok(canvas.finish(diagram, Size { width, height: (placed.bottom + MARGIN).ceil() }))
+}
+
+/// Writes the name of a participant above its lifeline.
+fn name(canvas: &mut Canvas, node: &Node, at: Point, style: Style, is_delta: bool) {
+    let theme = canvas.theme;
+    let ink = if node.highlighted {
+        &theme.accent
+    } else if is_delta {
+        delta::paint(node, theme).name
+    } else {
+        &theme.ink
+    };
+    if node.change == Some(Change::Removed) {
+        delta::strike(canvas, &node.title, at, style, &theme.removed, Anchor::Middle);
+    }
+    canvas.text(&node.title, at, style, ink, Anchor::Middle);
 }
 
 /// Calls that wait for a reply, with who sent them and who received them.
@@ -433,7 +457,7 @@ fn place_rows<'a>(diagram: &'a Diagram, labels: &'a Labels, start: f64) -> Rows<
     let mut placed = Rows::default();
     let mut lines = labels.all.iter();
     let mut open: Vec<usize> = Vec::new();
-    let mut span_start = start;
+    let mut names = start;
     // The lowest ink so far, then where the next message and the next side of a fragment go.
     let mut last = start;
     let mut next = start + 60.0;
@@ -461,12 +485,13 @@ fn place_rows<'a>(diagram: &'a Diagram, labels: &'a Labels, start: f64) -> Rows<
             Step::Section(title) => {
                 let y = last + 40.0;
                 placed.rows.push(Row::Section { title, y });
-                if last > span_start {
-                    placed.spans.push((span_start, last + 1.0));
+                last = y;
+                if y - names > FAR_NAMES {
+                    names = y + NAMES_DROP;
+                    placed.rows.push(Row::Names { y: names });
+                    last = names;
                 }
-                span_start = y + 32.0;
-                last = span_start;
-                (next, side) = (y + 80.0, y + 48.0);
+                (next, side) = (last + 80.0, last + 48.0);
             }
             Step::Open(operator, condition) => {
                 let (parent, cases) = (open.last().copied(), vec![(side, condition.as_str())]);
@@ -495,15 +520,22 @@ fn place_rows<'a>(diagram: &'a Diagram, labels: &'a Labels, start: f64) -> Rows<
             }
         }
     }
-    placed.spans.push((span_start, last + 24.0));
+    placed.bottom = last + 24.0;
     placed
 }
 
-/// Stretches of a lifeline hidden by the labels that cross it.
+/// Stretches of a lifeline hidden by the texts that cross it.
 fn interruptions(rows: &[Row], lane: usize, labels: &Labels, fonts: &Fonts, centers: &[f64]) -> Vec<(f64, f64)> {
     rows.iter()
         .filter_map(|row| {
-            let Row::Message { label, from, to, y, .. } = row else { return None };
+            let (label, from, to, y) = match row {
+                Row::Message { label, from, to, y, .. } => (label, from, to, y),
+                Row::Section { title, y } => {
+                    let end = MARGIN + fonts.width(title, GROUP_TITLE) + 8.0;
+                    return (centers[lane] < end).then_some((y - 16.0, y + 16.0));
+                }
+                Row::Names { y } => return Some((y - REPEATED_NAME.line_height, y + NAMES_AIR)),
+            };
             let crossed = (from.min(to) + 1..*from.max(to)).contains(&lane);
             let middle = f64::midpoint(centers[*from], centers[*to]);
             let under_label = (centers[lane] - middle).abs() < labels.width(label, fonts) / 2.0 + 8.0;
@@ -514,16 +546,14 @@ fn interruptions(rows: &[Row], lane: usize, labels: &Labels, fonts: &Fonts, cent
 }
 
 /// Draws a dashed lifeline without the dashes that would touch a label.
-fn lifeline(canvas: &mut Canvas, x: f64, spans: &[(f64, f64)], hidden: &[(f64, f64)]) {
+fn lifeline(canvas: &mut Canvas, x: f64, (start, end): (f64, f64), hidden: &[(f64, f64)]) {
     let mut data = String::new();
-    for &(start, end) in spans {
-        let mut y = start;
-        while y + LIFELINE_DASH <= end {
-            if hidden.iter().all(|&(top, bottom)| y + LIFELINE_DASH < top || y > bottom) {
-                data.push_str(&format!("M{} {}v{LIFELINE_DASH}", num(x), num(y)));
-            }
-            y += LIFELINE_PERIOD;
+    let mut y = start;
+    while y + LIFELINE_DASH <= end {
+        if hidden.iter().all(|&(top, bottom)| y + LIFELINE_DASH < top || y > bottom) {
+            data.push_str(&format!("M{} {}v{LIFELINE_DASH}", num(x), num(y)));
         }
+        y += LIFELINE_PERIOD;
     }
     let color = &canvas.theme.lifeline;
     canvas.path(&data, "none", Some((color, OUTLINE_WIDTH)));
