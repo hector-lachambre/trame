@@ -100,6 +100,8 @@ fn what_is_written_is_drawn() {
 struct Place {
     area: Option<[f64; 4]>,
     at: (f64, f64),
+    /// Whether its text is centred there.
+    is_centred: bool,
 }
 
 impl Place {
@@ -129,8 +131,8 @@ fn places(svg: &str, count: usize) -> Vec<Place> {
         } else if let Some((_, text)) = line.split_once(">E").filter(|_| line.starts_with("<text")) {
             let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
             let Ok(element) = digits.parse::<usize>() else { continue };
-            let previous =
-                places[element].replace(Place { area: area.take(), at: (number(line, "x"), number(line, "y")) });
+            let (at, is_centred) = ((number(line, "x"), number(line, "y")), line.contains("text-anchor=\"middle\""));
+            let previous = places[element].replace(Place { area: area.take(), at, is_centred });
             assert!(previous.is_none(), "E{element} is drawn twice");
         }
     }
@@ -295,6 +297,12 @@ fn check_alignments(shape: &Shape, svg: &str, is_downward: bool) {
                 |id: usize| <[f64; 2]>::from(places[id].area.map_or(places[id].at, |_| places[id].middle()))[across];
             let is_in_a_list = is_downward && children.iter().any(|&child| shape.is_leaf(child));
             assert!(is_in_a_list || order(pair[0]) < order(pair[1]), "the order changes in E{id}\n{source}");
+        }
+        // Under a trunk, a leaf would look like one more level.
+        if is_downward && children.len() > 1 && children.iter().all(|&child| shape.is_leaf(child)) {
+            for &child in &children {
+                assert!(!places[child].is_centred, "E{child} is under the trunk of E{id}\n{source}");
+            }
         }
         // An element is in the middle of those it holds.
         if let [first, .., last] = children[..]

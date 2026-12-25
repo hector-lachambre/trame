@@ -29,7 +29,7 @@ children keep the order of the source. An element that holds others is a box, an
 `direction` is `down` or `right`. Without it, a tree goes down up to three levels and to the right from four, unless the page would
 be wider than 1600 pixels, wider than 2.25 times its height or higher than wide, and the other direction does better. When the tree
 goes down, the leaves of an element hang from it in a list, on one side or on both, in as many lists as the proportions of the page
-ask for.
+ask for. On both sides, they are read by rows, from left to right, and an odd last one stays in the left column.
 
 When the tree goes to the right, a leaf whose description is a quantity, as in `description: "780 kB"`, has it on the line of its
 name, and the quantities of a level share a column:
