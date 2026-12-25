@@ -28,6 +28,8 @@ const END: f64 = 10.0;
 const SIGN_END: f64 = 28.0;
 /// Cost of a sign beside its link instead of on it.
 const ASIDE: f64 = 60.0;
+/// Cost of a label in a group that holds only one end of its link.
+const ENTERED: f64 = 20.0;
 /// Cost of a label on two lines that could take one.
 const BROKEN: f64 = 5.0;
 
@@ -43,6 +45,8 @@ pub struct Obstacles<'a> {
     pub bare_signs: &'a [bool],
     /// For each link, the frames that hold neither of its ends.
     pub foreign: &'a [Vec<usize>],
+    /// For each link, the frames that hold only one of its ends.
+    pub entered: &'a [Vec<usize>],
     /// The drawing without its labels.
     pub bounds: Rect,
     /// Space to leave between two labels when there is room, side by side and one above the other.
@@ -234,7 +238,10 @@ impl<'a> Space<'a> {
             };
             let ambiguous = if is_ambiguous { 45.0 } else { 0.0 };
             // Inside a group that the link only goes through, the label seems to belong to it.
-            let strays = obstacles.foreign[self.link].iter().any(|&frame| obstacles.frames[frame].overlaps(rect));
+            let is_in = |frame: &&usize| obstacles.frames[**frame].overlaps(rect);
+            let strays = obstacles.foreign[self.link].iter().any(|frame| is_in(&frame));
+            // Between two groups, it belongs to neither of them, as the link does.
+            let entered = ENTERED * obstacles.entered[self.link].iter().filter(is_in).count() as f64;
             let astray = if strays { 45.0 } else { 0.0 };
             // A label outside makes the whole drawing larger.
             let outside = if inside(obstacles.bounds, rect) { 0.0 } else { 40.0 };
@@ -245,7 +252,7 @@ impl<'a> Space<'a> {
             } else {
                 60.0 * (t - 0.5).abs()
             };
-            away + penalty + cramped + ambiguous + astray + outside + 1.5 * detachment.max(0.0)
+            away + penalty + cramped + ambiguous + astray + entered + outside + 1.5 * detachment.max(0.0)
         };
         self.positions(strict).map(|position| (cost(&position), position.rect)).collect()
     }

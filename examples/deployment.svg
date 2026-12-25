@@ -71,5 +71,5 @@
 <text x="850.32" y="709" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">helm upgrade</text>
 <text x="1154.74" y="890" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">pull</text>
 <text x="640" y="890" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">/api</text>
-<text x="407.57" y="529" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">URL of the preview</text>
+<text x="600.43" y="377.35" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">URL of the preview</text>
 </svg>

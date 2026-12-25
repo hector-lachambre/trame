@@ -111,6 +111,8 @@ pub struct Needs {
     pub families: Families,
     /// For each link, the groups that hold neither of its ends.
     pub foreign_groups: Vec<Vec<usize>>,
+    /// For each link, the groups that hold only one of its ends.
+    pub entered_groups: Vec<Vec<usize>>,
     /// Pairs of groups that play the same part, and take the same size.
     pub alike_groups: Vec<(usize, usize)>,
     pub frames: Frames,

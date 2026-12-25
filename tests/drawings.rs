@@ -80,3 +80,17 @@ fn a_frame_starts_close_to_its_icons() {
     assert!((40.0..=72.0).contains(&alone), "{alone}");
     assert_eq!(top_of_the_icon(", description: \"checks the stock, then writes the order\""), alone);
 }
+
+/// The label of a link that leaves a group stands outside of it, where it cannot be read as something the group holds.
+#[test]
+fn a_label_stands_out_of_the_groups_that_its_link_leaves() {
+    let source = "architecture \"T\"\nservice repository\ngroup cluster {\nservice runner\ngroup preview {\nservice api\n}\n}\n\
+                  repository -> runner \"job\"\npreview -> repository \"address\"\n\
+                  grid {\nrepository repository\n. runner\napi .\n}";
+    let svg = compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    let (_, texts) = common::texts(&svg);
+    let area = |content: &str| texts.iter().find(|text| text.content == content).unwrap().area;
+    assert!(area("address").bottom() < area("Cluster").top());
+    // The two labels are on one line, between the group and the service above it.
+    assert!((area("address").bottom() - area("job").bottom()).abs() < 8.0);
+}
