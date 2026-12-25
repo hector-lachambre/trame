@@ -40,9 +40,9 @@ item slow-queries       [likelihood: 95, impact: 13]
 Numbers go from 0 to 100, with decimals if needed, and 50 is the line between two quarters: it belongs to the right and to the top.
 An item can have a `description`, and one item or one quarter a `highlight`.
 
-A mark is never moved, even when two of them touch, and items with the same numbers share one, with a bracket before their names.
-The compiler places the names instead: beside the mark, above it, under it, or further away with a line that leads to it. The plot
-grows with the number of items, and again when their names lack room. When a cluster is still too dense, an outline gathers its marks
-and one list names them, each with its two numbers.
+A mark is never moved, and keeps its size even when two of them overlap. Items with the same numbers share one, with a bracket before
+their names. The compiler places the names instead: on the side of the mark and level with it, above it, under it, or further away with
+a line that leads to it, which close marks always have. The plot grows with the number of items, and again when their names lack room.
+When a cluster is still too dense, an outline gathers its marks and one list names them, each with its two numbers.
 
 The numbers decide where everything goes: a quadrant has no links, no groups and no `grid`.

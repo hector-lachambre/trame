@@ -20,9 +20,7 @@
 <text x="1360" y="510" font-size="18" font-weight="500" fill="#394E64">High effort</text>
 <text x="752" y="142" font-size="18" font-weight="500" fill="#394E64" text-anchor="middle">High value</text>
 <text x="752" y="880" font-size="18" font-weight="500" fill="#394E64" text-anchor="middle">Low value</text>
-<path d="M446.89 345.45L418.13 316.69A16 16 0 0 0 406.81 312L398.96 312" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
-<path d="M446.89 427.35L422.93 451.31A16 16 0 0 1 411.61 456L398.96 456" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
-<path d="M499.67 432.15L518.83 451.31A16 16 0 0 0 530.15 456L542.88 456" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
+<path d="M451.84 343.4L451.84 292.4" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
 <rect x="444.84" y="343.4" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="401.96" y="377" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="444.84" y="415.4" width="14" height="14" rx="7" fill="#3E536B"/>
@@ -38,18 +36,18 @@
 <rect x="348.36" y="708.2" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="852.2" y="588.2" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="1205.96" y="693.8" width="14" height="14" rx="7" fill="#3E536B"/>
-<text x="1192.96" y="707.8" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Virtual fitting room</text>
+<text x="451.84" y="276.4" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Order tracking</text>
+<text x="388.96" y="391" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Stock alerts</text>
+<text x="431.84" y="429.4" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Saved carts</text>
+<text x="552.88" y="319" font-size="21" font-weight="600" fill="#244EDD">Guest checkout</text>
+<text x="546.88" y="391" font-size="20" font-weight="500" fill="#15253B">Address lookup</text>
+<text x="514.72" y="434.2" font-size="20" font-weight="500" fill="#15253B">Delivery dates</text>
 <text x="857.76" y="309.4" font-size="20" font-weight="500" fill="#15253B">Returns portal</text>
 <text x="1203.68" y="376.6" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Stock by store</text>
 <text x="954.24" y="463" font-size="20" font-weight="500" fill="#15253B">Retry failed payments</text>
+<text x="289.6" y="578.2" font-size="20" font-weight="500" fill="#15253B">Wishlists</text>
 <text x="656.96" y="640.6" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Find orders by phone number</text>
 <text x="375.36" y="722.2" font-size="20" font-weight="500" fill="#15253B">Gift wrapping</text>
 <text x="879.2" y="602.2" font-size="20" font-weight="500" fill="#15253B">Live chat</text>
-<text x="289.6" y="578.2" font-size="20" font-weight="500" fill="#15253B">Wishlists</text>
-<text x="388.96" y="319" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Order tracking</text>
-<text x="388.96" y="391" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Stock alerts</text>
-<text x="388.96" y="463" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Saved carts</text>
-<text x="552.88" y="319" font-size="21" font-weight="600" fill="#244EDD">Guest checkout</text>
-<text x="552.88" y="391" font-size="20" font-weight="500" fill="#15253B">Address lookup</text>
-<text x="552.88" y="463" font-size="20" font-weight="500" fill="#15253B">Delivery dates</text>
+<text x="1192.96" y="707.8" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Virtual fitting room</text>
 </svg>

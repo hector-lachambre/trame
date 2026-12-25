@@ -24,16 +24,16 @@ const HALF_NAME: f64 = NAME.line_height / 2.0;
 pub const RING: f64 = 15.0;
 const RADIUS: f64 = 7.0;
 const STRONG_RADIUS: f64 = 9.0;
-const SMALLEST_RADIUS: f64 = 3.0;
-/// Between two marks: when they are too close for it, they get smaller. Closer than the second value, they lose their ring.
-const MARK_GAP: f64 = 3.0;
-const TOO_CLOSE_FOR_A_RING: f64 = 24.0;
+/// Closer than this to another one, a mark has no ring, and only a leader tells which name is its own.
+pub const TOO_CLOSE: f64 = 24.0;
 /// Between the outline of a cluster and its marks, and the radius of its corners.
 const CLUSTER_PADDING: f64 = 10.0;
 pub const CLUSTER_RADIUS: f64 = 12.0;
 
-/// Clear space around a label, and around a leader.
-const CLEARANCE: f64 = 16.0;
+/// Clear space around a label, on its sides then over and under it, and around a leader.
+const CLEARANCE: (f64, f64) = (16.0, 10.0);
+/// Added over and under a text with a description, so that the next name is not read as one more line of it.
+const DESCRIBED: f64 = 6.0;
 const LEADER_CLEARANCE: f64 = 8.0;
 /// What a label keeps free beyond its end, so that the next mark does not seem to be its own.
 const END_CLEARANCE: f64 = 12.0;
@@ -54,13 +54,12 @@ pub struct Mark<'a> {
     pub score: Point,
     pub items: Vec<&'a Node>,
     pub at: Point,
-    pub radius: f64,
-    pub has_ring: bool,
+    pub is_crowded: bool,
 }
 
 impl<'a> Mark<'a> {
     pub fn new(score: Point, items: Vec<&'a Node>) -> Self {
-        Self { score, items, at: score, radius: RADIUS, has_ring: false }
+        Self { score, items, at: score, is_crowded: false }
     }
 
     pub fn is_strong(&self) -> bool {
@@ -71,15 +70,17 @@ impl<'a> Mark<'a> {
         Corner::of(self.score)
     }
 
-    /// Gives it its size, from the distance to the nearest one.
-    pub fn fit(&mut self, nearest: f64) {
-        self.has_ring = self.is_strong() && nearest >= TOO_CLOSE_FOR_A_RING;
-        self.radius =
-            if self.has_ring { STRONG_RADIUS } else { ((nearest - MARK_GAP) / 2.0).clamp(SMALLEST_RADIUS, RADIUS) };
+    /// The highlighted one has a ring around it.
+    pub fn has_ring(&self) -> bool {
+        self.is_strong() && !self.is_crowded
+    }
+
+    pub fn radius(&self) -> f64 {
+        if self.has_ring() { STRONG_RADIUS } else { RADIUS }
     }
 
     pub fn reach(&self) -> f64 {
-        if self.has_ring { RING } else { self.radius }
+        if self.has_ring() { RING } else { RADIUS }
     }
 
     pub fn area(&self) -> Rect {
@@ -90,7 +91,7 @@ impl<'a> Mark<'a> {
     pub fn beside(&self, side: Side) -> f64 {
         match side {
             Side::Top | Side::Bottom => self.reach() + 12.0,
-            _ if self.has_ring => RING + 11.0,
+            _ if self.has_ring() => RING + 11.0,
             _ => RADIUS + 13.0,
         }
     }
@@ -117,6 +118,7 @@ pub struct Text {
     pub size: Size,
     /// Whether it names several items, behind a bracket.
     pub is_list: bool,
+    is_described: bool,
 }
 
 impl Text {
@@ -138,7 +140,8 @@ impl Text {
             }
         }
         let width = lines.iter().map(|line| fonts.width(&line.text, line.style)).fold(0.0, f64::max);
-        Self { lines, size: Size { width, height: bottom }, is_list: items.len() > 1 }
+        let is_described = items.iter().any(|(_, item)| item.description.is_some());
+        Self { lines, size: Size { width, height: bottom }, is_list: items.len() > 1, is_described }
     }
 }
 
@@ -171,15 +174,6 @@ impl Spot {
 
     pub fn size(&self) -> Size {
         self.texts[0].size
-    }
-
-    /// Gives the marks of a cluster the size of the smallest one: a larger one would seem to weigh more.
-    pub fn even(&self, marks: &mut [Mark]) {
-        let radius = self.marks.iter().map(|&mark| marks[mark].radius).fold(f64::MAX, f64::min);
-        for &mark in &self.marks {
-            marks[mark].radius = radius;
-            marks[mark].has_ring &= self.marks.len() == 1;
-        }
     }
 
     pub fn is_list(&self) -> bool {
@@ -274,7 +268,8 @@ impl Label {
         let is_reached = |label: &Label, by: &Label| {
             by.leader.is_some_and(|leader| label.area.inflate(LEADER_CLEARANCE).hit_by_line(&leader))
         };
-        self.area.inflate(CLEARANCE - ROUNDING).overlaps(other.area)
+        let is_described = self.text.is_described || other.text.is_described;
+        cleared(self.area, if is_described { DESCRIBED } else { 0.0 }).overlaps(other.area)
             || is_reached(self, other)
             || is_reached(other, self)
             || self.leader.zip(other.leader).is_some_and(|(a, b)| leaders_are_close(a, b))
@@ -304,8 +299,14 @@ impl Label {
     /// The area that no other mark can enter.
     fn reserved(&self) -> Rect {
         let beyond = END_CLEARANCE * self.side.step().0 as f64;
-        self.area.union(self.area.translate(beyond, 0.0)).inflate(CLEARANCE - ROUNDING)
+        cleared(self.area.union(self.area.translate(beyond, 0.0)), 0.0)
     }
+}
+
+/// An area with the space around it, and `more` over and under it.
+fn cleared(area: Rect, more: f64) -> Rect {
+    let (beside, over) = (CLEARANCE.0 - ROUNDING, CLEARANCE.1 + more - ROUNDING);
+    Rect::new(area.x - beside, area.y - over, area.width + 2.0 * beside, area.height + 2.0 * over)
 }
 
 /// The point at a `distance` from another one on one `side`, and `offset` along this side.

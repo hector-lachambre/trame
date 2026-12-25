@@ -217,6 +217,26 @@ fn a_long_name_stays_close_to_its_mark() {
     assert!(distance < 60.0, "{distance}");
 }
 
+/// Close marks keep their size, and names on their sides stay level with them, so that they compare as the marks do.
+#[test]
+fn close_items_are_seen_as_they_are() {
+    for (effort, value) in [(75, 67), (76, 64), (73, 65)] {
+        let svg = svg(&format!(
+            "quadrant \"T\"\n{AXES}item first [effort: 74, value: 65]\nitem second [effort: {effort}, value: {value}]"
+        ));
+        let marks = marks(&svg).1;
+        // The edge that separates them hides the last pixel.
+        assert!(marks.iter().all(|mark| mark.2 >= 7.0), "{marks:?}");
+        let texts = texts(&svg).1;
+        for (name, mark) in ["First", "Second"].into_iter().zip(&marks) {
+            let area = texts.iter().find(|text| text.content == name).unwrap().area;
+            let is_beside = f64::from(area.right()) < mark.0 || f64::from(area.left()) > mark.0;
+            let offset = f64::from(f32::midpoint(area.top(), area.bottom())) - mark.1;
+            assert!(!is_beside || offset.abs() < 3.0, "`{name}` is {offset} away from the height of its mark");
+        }
+    }
+}
+
 fn is_named(text: &str, name: &str) -> bool {
     text.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.trim_start().starts_with('('))
 }

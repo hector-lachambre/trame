@@ -21,11 +21,13 @@
 <text x="1232" y="470" font-size="18" font-weight="500" fill="#394E64">High likelihood</text>
 <text x="704" y="142" font-size="18" font-weight="500" fill="#394E64" text-anchor="middle">High impact</text>
 <text x="704" y="800" font-size="18" font-weight="500" fill="#394E64" text-anchor="middle">Low impact</text>
+<path d="M915.88 404L888.88 404" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
+<path d="M939 396L966 396" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
 <rect x="295.72" y="301" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="624.04" y="393" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="797.32" y="297" width="14" height="14" rx="7" fill="#3E536B"/>
-<rect x="918.31" y="399.43" width="9.13" height="9.13" rx="4.57" fill="#3E536B"/>
-<rect x="927.43" y="391.43" width="9.13" height="9.13" rx="4.57" fill="#3E536B"/>
+<rect x="914.88" y="396" width="16" height="16" rx="8" fill="#3E536B" stroke="#F3F7FB" stroke-width="2"/>
+<rect x="924" y="388" width="16" height="16" rx="8" fill="#3E536B" stroke="#F3F7FB" stroke-width="2"/>
 <rect x="368.68" y="529" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="541.96" y="621" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="779.08" y="513" width="14" height="14" rx="7" fill="#3E536B"/>
@@ -33,12 +35,12 @@
 <text x="322.72" y="315" font-size="20" font-weight="500" fill="#15253B">Rollback failure</text>
 <text x="322.72" y="340" font-size="18" font-weight="400" fill="#394E64">Restores take six hours</text>
 <text x="611.04" y="407" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Lost order history</text>
-<text x="806.08" y="527" font-size="20" font-weight="500" fill="#15253B">Expired sessions</text>
-<text x="395.68" y="543" font-size="20" font-weight="500" fill="#15253B">Broken links</text>
-<text x="528.96" y="635" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Email delays</text>
-<text x="1094.4" y="619" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Slow queries</text>
-<text x="952" y="403" font-size="20" font-weight="500" fill="#15253B">Missing orders</text>
 <text x="824.32" y="311" font-size="20" font-weight="500" fill="#15253B">Replication lag</text>
 <text x="824.32" y="336" font-size="18" font-weight="400" fill="#394E64">Stock levels trail sales by 5 min</text>
-<text x="902.88" y="411" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Duplicate orders</text>
+<text x="878.88" y="411" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Duplicate orders</text>
+<text x="976" y="403" font-size="20" font-weight="500" fill="#15253B">Missing orders</text>
+<text x="395.68" y="543" font-size="20" font-weight="500" fill="#15253B">Broken links</text>
+<text x="528.96" y="635" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Email delays</text>
+<text x="806.08" y="527" font-size="20" font-weight="500" fill="#15253B">Expired sessions</text>
+<text x="1094.4" y="619" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Slow queries</text>
 </svg>

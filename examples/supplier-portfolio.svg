@@ -20,6 +20,7 @@
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(824 192) rotate(-90)" fill="#91A5BA"/>
 <text x="1504" y="598" font-size="18" font-weight="500" fill="#394E64">Supply risk</text>
 <text x="824" y="174" font-size="18" font-weight="500" fill="#394E64" text-anchor="middle">Share of the spend</text>
+<path d="M313.28 750.76L313.28 723.76" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
 <rect x="671.08" y="312.68" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="780.52" y="383.72" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="464.36" y="448.84" width="14" height="14" rx="7" fill="#3E536B"/>
@@ -42,30 +43,29 @@
 <rect x="1133.16" y="804.04" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="962.92" y="721.16" width="14" height="14" rx="7" fill="#3E536B"/>
 <rect x="1315.56" y="762.6" width="14" height="14" rx="7" fill="#3E536B"/>
-<text x="381.92" y="533.88" font-size="20" font-weight="500" fill="#15253B">Delivery vans</text>
-<text x="1014.24" y="439.16" font-size="20" font-weight="500" fill="#15253B">Ovens</text>
-<text x="1266.08" y="480.6" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Eggs</text>
-<text x="1190.48" y="356.28" font-size="21" font-weight="600" fill="#244EDD">Butter</text>
-<text x="1190.48" y="381.28" font-size="18" font-weight="400" fill="#394E64">One dairy covers</text>
-<text x="1190.48" y="405.28" font-size="18" font-weight="400" fill="#394E64">70 % of the volume</text>
-<text x="1120.16" y="818.04" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Starter cultures</text>
-<text x="1099.36" y="551.64" font-size="20" font-weight="500" fill="#15253B">Chocolate</text>
-<text x="491.36" y="462.84" font-size="20" font-weight="500" fill="#15253B">Packaging</text>
-<text x="597.28" y="527.96" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Sugar</text>
 <text x="658.08" y="326.68" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Flour</text>
 <text x="658.08" y="351.68" font-size="18" font-weight="400" fill="#394E64" text-anchor="end">Three mills under contract</text>
 <text x="767.52" y="397.72" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Electricity</text>
-<text x="969.92" y="703.16" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Till software</text>
-<text x="1322.56" y="808.6" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Pistachios</text>
+<text x="491.36" y="462.84" font-size="20" font-weight="500" fill="#15253B">Packaging</text>
+<text x="381.92" y="533.88" font-size="20" font-weight="500" fill="#15253B">Delivery vans</text>
+<text x="597.28" y="527.96" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Sugar</text>
+<text x="1190.48" y="356.28" font-size="21" font-weight="600" fill="#244EDD">Butter</text>
+<text x="1190.48" y="381.28" font-size="18" font-weight="400" fill="#394E64">One dairy covers</text>
+<text x="1190.48" y="405.28" font-size="18" font-weight="400" fill="#394E64">70 % of the volume</text>
+<text x="1014.24" y="439.16" font-size="20" font-weight="500" fill="#15253B">Ovens</text>
+<text x="1266.08" y="480.6" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Eggs</text>
+<text x="1099.36" y="551.64" font-size="20" font-weight="500" fill="#15253B">Chocolate</text>
+<text x="313.28" y="707.76" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Cleaning products</text>
+<text x="386.24" y="826.36" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Uniforms</text>
+<text x="442.72" y="747" font-size="20" font-weight="500" fill="#15253B">Paper bags</text>
+<text x="288.96" y="885.56" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Office supplies</text>
+<text x="515.68" y="823.96" font-size="20" font-weight="500" fill="#15253B">Salt</text>
+<text x="673.76" y="711.48" font-size="20" font-weight="500" fill="#15253B">Telephony</text>
+<text x="694.56" y="812.12" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Pest control</text>
+<text x="1339.04" y="646.36" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Vanilla</text>
 <text x="1200.96" y="713.88" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Spare parts</text>
 <text x="1200.96" y="738.88" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">For the ovens of the first shops</text>
-<text x="1339.04" y="646.36" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Vanilla</text>
-<text x="673.76" y="711.48" font-size="20" font-weight="500" fill="#15253B">Telephony</text>
-<text x="515.68" y="823.96" font-size="20" font-weight="500" fill="#15253B">Salt</text>
-<text x="694.56" y="812.12" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Pest control</text>
-<text x="288.96" y="885.56" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Office supplies</text>
-<text x="442.72" y="747" font-size="20" font-weight="500" fill="#15253B">Paper bags</text>
-<text x="293.28" y="764.76" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Cleaning</text>
-<text x="293.28" y="790.76" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">products</text>
-<text x="386.24" y="826.36" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Uniforms</text>
+<text x="1120.16" y="818.04" font-size="20" font-weight="500" fill="#15253B" text-anchor="end">Starter cultures</text>
+<text x="969.92" y="703.16" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Till software</text>
+<text x="1322.56" y="808.6" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Pistachios</text>
 </svg>
