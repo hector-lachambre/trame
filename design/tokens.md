@@ -191,16 +191,26 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 
 ## Timelines
 
-- The scale is 1104 wide up to 10 entries and 1504 from 22 on, 48 less inside frames. It is proportional to time, starts on a graduation and stops where the last text ends. The finest graduation with room for its labels is taken, never finer than the dates of the source: minutes, hours, days, weeks from Monday, months, quarters, years and up to thousands of years.
-- Its line is 2 wide in `outline`. A graduation is a stroke of 1.5 in `frame`, 28 high, with its label 6 to its right (17 Regular in `secondary`, baseline 25 under the line). The day, month or year they belong to is under them (17 SemiBold in `ink`, baseline 50), and its stroke goes down 60. The graduations go on behind the rows, 1 wide in `frame`, and stop 4 before a text and 8 beside a pole.
-- Without sections the scale is the line of the events, with the rows of periods under it. With sections it stands at the top, and each section is a frame: `group.1`, 1.5 `frame` stroke, radius 20, 24 inside on each side, title at baseline 36 in `symbol`, 16 between two frames.
-- An event is a marker of radius 6 in `link` and a pole of 1.75 in `lifeline`, with its text 12 to the right of the pole: date (17 Medium in `secondary`), title (19 SemiBold in `ink`), description (17 Regular in `secondary`), at most 248 wide. The lowest text is 24 above the line.
-- Every text is on the right of its pole, so an event stands above the next ones that its text would cover, 16 higher, and a cluster reads from top to bottom in the order of time. A text wraps down to 80 wide when this keeps it off the next poles and saves at least one line of height. In a staircase of 6 events or more, the dates go on the first line of the titles, 8 before them, when this makes it at least 20% lower.
-- Events less than 16 apart share a pole, with 16 between their texts. Their markers become one pill, as long as the time between them.
-- A period is a bar: `shape`, 1.75 `outline` stroke, radius 12, 14 and 10 of padding, 4 between two bars that follow each other. Title, dates, description go inside when they fit on 4 lines, otherwise 12 to the right of the bar, or to its left at the end of the scale. Bars go from the earliest to the latest on the first row that has room, 12 between two rows.
-- The highlighted event has its text in a box in `accent`, radius 12, attached to a pole and to a marker of radius 9 in the same colour. The highlighted period is a bar in `accent`.
-- When two moments are less than 16 apart and an empty stretch takes more than half of the scale, the stretch is cut to 152: the line is open between two slanted strokes, with the length left out in the middle. "over" says that this length is rounded down.
+- The scale is 1104 wide up to 10 entries and 1504 from 22 on, less the column of the section titles. It is proportional to time and starts on a graduation. The finest graduation with room for its labels is taken, never finer than the dates of the source: minutes, hours, days, weeks from Monday, months, quarters, years and up to thousands of years.
+- Its labels stand once, at the top: 16 Regular in `secondary`, under the day, month or year they belong to (16 SemiBold in `ink`). An instant has its label on its graduation, a month in the middle of its column.
+- Each section starts under a rule of 1.5 in `frame`, 24 above its content. Its title is level with its first line, 20 SemiBold in `ink`, at most 176 wide.
+- A line is 2 wide in `outline`, with graduations of 1.25 that are 10 high. The ones that would touch a bar or a pin are left out.
+- A period is a bar on the line, at its exact width: `unchanged`, square ends, 10 high, and down to 4 when it is narrower than 20. Under 2 it is not drawn. From 20 wide on its text stands right under it. A narrower one has a stem of 1.75 in `lifeline` to its text, which ends with its duration. A gap of 2 in `canvas` parts two bars that touch.
+- Periods that overlap are on several lines, and never more of them than periods at the same time.
+- An event is a pin over the line: a stem of 1.75 and a head of radius 5.5 in `link`, 7 when it is highlighted. Its text is over it. Events less than 16 apart share a pin, whose head is as long as the time between them, with 10 between their texts.
+- A text has its title (18 SemiBold in `ink`), its dates and its description (16 Regular in `secondary`), at most 248 wide. It is centred on what it names, and aligned with one side of its stem when a neighbour pushes it further than a fifth of its width. Two texts keep 24 between them, a text and a stem 10. A text without room goes one level further from the line, 14 beyond the previous level, on as few levels as possible.
+- What is highlighted is in `accent`: the title, the pin or the bar.
+- When two moments are less than 16 apart and an empty stretch takes more than half of the scale, the stretch is cut to 152: the line is open between two slanted strokes, with the length left out at the top, among the labels. "over" says that this length is rounded down.
 - Dates leave out the year, and the day, when all the entries share it: the scale says it.
+
+## Gantt charts
+
+- The drawing is 1104 wide up to 10 tasks and 1504 from 22 on. The scale counts working days one after the other, without the weekends. Its columns are days up to 10 of them, then weeks, months and years, one in two shaded in `group.1`. It is repeated at the bottom when the rows are 640 high or more.
+- A row is a bar and its text, 60 high at least up to 8 tasks and 46 from 30 on. A bar is 10 high with a radius of 3: solid `accent` on the critical path, otherwise `shape` with an outline of 1.25 in `link`. A milestone is a diamond of 9 from its middle to its points, solid or outlined in the same way.
+- The text is 14 to the right of the bar, or to its left when it takes less height there. Without room on either side, the name and the dates stand 5 over the bar and the rest 5 under it.
+- It has the name (18 SemiBold in `ink`), 12 further the dates and the slack (16 Regular in `secondary`), then the description and the tasks it waits for after a SemiBold "After". No link is drawn. A highlighted name is in `accent`, over its meaning.
+- A section is a band in `shape`, 12 wider than the scale on both sides, with its title and its dates.
+- The end of the schedule stands at the top on the right, as large as the title and in `accent`, over the name of what finishes last. The legend is on the left, and says that the slack is in working days.
 
 ## Git graphs
 
