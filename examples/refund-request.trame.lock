@@ -1,0 +1,10 @@
+# Composition chosen by trame, to commit with the source.
+# `trame build --recompose` looks for a new one.
+structure 2684a983fcc6c283
+grid {
+  ask      order    search
+  .        delay    .
+  .        damaged  .
+  voucher  refuse   full
+  .        done     .
+}

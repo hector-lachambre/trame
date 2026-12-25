@@ -30,3 +30,6 @@ fixable     -> closed      "no"
 fix         -> closed
 article     -> closed
 ```
+
+The main path is the longest one, and it runs as straight as it can: a step that leads back goes around it, as in
+[a refund request](../../examples/refund-request.svg).

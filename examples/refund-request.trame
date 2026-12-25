@@ -1,0 +1,23 @@
+flowchart "Refund request"
+
+event ask "Request received"
+decision order "Order found?"
+step search "Ask for the number"
+decision delay "Less than 30 days?"
+decision damaged "Damaged?"
+step full "Refund in full"
+step voucher "Offer a voucher"
+step refuse "Explain the refusal"
+event done "Request closed"
+
+ask -> order
+order -> search "no"
+search -> order
+order -> delay "yes"
+delay -> full "yes"
+delay -> damaged "no"
+damaged -> voucher "yes"
+damaged -> refuse "no"
+full -> done
+voucher -> done
+refuse -> done
