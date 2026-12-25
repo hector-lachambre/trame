@@ -204,7 +204,7 @@ code --install-extension trame-vscode-linux-x64.vsix
 - Outside sequences, data models and state machines, an element has no link to itself.
 - Up to about 17 elements, the texts stay readable on a page of 1200 pixels. With 28, the page has to be 1600 pixels wide, or
   the diagram split in two.
-- The first compilation of a small diagram takes less than a second, one of 28 elements about 12 seconds. With its lock
+- The first compilation of a small diagram takes about a second, one of 28 elements about 12 seconds. With its lock
   file, any of them takes less than 50 milliseconds.
 
 ## Contributing

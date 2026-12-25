@@ -295,5 +295,21 @@ mod tests {
         assert_eq!(write("2026-02-12", "2026-02-15", true, false), "12 to 15 Feb");
         assert_eq!(write("2026-02-12T14:05", "2026-02-12T14:30", true, false), "12 Feb, 14:05 to 14:30");
         assert_eq!(write("14:05", "14:30", true, true), "14:05 to 14:30");
+        assert_eq!(write("2026-02-12T14:05", "2026-02-13T09:00", true, false), "12 Feb, 14:05 to 13 Feb, 09:00");
+        assert_eq!(write("2026-02-12T14:05", "2026-02-12", true, false), "12 Feb, 14:05 to 12 Feb");
+        assert_eq!(write("2026-02-12T14:05", "2026-02-12T14:05", true, true), "14:05");
+    }
+
+    #[test]
+    fn dates_share_a_year_or_a_day_when_all_of_them_are_in_it() {
+        let shared = |words: &[&str]| {
+            let dates: Vec<Dates> = words.iter().map(|word| Dates { from: date(word), to: date(word) }).collect();
+            let Common { year, day } = Common::of(&dates);
+            (year, day)
+        };
+        assert_eq!(shared(&["2026-02-12T14:05", "2026-02-12T23:59"]), (true, true));
+        assert_eq!(shared(&["2026-02-12", "2026-02-12T00:00"]), (true, true));
+        assert_eq!(shared(&["2026-01-01", "2026-12-31", "2026"]), (true, false));
+        assert_eq!(shared(&["2026-12-31", "2027-01-01"]), (false, false));
     }
 }
