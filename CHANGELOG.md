@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/hector-lachambre/trame/compare/v0.11.0...v0.12.0) (2026-12-25)
+
+### Features
+
+* **sankey:** write the quantity of each flow near its start ([be8d0dd](https://github.com/hector-lachambre/trame/commit/be8d0dd98539c333a5db6af8dc46bca82f5e2d96))
+* **sequence:** repeat the names of the participants at a distant section ([e6875ed](https://github.com/hector-lachambre/trame/commit/e6875edad23200492f8f98156aa5f786a373077f))
+
+### Bug Fixes
+
+* **git-graph:** put the name of a branch above the start of its line ([8ed84f1](https://github.com/hector-lachambre/trame/commit/8ed84f1b66a54035e33eff06e84ba5de405ee44c))
+* **layers:** group what stands beside the layers and drop the lines between components ([d0a4d10](https://github.com/hector-lachambre/trame/commit/d0a4d10f6e11cc7a3751fee3c1eda05d5ca154c7))
+* **quadrant:** keep the size of close marks and their names level with them ([779ab6c](https://github.com/hector-lachambre/trame/commit/779ab6c0151c1e0e9dc7c6dea7685b67e149915f))
+* **tree:** keep an odd last leaf in its column ([96178ca](https://github.com/hector-lachambre/trame/commit/96178cad80af4a533fdb9f1394edb12937c7b1bd))
+
 ## [0.11.0](https://github.com/hector-lachambre/trame/compare/v0.10.0...v0.11.0) (2026-12-25)
 
 ### Features
