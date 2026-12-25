@@ -1,5 +1,6 @@
 //! Text measurement with the embedded fonts, shaped the way a browser shapes it.
 
+use rustybuzz::ttf_parser::Rect;
 use rustybuzz::{Face, UnicodeBuffer};
 
 use crate::diagnostic::{Diagnostic, Result};
@@ -99,10 +100,19 @@ impl Fonts {
 
     /// How far the ink of a text goes under its baseline.
     pub fn descent(&self, text: &str, style: Style) -> f64 {
+        self.farthest(text, style, |area| -area.y_min)
+    }
+
+    /// How far it goes over its baseline.
+    pub fn ascent(&self, text: &str, style: Style) -> f64 {
+        self.farthest(text, style, |area| area.y_max)
+    }
+
+    fn farthest(&self, text: &str, style: Style, side: impl Fn(Rect) -> i16) -> f64 {
         let face = &self.faces[style.weight as usize];
         let boxes = text.chars().filter_map(|c| face.glyph_bounding_box(face.glyph_index(c)?));
-        let lowest = boxes.map(|area| -area.y_min).max().unwrap_or(0).max(0);
-        f64::from(lowest) * style.size / f64::from(face.units_per_em())
+        let farthest = boxes.map(side).max().unwrap_or(0).max(0);
+        f64::from(farthest) * style.size / f64::from(face.units_per_em())
     }
 
     pub fn widest(&self, lines: &[String], style: Style) -> f64 {
@@ -134,6 +144,9 @@ impl Fonts {
             lines
         };
         let lines = greedy(limit);
+        if lines.len() <= 1 {
+            return lines;
+        }
         // The narrowest limit that keeps the same number of lines gives the most even ones.
         let (mut low, mut high) = (0.0, limit);
         for _ in 0..12 {

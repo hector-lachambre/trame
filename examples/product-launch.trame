@@ -1,0 +1,18 @@
+mindmap "Launch of a mobile application"
+
+idea testing {
+  idea devices { idea older-phones  idea tablets }
+  idea billing { idea declines  idea refunds }
+  idea sign-in "Sign-in" { idea face-id "Face ID"  idea expired-link }
+}
+idea launch-date { idea september "15 September" [highlight] }
+idea store-listing { idea screenshots  idea preview-video  idea privacy-policy }
+idea rollout {
+  idea beta { idea employees  idea volunteers }
+  idea release { idea first-users "5% of users"  idea all-users }
+}
+idea support { idea help-centre  idea on-call "On-call rota" }
+idea metrics {
+  idea usage { idea daily-users  idea retention }
+  idea quality { idea crash-rate  idea start-time }
+}

@@ -2,9 +2,10 @@
 
 use super::content::{Content, LEAF_ICON_ROOM};
 use super::fork::{Arm, Piece, fork, line_up};
-use super::{Align, Fit, Layout, Place, Tree};
+use super::{Align, Fit, Layout, Place};
 use crate::geometry::{Point, Rect, Size};
 use crate::graph::Flow;
+use crate::kinds::nesting::Nesting;
 use crate::model::NodeId;
 use crate::shapes::ceil8;
 
@@ -120,7 +121,7 @@ fn shares(leaves: &[NodeId], count: usize) -> impl Iterator<Item = &[NodeId]> {
 
 /// A layout for each number of rows that the longest list can have. They are made one at a time: together, those of a very
 /// wide tree would not fit in memory.
-pub fn arrange<'c>(tree: &Tree, contents: &'c [Content<'c>], fit: Fit) -> impl Iterator<Item = Layout<'c>> {
+pub fn arrange<'c>(tree: &Nesting, contents: &'c [Content<'c>], fit: Fit) -> impl Iterator<Item = Layout<'c>> {
     let is_mixed = |children: &Vec<NodeId>| {
         children.iter().any(|&child| tree.is_leaf(child)) && children.iter().any(|&child| !tree.is_leaf(child))
     };
@@ -135,7 +136,7 @@ pub fn arrange<'c>(tree: &Tree, contents: &'c [Content<'c>], fit: Fit) -> impl I
 }
 
 struct Arranger<'t, 'c> {
-    tree: &'t Tree<'t>,
+    tree: &'t Nesting<'t>,
     contents: &'c [Content<'c>],
     fit: Fit,
     /// The most that a list can have.
@@ -151,7 +152,7 @@ struct Arranger<'t, 'c> {
 }
 
 impl<'t, 'c> Arranger<'t, 'c> {
-    fn new(tree: &'t Tree<'t>, contents: &'c [Content<'c>], fit: Fit, rows: usize, is_shared: bool) -> Self {
+    fn new(tree: &'t Nesting<'t>, contents: &'c [Content<'c>], fit: Fit, rows: usize, is_shared: bool) -> Self {
         let is_box = |id: NodeId| !tree.is_leaf(id);
         let mut widths = tree.largest(is_box, |id| contents[id].width);
         // The root and its branches share a measure.

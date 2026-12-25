@@ -1,9 +1,10 @@
 //! The text of an element: how it breaks, the room it takes, and how it is written.
 
-use super::{Align, Fit, Place, Tree};
+use super::{Align, Fit, Place};
 use crate::delta;
 use crate::geometry::{Point, Rect};
 use crate::graph::Flow;
+use crate::kinds::nesting::Nesting;
 use crate::model::{Change, Node};
 use crate::shapes::{Paint, ceil8};
 use crate::svg::{Anchor, Canvas};
@@ -64,7 +65,7 @@ fn limits(flow: Flow, fit: Fit, is_leaf: bool, depth: usize) -> (f64, f64) {
     (widest, narrowest)
 }
 
-pub fn measure<'a>(tree: &Tree<'a>, flow: Flow, fit: Fit, fonts: &Fonts) -> Vec<Content<'a>> {
+pub fn measure<'a>(tree: &Nesting<'a>, flow: Flow, fit: Fit, fonts: &Fonts) -> Vec<Content<'a>> {
     let content = |(id, node): (usize, &'a Node)| {
         let (is_leaf, depth) = (tree.is_leaf(id), tree.depths[id]);
         let (limit, narrowest) = limits(flow, fit, is_leaf, depth);

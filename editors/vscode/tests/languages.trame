@@ -45,3 +45,4 @@ data -> compute 46
 node sales "Sales" [description: "12 people", highlight] {
   node europe { node france "France" }
 }
+idea budget [description: "Agreed in May"] { idea rooms { idea meals }  idea travel "By train" [highlight] }

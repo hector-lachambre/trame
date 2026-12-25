@@ -9,12 +9,13 @@ mod fork;
 mod right;
 
 use super::Kind;
+use super::nesting::{self, Nesting};
 use crate::delta;
 use crate::diagnostic::{Diagnostic, Result};
 use crate::geometry::{Point, Rect, Size};
 use crate::grammar::*;
 use crate::graph::Flow;
-use crate::model::{Change, Diagram, Node, NodeId, Role};
+use crate::model::{Change, Diagram, NodeId, Role};
 use crate::parser::Builder;
 use crate::shapes::ceil8;
 use crate::svg::{Canvas, LINK_WIDTH, Link, MARGIN};
@@ -52,10 +53,7 @@ const LEVELS_DOWN: usize = 3;
 
 /// A tree has a single root, and a text for each element: a link to nothing would mean nothing.
 fn check(builder: &mut Builder) -> Result<()> {
-    if let Some(node) = builder.diagram.nodes.iter().find(|node| node.title.trim().is_empty()) {
-        return Err(Diagnostic::at(node.span, format!("the title of `{}` is empty", node.name))
-            .help("write what it is, or remove the text to make a title from the name"));
-    }
+    nesting::check_titles(builder)?;
     let mut roots = builder.diagram.nodes.iter().filter(|node| node.holder.is_none());
     let (Some(first), Some(second)) = (roots.next(), roots.next()) else { return Ok(()) };
     let message = format!("a tree has one root, and `{}` already is", first.name);
@@ -63,44 +61,6 @@ fn check(builder: &mut Builder) -> Result<()> {
         "write `{}` between the braces of `{}`, or both in an element above them",
         second.name, first.name
     )))
-}
-
-/// Who holds whom. An element comes after the one that holds it, so the first one is the root.
-struct Tree<'a> {
-    nodes: &'a [Node],
-    children: Vec<Vec<NodeId>>,
-    depths: Vec<usize>,
-}
-
-impl<'a> Tree<'a> {
-    fn new(nodes: &'a [Node]) -> Self {
-        let mut children = vec![Vec::new(); nodes.len()];
-        let mut depths = vec![0; nodes.len()];
-        for (id, node) in nodes.iter().enumerate() {
-            if let Some(holder) = node.holder {
-                children[holder].push(id);
-                depths[id] = depths[holder] + 1;
-            }
-        }
-        Self { nodes, children, depths }
-    }
-
-    fn is_leaf(&self, id: NodeId) -> bool {
-        id > 0 && self.children[id].is_empty()
-    }
-
-    fn levels(&self) -> usize {
-        self.depths.iter().max().map_or(0, |deepest| deepest + 1)
-    }
-
-    /// The largest value of the elements of each level that pass `is_counted`.
-    fn largest(&self, is_counted: impl Fn(NodeId) -> bool, value: impl Fn(NodeId) -> f64) -> Vec<f64> {
-        let mut largest = vec![0.0_f64; self.levels()];
-        for id in (0..self.nodes.len()).filter(|&id| is_counted(id)) {
-            largest[self.depths[id]] = largest[self.depths[id]].max(value(id));
-        }
-        largest
-    }
 }
 
 /// How much room the texts and the boxes take.
@@ -166,7 +126,7 @@ impl Layout<'_> {
 }
 
 fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
-    let tree = Tree::new(&diagram.nodes);
+    let tree = Nesting::new(&diagram.nodes);
     let flows = diagram.flow.map_or(vec![Flow::Downward, Flow::Rightward], |flow| vec![flow]);
     let forms = flows.iter().flat_map(|&flow| [Fit::Usual, Fit::Tight, Fit::Narrow].map(|fit| (flow, fit)));
     let measured: Vec<_> = forms.map(|(flow, fit)| (flow, fit, content::measure(&tree, flow, fit, fonts))).collect();
@@ -192,7 +152,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
 }
 
 /// Draws the links in one path for each element that holds others, or one for each change.
-fn draw_links(canvas: &mut Canvas, diagram: &Diagram, tree: &Tree, layout: &Layout, (left, top): (f64, f64)) {
+fn draw_links(canvas: &mut Canvas, diagram: &Diagram, tree: &Nesting, layout: &Layout, (left, top): (f64, f64)) {
     let theme = canvas.theme;
     // A link is added with one of its ends, and removed with the one it leads to.
     let change = |id: &NodeId| {

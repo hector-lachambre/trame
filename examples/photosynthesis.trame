@@ -1,0 +1,25 @@
+mindmap "Photosynthesis"
+
+idea inputs {
+  idea light {
+    idea pigments { idea chlorophyll  idea carotenoids }
+  }
+  idea water "Water from the soil"
+  idea carbon-dioxide "Carbon dioxide from the air"
+}
+idea products {
+  idea oxygen "Oxygen from water"
+  idea carbohydrates { idea starch  idea sucrose  idea cellulose }
+}
+idea light-reactions {
+  idea absorption "Light absorption"
+  idea splitting "Water splitting"
+  idea electrons "Electron transport"
+  idea atp "ATP synthesis"
+  idea nadph "NADPH release"
+}
+idea calvin-cycle "Calvin cycle" {
+  idea fixation "Carbon fixation" [description: "Catalysed by Rubisco"]
+  idea reduction [description: "Uses ATP and NADPH"]
+  idea regeneration "RuBP regeneration"
+}

@@ -2,9 +2,10 @@
 
 use super::content::{Content, LEAF_ICON_ROOM};
 use super::fork::{Arm, fork, line_up};
-use super::{Align, Fit, Layout, Place, Tree};
+use super::{Align, Fit, Layout, Place};
 use crate::geometry::{Rect, Size};
 use crate::graph::Flow;
+use crate::kinds::nesting::Nesting;
 use crate::model::NodeId;
 use crate::shapes::ceil8;
 
@@ -45,7 +46,7 @@ impl Column {
     }
 }
 
-pub fn arrange<'c>(tree: &Tree, contents: &'c [Content<'c>], fit: Fit) -> Layout<'c> {
+pub fn arrange<'c>(tree: &Nesting, contents: &'c [Content<'c>], fit: Fit) -> Layout<'c> {
     let count = contents.len();
     let columns: Vec<Column> = (0..tree.levels())
         .map(|depth| {

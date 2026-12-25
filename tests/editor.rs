@@ -39,6 +39,7 @@ fn a_line_starts_with_a_statement_or_a_name() {
     assert_proposes("layers \"T\"\n|", &["layer", "across", "component"], &["group", "grid"]);
     assert_proposes("sankey \"T\"\n|", &["node", "stage"], &["group", "grid"]);
     assert_proposes("tree \"T\"\nnode a {\n  |", &["node"], &["group", "grid", "service"]);
+    assert_proposes("mindmap \"T\"\nidea a {\n  |", &["idea"], &["group", "grid", "node"]);
 }
 
 #[test]
@@ -114,6 +115,7 @@ fn a_name_is_found_everywhere() {
     assert_eq!(places(flows), [(2, 6, true), (4, 1, false)]);
     assert_eq!(places("sankey \"T\"\nnode a\nnode b\na -> b 1|2\n"), []);
     assert_eq!(places("tree \"T\"\nnode a {\n  node b|\n}"), [(3, 8, true)]);
+    assert_eq!(places("mindmap \"T\"\nidea a { idea b|  idea c }"), [(2, 15, true)]);
     assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
 }
 
@@ -139,6 +141,8 @@ fn the_outline_follows_the_blocks() {
     );
     let tree = "tree \"T\"\nnode a {\n  node b \"B\" {\n    node c\n  }\n  node d\n}";
     assert_eq!(titles(&symbols(tree)), "a (B (c), d)");
+    let map = "mindmap \"T\"\nidea a { idea b { idea c \"C\" }  idea d }\nidea e";
+    assert_eq!(titles(&symbols(map)), "a (b (C), d), e");
     // A description is not a title.
     assert_eq!(titles(&symbols("architecture \"T\"\nstore orders [description: \"PostgreSQL\"]")), "orders");
     let group = &symbols(SHOP)[1];

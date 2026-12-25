@@ -1,0 +1,40 @@
+mindmap "Moving house" [subtitle: "From the notice to the first week"]
+
+idea notice [description: "Three months before", highlight] {
+  idea letter "Registered letter"
+  idea inspection "Final inspection"
+}
+idea new-home {
+  idea keys "Collection of the keys"
+  idea measurements { idea kitchen  idea windows  idea staircase }
+  idea works { idea painting  idea electricity "Electrical sockets" }
+}
+idea contracts {
+  idea energy { idea meter "Meter reading" }
+  idea internet [description: "Six weeks for a fibre line"]
+  idea insurance "Home insurance"
+}
+idea budget {
+  idea deposit
+  idea double-rent "Overlap of the two rents"
+}
+idea sorting {
+  idea sale "Items to sell"
+  idea donation "Items to give away"
+  idea recycling-centre
+}
+idea packing {
+  idea boxes { idea books  idea dishes  idea clothes }
+  idea labels "One label for each room"
+}
+idea transport {
+  idea van "Van rental"
+  idea parking "Parking permit" [description: "Asked for at the town hall"]
+  idea helpers
+}
+idea addresses "Change of address" {
+  idea post "Mail forwarding"
+  idea administration { idea taxes  idea health-insurance  idea vehicle "Vehicle registration" }
+  idea employer
+  idea bank
+}
