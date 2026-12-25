@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.1](https://github.com/hector-lachambre/trame/compare/v0.12.0...v0.12.1) (2026-12-25)
+
+### Bug Fixes
+
+* **architecture:** keep the shape of a cylinder unless a long one saves several turns ([9ecfd41](https://github.com/hector-lachambre/trame/commit/9ecfd4101b8581810c1b140d4e99265c57c95712))
+* **entities:** put the reading triangle after the verb, whatever the direction ([500097f](https://github.com/hector-lachambre/trame/commit/500097ffa9ec2f51a7b56b1d4fe950865f3d5ce5))
+* **layout:** make a numbered diagram follow the reading direction ([29e4de5](https://github.com/hector-lachambre/trame/commit/29e4de591ffea59253962d31e42dfc9bdbfb4f94))
+* **layout:** place a shared end after all of its branches ([18e1644](https://github.com/hector-lachambre/trame/commit/18e1644f6228201138fbb8b84376313a49bb54de))
+* **layout:** reach alike elements by the same side ([61a2fb5](https://github.com/hector-lachambre/trame/commit/61a2fb57eaca7295128909cc9a44d11c27a9924d))
+* **layout:** write the outcome of a decision at the start of its branch, at one distance ([7648d29](https://github.com/hector-lachambre/trame/commit/7648d297603d88e5eb89efdbfb4963c5c800883c))
+* **swimlane:** run the process straight through a decision that can send it back ([d6b4a67](https://github.com/hector-lachambre/trame/commit/d6b4a6783e0c0521ba92f271fe1fe7e2446350e4))
+
 ## [0.12.0](https://github.com/hector-lachambre/trame/compare/v0.11.0...v0.12.0) (2026-12-25)
 
 ### Features
