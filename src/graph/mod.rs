@@ -369,6 +369,7 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
         + widths(diagram, cells)
         + 20.0 * crowded_sides(diagram, needs, cells, routes) as f64
         + 6.0 * confusions(diagram, needs, layout) as f64
+        + 16.0 * uneven_entries(diagram, cells, routes) as f64
 }
 
 /// Links that go through a group they have nothing to do with.
@@ -453,6 +454,28 @@ fn crowded_sides(diagram: &Diagram, needs: &Needs, cells: &[Cells], routes: &[Ro
         _ => 3,
     };
     sides.iter().map(|(side, links)| links.saturating_sub(room(side))).sum()
+}
+
+/// Links to elements that one element leads to, all of them on a line, that arrive on another side than the others: the
+/// reader takes what looks alike for equivalent.
+fn uneven_entries(diagram: &Diagram, cells: &[Cells], routes: &[Route]) -> usize {
+    let mut branches: HashMap<Endpoint, Vec<(NodeId, Side)>> = HashMap::new();
+    for (edge, route) in diagram.edges().zip(routes) {
+        if let Endpoint::Node(node) = edge.to {
+            branches.entry(edge.from).or_default().push((node, route.entry()));
+        }
+    }
+    let is_line = |branches: &[(NodeId, Side)]| {
+        let own = |place: fn(&Cells) -> usize| {
+            branches.iter().all(|&(node, _)| place(&cells[node]) == place(&cells[branches[0].0]))
+        };
+        branches.len() > 2 && (own(|cells| cells.top) || own(|cells| cells.left))
+    };
+    let uneven = |branches: &Vec<(NodeId, Side)>| {
+        let alike = |&(_, side): &(NodeId, Side)| branches.iter().filter(|other| other.1 == side).count();
+        branches.len() - branches.iter().map(alike).max().unwrap_or(0)
+    };
+    branches.values().filter(|branches| is_line(branches)).map(uneven).sum()
 }
 
 /// Pairs of links that run side by side closely enough to be taken for one another.
