@@ -28,6 +28,7 @@ use fork::Piece;
 pub static KIND: Kind = Kind { name: "tree", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
 
 const GRAMMAR: Grammar = Grammar {
+    aliases: &["orgchart", "hierarchy", "organisation", "organization"],
     options: &[DELTA, DIRECTION, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[element("node", Role::Step, Icon::None)]],
     link: None,

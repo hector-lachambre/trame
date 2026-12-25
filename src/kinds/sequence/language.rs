@@ -7,6 +7,7 @@ use crate::parser::{self, Builder};
 use crate::source::{ELSE, SECTION, Statement, Token, Word};
 
 pub const GRAMMAR: Grammar = Grammar {
+    aliases: &["sequencediagram"],
     options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[
         SERVICE,

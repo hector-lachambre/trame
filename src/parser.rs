@@ -98,8 +98,11 @@ impl Builder {
                 .help(format!("for example `architecture \"Order processing\"`. The kinds are {}", kinds())));
         };
         let kind = Kind::named(&word).ok_or_else(|| {
-            Diagnostic::at(span, format!("`{word}` is not a kind of diagram"))
-                .help(format!("the first line is a kind and a title. The kinds are {}", kinds()))
+            let error = Diagnostic::at(span, format!("`{word}` is not a kind of diagram"));
+            match Kind::close_to(&word) {
+                Some(kind) => error.help(format!("did you mean `{} \"…\"`?", kind.name)),
+                None => error.help(format!("the first line is a kind and a title. The kinds are {}", kinds())),
+            }
         })?;
         if header.words.peek().is_none() && header.block.is_some() {
             return Err(
@@ -228,6 +231,14 @@ impl Builder {
             let example = if role == Role::Start { "start -> draft" } else { "paid -> end" };
             return Diagnostic::at(span, format!("`{word}` is only written in a link"))
                 .help(format!("for example `{example}`"));
+        }
+        if let Some(statement) = grammar::synonym(word) {
+            if self.grammar.keyword(statement).is_some() {
+                return error.help(format!("write `{statement}`"));
+            }
+            if let Some(hint) = self.hint(statement) {
+                return error.help(hint);
+            }
         }
         let mut others: Vec<_> = kinds::ALL.iter().filter(|kind| kind.grammar.keyword(word).is_some()).collect();
         let own: Vec<_> = self.grammar.elements().map(|word| format!("`{word}`")).collect();
