@@ -3,7 +3,12 @@
 use super::Kind;
 use crate::grammar::*;
 
-pub static KIND: Kind = Kind { name: "architecture", grammar: GRAMMAR, ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "architecture",
+    page: include_str!("../../docs/kinds/architecture.md"),
+    grammar: GRAMMAR,
+    ..Kind::GRAPH
+};
 
 const GRAMMAR: Grammar = Grammar {
     aliases: &["c4", "component", "components", "deployment", "system"],

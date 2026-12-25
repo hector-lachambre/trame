@@ -142,7 +142,13 @@ fn lane_cost(lanes: &[Option<usize>], lives: &[(usize, usize)], turns: &[Turn]) 
     Some(cost)
 }
 
-pub static KIND: Kind = Kind { name: "git-graph", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "git-graph",
+    page: include_str!("../../docs/kinds/git-graph.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    ..Kind::GRAPH
+};
 
 const LINE_WIDTH: f64 = 3.0;
 const DOT: f64 = 8.0;

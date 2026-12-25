@@ -17,7 +17,13 @@ use crate::time::calendar::{Common, Dates};
 use crate::time::scale::{self, CLOSE, Mark, Scale};
 use language::GRAMMAR;
 
-pub static KIND: Kind = Kind { name: "timeline", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "timeline",
+    page: include_str!("../../docs/kinds/timeline.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    ..Kind::GRAPH
+};
 
 const NAME: Style = Style { size: 19.0, weight: Weight::SemiBold, line_height: 24.0 };
 const DATE: Style = Style { size: 17.0, weight: Weight::Medium, line_height: 23.0 };

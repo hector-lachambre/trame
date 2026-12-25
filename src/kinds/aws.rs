@@ -7,6 +7,7 @@ use crate::model::{Frame, Role, Stroke};
 
 pub static KIND: Kind = Kind {
     name: "aws",
+    page: include_str!("../../docs/kinds/aws.md"),
     grammar: GRAMMAR,
     traits: Traits {
         weights: Profile { alike_groups: true, twins: 150.0, ..Profile::STANDARD },

@@ -17,8 +17,14 @@ use crate::theme::Theme;
 
 use language::GRAMMAR;
 
-pub static KIND: Kind =
-    Kind { name: "sequence", grammar: GRAMMAR, render: Some(render), warnings: astray_replies, ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "sequence",
+    page: include_str!("../../docs/kinds/sequence.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    warnings: astray_replies,
+    ..Kind::GRAPH
+};
 
 const NARROWEST_LANE: f64 = 220.0;
 /// Wider than this, equal lanes would make the texts too small: each one takes the room it needs.

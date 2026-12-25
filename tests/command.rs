@@ -45,6 +45,26 @@ fn a_build_writes_the_drawing_and_its_lock() {
 }
 
 #[test]
+fn a_new_source_compiles_and_never_replaces_another_one() {
+    let folder = Folder::new("new");
+    // The kinds are those that a mistake names.
+    let (succeeded, _, errors) = folder.run(&["new", "spaceship", "plan.trame"]);
+    assert!(!succeeded && !folder.holds("plan.trame") && errors.contains("`spaceship` is not a kind"), "{errors}");
+    let kinds: Vec<&str> = errors.split("The kinds are ").nth(1).unwrap().split('`').skip(1).step_by(2).collect();
+    assert!(kinds.len() >= 16, "{kinds:?}");
+    for kind in kinds {
+        let source = format!("new/{kind}.trame");
+        assert_eq!(folder.run(&["new", kind, &source]), (true, format!("{source}\n"), String::new()));
+        assert_eq!(folder.run(&["check", &source]), (true, String::new(), String::new()), "{kind}");
+    }
+    assert!(folder.run(&["new", "erd", "model.trame"]).2.contains("did you mean `entities`?"));
+    folder.write("shop.trame", SOURCE);
+    let (succeeded, _, errors) = folder.run(&["new", "tree", "shop.trame"]);
+    assert!(!succeeded && errors.contains("shop.trame exists already"), "{errors}");
+    assert_eq!(std::fs::read_to_string(folder.0.join("shop.trame")).unwrap(), SOURCE);
+}
+
+#[test]
 fn one_mistake_does_not_stop_the_others() {
     let folder = Folder::new("mistakes");
     folder.write("wrong.trame", "architecture \"T\"\nservise a");

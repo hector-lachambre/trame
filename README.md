@@ -107,7 +107,8 @@ It also writes `photo-sharing.trame.lock`, which holds the composition. Commit i
 ## Kinds of diagrams
 
 The first word of a source is the kind of its diagram. Each page has a drawing and a source to copy, and
-[one page](docs/kinds/README.md) shows a drawing of every kind.
+[one page](docs/kinds/README.md) shows a drawing of every kind. `trame new gantt plan.trame` writes the
+source of a page in a file of your own, ready to change.
 
 | Kind | Shows |
 |---|---|
@@ -172,6 +173,7 @@ More drawings, with their sources, are in [examples/](examples).
 ## Commands
 
 ```sh
+trame new gantt plan.trame           # write a first source to change, for this kind of diagram
 trame build diagram.trame --png      # diagram.svg and diagram.png, next to the source
 trame watch diagram.trame            # compile again on each save
 trame diff v1.trame v2.trame         # draw what changes between two versions, in v2.diff.svg

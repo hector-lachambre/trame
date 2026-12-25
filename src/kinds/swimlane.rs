@@ -8,6 +8,7 @@ use crate::model::{Diagram, Edge, Endpoint, Group, NodeId};
 
 pub static KIND: Kind = Kind {
     name: "swimlane",
+    page: include_str!("../../docs/kinds/swimlane.md"),
     grammar: GRAMMAR,
     traits: Traits {
         // The lanes give the drawing its proportions.

@@ -40,6 +40,7 @@ pub use png::to_png;
 
 use geometry::Size;
 use graph::{Drawing, FRAME_ICON, Needs};
+use kinds::Kind;
 use model::{Diagram, Edge};
 use shapes::Content;
 use text::{Fonts, GROUP_TITLE, LABEL};
@@ -90,6 +91,11 @@ fn read(source: &str, base: &Path, theme: Option<&str>) -> Result<(Diagram, Them
 
 fn warnings(diagram: &Diagram) -> Vec<Diagnostic> {
     [(diagram.kind.warnings)(diagram), delta::warnings(diagram)].concat()
+}
+
+/// A first source to change, for this kind of diagram.
+pub fn starter(kind: &str) -> Result<&'static str> {
+    Kind::find(kind).map(Kind::starter)
 }
 
 /// Icon names: the built-in ones, or those of the AWS set that hold `search`.
