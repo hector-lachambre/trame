@@ -32,6 +32,7 @@ const NARROWEST_HEADER: f64 = 720.0;
 pub enum Anchor {
     Start,
     Middle,
+    End,
 }
 
 /// What an entry of the legend explains.
@@ -108,6 +109,17 @@ impl<'a> Canvas<'a> {
         self.body.push_str("/>\n");
     }
 
+    /// A shape that lets the ones under it be seen, or a line when it has a `width`. A browser shows its `title` under the
+    /// pointer.
+    pub fn veil(&mut self, data: &str, (color, opacity): (&str, f64), width: Option<f64>, title: &str) {
+        let paint = match width {
+            Some(width) => format!(r#"fill="none" stroke="{color}" stroke-width="{}""#, num(width)),
+            None => format!(r#"fill="{color}""#),
+        };
+        let (opacity, title) = (num(opacity), escape(title));
+        let _ = writeln!(self.body, r#"<path d="{data}" {paint} opacity="{opacity}"><title>{title}</title></path>"#);
+    }
+
     fn stroke(&mut self, stroke: Option<(&str, f64)>) {
         if let Some((color, width)) = stroke {
             let _ = write!(self.body, r#" stroke="{color}" stroke-width="{}""#, num(width));
@@ -130,7 +142,11 @@ impl<'a> Canvas<'a> {
     /// Writes a line of text. `at` is on the baseline.
     pub fn text(&mut self, text: &str, at: Point, style: Style, color: &str, anchor: Anchor) {
         self.weights.insert(style.weight);
-        let anchor = if anchor == Anchor::Middle { r#" text-anchor="middle""# } else { "" };
+        let anchor = match anchor {
+            Anchor::Start => "",
+            Anchor::Middle => r#" text-anchor="middle""#,
+            Anchor::End => r#" text-anchor="end""#,
+        };
         let _ = writeln!(
             self.body,
             r#"<text x="{}" y="{}" font-size="{}" font-weight="{}" fill="{color}"{anchor}>{}</text>"#,

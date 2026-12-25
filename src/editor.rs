@@ -290,7 +290,8 @@ fn names(source: &str) -> Vec<(String, Occurrence)> {
     };
     let words = |tokens: &[Spanned]| -> Vec<(String, Span)> {
         let word = |(token, span): &Spanned| match token {
-            Token::Word(word) if word != "." => Some((word.clone(), *span)),
+            // Neither an empty cell of a grid, nor a quantity.
+            Token::Word(word) if word != "." && !source::is_number(word) => Some((word.clone(), *span)),
             _ => None,
         };
         tokens.iter().filter_map(word).collect()

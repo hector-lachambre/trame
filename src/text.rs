@@ -97,6 +97,14 @@ impl Fonts {
         f64::from(advance) * style.size / f64::from(face.units_per_em())
     }
 
+    /// How far the ink of a text goes under its baseline.
+    pub fn descent(&self, text: &str, style: Style) -> f64 {
+        let face = &self.faces[style.weight as usize];
+        let boxes = text.chars().filter_map(|c| face.glyph_bounding_box(face.glyph_index(c)?));
+        let lowest = boxes.map(|area| -area.y_min).max().unwrap_or(0).max(0);
+        f64::from(lowest) * style.size / f64::from(face.units_per_em())
+    }
+
     pub fn widest(&self, lines: &[String], style: Style) -> f64 {
         lines.iter().map(|line| self.width(line, style)).fold(0.0, f64::max)
     }

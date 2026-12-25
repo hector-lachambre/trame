@@ -10,6 +10,7 @@ mod entities;
 mod flowchart;
 pub mod git_graph;
 mod layers;
+mod sankey;
 mod sequence;
 mod states;
 mod swimlane;
@@ -22,7 +23,7 @@ use crate::model::Diagram;
 use crate::text::Fonts;
 use crate::theme::Theme;
 
-pub static ALL: [&Kind; 10] = [
+pub static ALL: [&Kind; 11] = [
     &architecture::KIND,
     &flowchart::KIND,
     &aws::KIND,
@@ -33,6 +34,7 @@ pub static ALL: [&Kind; 10] = [
     &states::KIND,
     &swimlane::KIND,
     &layers::KIND,
+    &sankey::KIND,
 ];
 
 /// What a diagram is about. Each kind has its vocabulary, its look and its idea of a good composition.

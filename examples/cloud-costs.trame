@@ -1,0 +1,39 @@
+sankey "Monthly cloud costs" [subtitle: "In thousands of euros"]
+
+stage teams "Teams" {
+  node product
+  node data
+  node tools "Internal tools"
+}
+
+stage services "Services" {
+  node compute [highlight]
+  node databases "Managed databases"
+  node storage
+  node network
+}
+
+stage environments "Environments" {
+  node production
+  node staging
+  node development
+}
+
+product -> compute    46
+product -> databases  16
+data    -> compute    12
+data    -> databases  4
+data    -> storage    16
+data    -> network    6
+tools   -> storage    8
+tools   -> network    6
+
+compute   -> production   50
+compute   -> staging      8
+databases -> production   16
+databases -> staging      4
+storage   -> production   9
+storage   -> staging      9
+storage   -> development  6
+network   -> production   6
+network   -> development  6

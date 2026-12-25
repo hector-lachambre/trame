@@ -47,8 +47,8 @@ compilations reuse it, which takes a few milliseconds, and the drawing stays the
 `trame`.
 
 A new title, icon, highlight or theme keeps the composition. A new element, group, link or phase makes the compiler look for another
-one, as does `trame build --recompose`. A source with a `grid` needs no lock, and neither does a sequence, a timeline, a git
-graph or a stack of layers.
+one, as does `trame build --recompose`. A source with a `grid` needs no lock, and the kinds without a `grid`
+never write one.
 
 ## Language
 
@@ -102,6 +102,7 @@ api ..> events
 | `theme: dark`, `theme: "path.toml"` | The colours, `light` by default |
 | `links: curved` | Curves instead of right angles |
 | `legend-dashed: "…"`, `legend-highlight: "…"` | What the dashed links or the highlight mean |
+| `unit: "k€"` | The unit of the quantities, in a [Sankey diagram](#sankey-diagrams) |
 | `numbered` | A number on each step, link or layer, see [Numbers](#numbers) |
 | `delta` | Two versions in one drawing, see [Two versions](#two-versions) |
 
@@ -161,6 +162,7 @@ has its example below, and others in [examples/](examples).
 | `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
 | `git-graph` | `branch`, `commit` | One line per branch, time from left to right |
 | `layers` | `component`, in a `layer` or an `across` | Layers on top of each other, in the order of the source, and one or two beside them all |
+| `sankey` | `node`, in a `stage` or not | Bars from left to right, joined by flows as wide as their quantity |
 
 ### Architecture diagrams
 
@@ -546,6 +548,52 @@ With `numbered`, each layer gets its number, from the lowest one:
 
 The order of the source decides where everything goes: a stack has no links, no groups and no `grid`.
 Another example has wrapped rows and two `across`: [meter-firmware](examples/meter-firmware.svg).
+
+### Sankey diagrams
+
+A `sankey` diagram shows where a quantity comes from and where it goes: a budget, an energy balance, the visits of a site.
+
+![Monthly cloud costs](examples/cloud-costs.svg)
+
+```
+sankey "Monthly cloud costs" [subtitle: "In thousands of euros"]
+
+stage teams "Teams" {
+  node product
+  node data
+}
+
+stage services "Services" {
+  node compute [highlight]
+  node storage
+}
+
+product -> compute  46
+data    -> compute  12.5
+data    -> storage  16
+```
+
+| Statement | Meaning |
+|---|---|
+| `node compute "Compute"` | A bar, as high as what goes through it. `highlight` colours its flows too |
+| `stage services "Services" { … }` | A column of nodes, under its title. The columns follow the order of the source |
+| `product -> compute 46` | A flow and its quantity, a number above zero such as `46` or `12.5` |
+
+A flow goes to a later stage, and can skip some. It has one source, one target and no text, and two nodes have one flow between
+them at most.
+
+The stages are optional, but they hold every node or none. [Without them](examples/household-waste.svg), each node stands after
+the last one that leads to it.
+
+Each node shows its total, which the compiler adds up without rounding. `unit: "k€"` on the first line writes a unit after it.
+When a node receives more than it sends, or the opposite, its bar takes the larger of the two and a warning gives the
+difference. A first or a last node only has one side, so it never gets this warning.
+
+The compiler orders the nodes and their flows to avoid the crossings, the widest first, then keeps the flows as level as it can.
+The order of the lines does not impose anything, there is no `grid`, and no lock file is needed.
+
+All the heights of a drawing share one scale. A flow too small for it is drawn one pixel high, with a warning. A quantity that comes
+back to where it started is an error: a second node shows its return.
 
 ## Two versions
 

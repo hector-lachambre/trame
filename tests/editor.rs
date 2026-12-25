@@ -37,6 +37,7 @@ fn a_line_starts_with_a_statement_or_a_name() {
     assert_proposes("swimlane \"T\"\n|", &["lane"], &["group"]);
     assert_proposes("timeline \"T\"\n  |", &["event", "period", "section"], &["group"]);
     assert_proposes("layers \"T\"\n|", &["layer", "across", "component"], &["group", "grid"]);
+    assert_proposes("sankey \"T\"\n|", &["node", "stage"], &["group", "grid"]);
 }
 
 #[test]
@@ -47,6 +48,7 @@ fn a_link_goes_to_a_name() {
     assert_proposes("states \"T\"\nstate draft\ndraft -> |", &["draft", "end"], &[]);
     assert_proposes("git-graph \"T\"\nbranch main\ncommit |", &["main"], &["commit"]);
     assert_proposes("swimlane \"T\"\nlane a {\n  step one\n}\nphase \"P\" { |", &["one", "a"], &["step"]);
+    assert_proposes("sankey \"T\"\nnode a\nnode b\na -> |", &["a", "b"], &["node"]);
     // Nothing to say about the text and what follows it.
     assert_eq!(labels(&format!("{SHOP}api -> orders |")), Vec::<String>::new());
 }
@@ -57,6 +59,8 @@ fn brackets_hold_the_options_that_are_left() {
     assert_proposes(&format!("{SHOP}queue events [highlight, |]"), &["description", "icon"], &["highlight"]);
     assert_proposes("architecture \"T\" [\n  subtitle: \"x\"\n  |\n]\n", &["delta", "theme"], &["subtitle", "added"]);
     assert_proposes("architecture \"T\" [delta]\nservice api [|", &["added", "removed", "changed", "icon"], &[]);
+    assert_proposes("sankey \"T\" [|", &["unit", "subtitle", "theme"], &["links", "delta", "numbered"]);
+    assert_proposes("sankey \"T\"\nnode a [|", &["highlight"], &["icon", "description"]);
     assert_proposes("entities \"T\"\nentity order {\n  id uuid [|", &["key", "null", "ref"], &["highlight"]);
 }
 
@@ -103,6 +107,10 @@ fn a_name_is_found_everywhere() {
     assert_eq!(places("git-graph \"T\"\nbranch main\ncommit m|ain"), [(2, 8, true), (3, 8, false)]);
     let phases = "swimlane \"T\"\nlane a {\n  step one\n}\nphase \"P\" { o|ne }";
     assert_eq!(places(phases), [(3, 8, true), (5, 13, false)]);
+    // A quantity is not a name.
+    let flows = "sankey \"T\"\nnode a|\nnode b\na -> b 12";
+    assert_eq!(places(flows), [(2, 6, true), (4, 1, false)]);
+    assert_eq!(places("sankey \"T\"\nnode a\nnode b\na -> b 1|2\n"), []);
     assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
 }
 
@@ -122,6 +130,10 @@ fn the_outline_follows_the_blocks() {
     assert_eq!(titles(&symbols(timeline)), "One (a, b), Two");
     let layers = "layers \"T\"\nlayer one { component a \"A\"  component b \"B\" }\nlayer two\nacross side";
     assert_eq!(titles(&symbols(layers)), "one (A, B), two, side");
+    assert_eq!(
+        titles(&symbols("sankey \"T\"\nstage one \"First\" {\n  node a \"A\"\n}\nstage two {")),
+        "First (A), two"
+    );
     // A description is not a title.
     assert_eq!(titles(&symbols("architecture \"T\"\nstore orders [description: \"PostgreSQL\"]")), "orders");
     let group = &symbols(SHOP)[1];

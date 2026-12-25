@@ -170,10 +170,11 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
             ',' => (Token::Comma, 1),
             ':' => (Token::Colon, 1),
             '"' => text(rest, |start, length| span(i + start, length))?,
-            '-' | '<' | '.' => {
-                let follows_a_date = matches!(tokens[first..].last(), Some((Token::Word(word), _)) if is_number(word));
-                symbol(rest, follows_a_date, |length| span(start, length))?
+            '-' if rest.get(1).is_some_and(char::is_ascii_digit) && !follows_a_date(&tokens[first..]) => {
+                return Err(Diagnostic::at(span(start, 1), "a number has no sign")
+                    .help("what goes the other way is written the other way: `b -> a 12`"));
             }
+            '-' | '<' | '.' => symbol(rest, follows_a_date(&tokens[first..]), |length| span(start, length))?,
             c if is_word(c) => {
                 let length = word_length(rest);
                 (Token::Word(rest[..length].iter().collect()), length)
@@ -222,6 +223,10 @@ fn separated(line: Vec<Spanned>) -> Vec<Spanned> {
         tokens.push((token, span));
     }
     tokens
+}
+
+fn follows_a_date(line: &[Spanned]) -> bool {
+    matches!(line.last(), Some((Token::Word(word), _)) if is_number(word))
 }
 
 /// Reads a text between double quotes, and tells how many characters it takes in the source.
@@ -309,7 +314,7 @@ pub fn is_word(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-' | '/')
 }
 
-fn is_number(word: &str) -> bool {
+pub fn is_number(word: &str) -> bool {
     word.starts_with(|c: char| c.is_ascii_digit())
 }
 
@@ -728,7 +733,12 @@ impl Words {
 
     /// A name with everything that touches it: `release/1.2` is a single mistake, not three.
     pub fn whole_word(&mut self) -> Option<Word> {
-        let (mut word, mut span) = self.word()?;
+        matches!(self.peek(), Some(Token::Word(_))).then(|| self.number())?
+    }
+
+    /// A number with its decimals: `12.5`, or `1`, that is a count on its own.
+    pub fn number(&mut self) -> Option<Word> {
+        let (mut word, mut span) = (String::new(), Span { length: 0, ..self.here() });
         while let Some((part, at)) = self.tokens.get(self.position).and_then(|(t, at)| Some((t.written()?, at)))
             && at.column == span.column + span.length
         {
@@ -736,7 +746,7 @@ impl Words {
             span.length += at.length;
             self.position += 1;
         }
-        Some((word, span))
+        (!word.is_empty()).then_some((word, span))
     }
 
     pub fn arrow(&mut self) -> Option<(bool, bool)> {

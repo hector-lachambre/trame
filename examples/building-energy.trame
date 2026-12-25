@@ -1,0 +1,43 @@
+sankey "Energy of a building" [subtitle: "In megawatt-hours per year"]
+
+stage supply "Supply" {
+  node solar "Solar PV"
+  node grid "Grid power" [highlight]
+  node gas "Natural gas"
+}
+
+stage conversion "Conversion" {
+  node inverter
+  node electric-boiler
+  node gas-boiler
+}
+
+stage distribution "Distribution" {
+  node panel "Main panel"
+  node heating "Heating loop"
+  node flue "Flue loss"
+}
+
+stage uses "End use" {
+  node equipment
+  node lighting
+  node controls
+  node space "Space heating"
+  node water "Hot water"
+}
+
+solar -> inverter         80
+grid  -> panel            240
+grid  -> electric-boiler  160
+gas   -> gas-boiler       120
+
+inverter        -> panel    80
+electric-boiler -> heating  160
+gas-boiler      -> heating  100
+gas-boiler      -> flue     20
+
+panel   -> equipment  190
+panel   -> lighting   129
+panel   -> controls   1
+heating -> space      200
+heating -> water      60

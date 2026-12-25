@@ -1,0 +1,39 @@
+sankey "Household waste of a town" [subtitle: "Collected in 2025", unit: "t"]
+
+node bins "Kerbside bins"
+node depot "Recycling centre"
+node banks "Bottle banks"
+
+node sorting "Sorting plant" [highlight]
+node composting "Composting plant"
+node landfill
+
+node incinerator
+node materials "Recyclables"
+
+node heat "Turned into heat"
+node ash "Ash for roads"
+node paper "Paper and card"
+node glass
+node metal "Metal and plastic"
+node farms
+node gardens "Public gardens"
+
+bins  -> sorting      9200
+bins  -> incinerator  14600
+depot -> sorting      3100
+depot -> composting   5100
+depot -> landfill     1800
+banks -> materials    2900
+
+sorting    -> materials    8400
+sorting    -> incinerator  3900
+composting -> farms        3600
+composting -> gardens      1500
+
+incinerator -> heat  15100
+incinerator -> ash   3400
+
+materials -> paper  5700
+materials -> glass  3400
+materials -> metal  2200

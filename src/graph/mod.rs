@@ -17,7 +17,7 @@ use families::Kinship;
 pub use labels::outline;
 pub use lanes::{flow as lane_flow, phases_are_mixed};
 pub use layout::{Frames, Needs};
-pub use place::alike_groups;
+pub use place::{Random, alike_groups};
 pub use profile::{Flow, Numbered, Profile, Traits};
 pub use render::{FRAME_ICON, render};
 
