@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/hector-lachambre/trame/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+### Features
+
+* add quadrants ([e92ddc8](https://github.com/hector-lachambre/trame/commit/e92ddc8d42d769a2d11eaf00f542ee1ee52d2b2a))
+* **mindmap:** draw the ideas around a subject on branches ([381f549](https://github.com/hector-lachambre/trame/commit/381f549295fc9d06e345932f309c96f380d8559b))
+
+### Bug Fixes
+
+* **watch:** compile a save even when other files keep changing ([bfb5359](https://github.com/hector-lachambre/trame/commit/bfb535988192b09cfc4720b155780d85ab4479bc))
+
 ## [0.3.0](https://github.com/hector-lachambre/trame/compare/v0.2.2...v0.3.0) (2026-12-25)
 
 ### Features
