@@ -1,6 +1,6 @@
 [package]
 name = "trame"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 description = "Diagrams as code, compiled to finished SVG and PNG"
 repository = "https://github.com/hector-lachambre/trame"

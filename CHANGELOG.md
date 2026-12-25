@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/hector-lachambre/trame/compare/v0.2.2...v0.3.0) (2026-12-25)
+
+### Features
+
+* **layers:** draw what a system stands on ([a5d8e79](https://github.com/hector-lachambre/trame/commit/a5d8e7937b33e8c5de16590a83db330e0071db64))
+* **sankey:** add the kind for quantities that flow between nodes ([969f172](https://github.com/hector-lachambre/trame/commit/969f1723ba82fe9603ee557f5d84ccfa9c23f7ea))
+* **tree:** draw hierarchies written with nested braces ([2c5ecc5](https://github.com/hector-lachambre/trame/commit/2c5ecc5d59b595d77c0d122a8ea852d68162001e))
+* write blocks inside each other on one line ([b455738](https://github.com/hector-lachambre/trame/commit/b455738b8a285417c44a72b493f71a9fcc6a6d37))
+* write several statements of a block on one line ([f57081d](https://github.com/hector-lachambre/trame/commit/f57081d0eb2d79cffaef2c8605ae451d9720e8c3))
+
+### Bug Fixes
+
+* **cli:** refuse a picture too large for the memory, create the output folder, fail when nothing is checked or found ([48fbcc4](https://github.com/hector-lachambre/trame/commit/48fbcc49349a5dada57dd0717513b1d7e20ba875))
+* **diff:** name the kinds that can be compared ([ed374ab](https://github.com/hector-lachambre/trame/commit/ed374ab06fa64ac741ec29c58bc4ef36b8465b87))
+* limit how deep blocks can be, and what the editor keeps of them ([e8878cd](https://github.com/hector-lachambre/trame/commit/e8878cd6fee958a6b1ee7bfc8469a50ffc4041af))
+* refuse a theme whose colours are not all valid, and what a merge leaves in a lock file ([38b17f5](https://github.com/hector-lachambre/trame/commit/38b17f5d33552dc741c18154cc3a109f08def1d8))
+
 ## [0.2.2](https://github.com/hector-lachambre/trame/compare/v0.2.1...v0.2.2) (2026-12-25)
 
 ### Bug Fixes
