@@ -542,14 +542,16 @@ fn bent_resources(diagram: &Diagram, routes: &[Route]) -> usize {
 
 /// The eye follows the main path first, so its bends weigh more. Turning back on a disc is two of them.
 fn main_path_bends(diagram: &Diagram, routes: &[Route]) -> f64 {
-    let cost = profile::Profile::of(diagram).detour;
-    if cost == 0.0 {
+    let profile::Profile { turn, detour, .. } = profile::Profile::of(diagram);
+    if turn == 0.0 && detour == 0.0 {
         return 0.0;
     }
-    let bends: usize = place::main_path(diagram).into_iter().map(|link| routes[link].bends()).sum();
+    let path = place::main_path(diagram);
+    let bends = || path.iter().map(|&link| routes[link].bends());
     let turns_back = |&&(before, after): &&(usize, usize)| routes[before].entry() == routes[after].exit();
     let reversals = place::passages(diagram).iter().filter(turns_back).count();
-    cost * (bends + 2 * reversals) as f64
+    let around: usize = bends().map(|bends| bends.saturating_sub(1)).sum();
+    turn * (bends().sum::<usize>() + 2 * reversals) as f64 + detour * around as f64
 }
 
 fn remoteness(link: &[Point]) -> f64 {

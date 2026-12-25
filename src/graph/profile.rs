@@ -90,7 +90,9 @@ pub struct Profile {
     pub spine: f64,
     /// How much the first element belongs in the top left corner.
     pub corner: f64,
-    /// What a bend of the main path costs on top of the others, once it is drawn.
+    /// What each bend of the main path costs on top of the others, once it is drawn.
+    pub turn: f64,
+    /// What each bend past the first one costs there: with two of them, the path goes around something.
     pub detour: f64,
     /// Cost of a step of the main path that goes up the page.
     pub climb: f64,
@@ -126,6 +128,7 @@ impl Profile {
         interposed: 0.0,
         spine: 0.0,
         corner: 1.0,
+        turn: 0.0,
         detour: 0.0,
         climb: 0.0,
         twins: 18.0,

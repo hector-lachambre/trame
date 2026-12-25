@@ -23,7 +23,7 @@ pub static KIND: Kind = Kind {
             obstacle: 20.0,
             spine: 12.0,
             corner: 3.0,
-            detour: 8.0,
+            turn: 8.0,
             // The life of an object is a path, and going back is a normal part of it.
             climb: 60.0,
             vacancy: 0.0,

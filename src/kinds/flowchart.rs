@@ -17,6 +17,7 @@ pub static KIND: Kind = Kind {
             crossing: 14.0,
             obstacle: 13.0,
             spine: 12.0,
+            detour: 8.0,
             climb: 60.0,
             vacancy: 0.0,
             group_vacancy: 0.0,
