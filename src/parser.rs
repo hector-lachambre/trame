@@ -12,6 +12,7 @@ use crate::icons;
 use crate::kinds::{self, Kind};
 use crate::model::*;
 use crate::source::{self, Choice, Options, Statement, Token, Word};
+use crate::words::Language;
 
 /// The options of what changes between two versions.
 pub const CHANGES: [Choice; 3] = [Choice::flag("added"), Choice::flag("removed"), Choice::flag("changed")];
@@ -115,6 +116,7 @@ impl Builder {
             title,
             subtitle: options.text(grammar::SUBTITLE.name),
             theme: options.text(grammar::THEME.name),
+            language: Language::of(options.text(grammar::LANGUAGE.name).as_deref()),
             unit: options.text(grammar::UNIT.name),
             start: options.value(grammar::START.name),
             links: match options.text(grammar::LINKS.name).as_deref() {

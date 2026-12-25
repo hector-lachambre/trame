@@ -8,7 +8,7 @@ use crate::source::{ELSE, SECTION, Statement, Token, Word};
 
 pub const GRAMMAR: Grammar = Grammar {
     aliases: &["sequencediagram"],
-    options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, NUMBERED, SUBTITLE, LANGUAGE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[
         SERVICE,
         // Nothing is drawn around a participant, so its shape says nothing.

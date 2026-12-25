@@ -49,6 +49,7 @@ api ..> events
 | Option of the diagram, on its first line | Meaning |
 |---|---|
 | `subtitle: "…"` | A line under the title |
+| `language: fr` | The language of the words that the drawing adds: dates, headers and legends. `en` by default |
 | `theme: dark`, `theme: "path.toml"` | The colours, `light` by default |
 | `links: curved` | Curves instead of right angles |
 | `direction: down`, `direction: right` | The way a [tree](kinds/tree.md) is read, chosen by the compiler without it |

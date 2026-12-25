@@ -17,7 +17,7 @@ const DIGITS: usize = 3;
 
 pub const GRAMMAR: Grammar = Grammar {
     aliases: &["schedule", "projectplan", "ganttchart"],
-    options: &[START, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    options: &[START, SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
         own("task", &[DURATION, START, DESCRIPTION, HIGHLIGHT], task),
         own("milestone", &[DATE, DESCRIPTION, HIGHLIGHT], milestone),

@@ -31,6 +31,7 @@ mod table;
 mod text;
 mod theme;
 mod time;
+mod words;
 
 use std::path::Path;
 

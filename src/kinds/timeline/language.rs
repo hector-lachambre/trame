@@ -5,13 +5,13 @@ use crate::grammar::*;
 use crate::model::{Node, Role, Section};
 use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Token, Words};
-use crate::time::calendar::{Date, Dates};
+use crate::time::calendar::{Date, Dates, Precision};
 
 const OPTIONS: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 
 pub const GRAMMAR: Grammar = Grammar {
     aliases: &["roadmap"],
-    options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
         dated("event", |builder, statement| entry(builder, Role::Event, statement)),
         dated("period", |builder, statement| entry(builder, Role::Period, statement)),
@@ -19,7 +19,7 @@ pub const GRAMMAR: Grammar = Grammar {
     ]],
     link: None,
     hints: &[
-        ("->", "the order of the dates is enough, or use a `flowchart`"),
+        ("->", "the order of the dates is enough, and `..` joins the two dates of a period: `period 2026-03..2026-05`"),
         ("group", "a timeline has none: `section \"Title\" {` gathers its events and its periods"),
         ("grid", "a timeline has none: the dates decide where everything goes"),
     ],
@@ -111,9 +111,17 @@ fn date(role: Role, words: &mut Words, what: &str) -> Result<Date> {
         return Err(Diagnostic::at(span, format!("expected {what}")).help(example(role)));
     }
     let date = Date::parse(&word, span)?;
-    if matches!(words.peek(), Some(Token::Word(word)) if word.contains(':')) {
-        return Err(Diagnostic::at(words.here(), "a day and its time are written in one word")
-            .help("join them with a `T`: `2026-03-15T14:30`"));
+    if let Some(Token::Word(next)) = words.peek()
+        && next.starts_with(|c: char| c.is_ascii_digit())
+    {
+        let error = |message: &str| Diagnostic::at(words.here(), message);
+        let is_time = next.contains(':') && !next.contains('T') && date.precision == Precision::Day;
+        return Err(if is_time {
+            error("a day and its time are written in one word").help("join them with a `T`: `2026-03-15T14:30`")
+        } else {
+            error("two dates are written in one word")
+                .help(format!("join them with two points: `period {word}..{next}`"))
+        });
     }
     Ok(date)
 }

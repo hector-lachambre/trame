@@ -36,4 +36,7 @@ The scale is always proportional to time, and its graduations, from one minute t
 that matters fits in a corner of it, the empty stretch that takes most of the room is cut: the line is open there, with the length
 of what is left out, and the scale is the same on both sides.
 
+The dates are written in English, or in French with `language: fr` on the first line, as in
+[the festival of a village](../../examples/festival-de-village.svg).
+
 The dates decide where everything goes: a timeline has no links, no groups and no `grid`.

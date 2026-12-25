@@ -127,7 +127,7 @@ fn draw_flows(canvas: &mut Canvas, diagram: &Diagram, layout: &Layout) {
         };
         let (from, to) = network::ends(edge);
         let [from, to] = [from, to].map(|node| &diagram.nodes[node].title);
-        let title = format!("{from} → {to}: {}", network::quantity(edge));
+        let title = format!("{from} → {to}: {}", network::quantity(edge).write(diagram.language.words()));
         // A thin band would vanish where it is steep. A line is as wide everywhere.
         if ribbon.height < THIN {
             canvas.veil(&ribbon.spine(), paint, Some(ribbon.height), &title);

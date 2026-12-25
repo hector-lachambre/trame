@@ -11,7 +11,7 @@ use crate::source::{self, Statement, Token};
 
 pub const GRAMMAR: Grammar = Grammar {
     aliases: &["flows"],
-    options: &[UNIT, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    options: &[UNIT, SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[NODE, STAGE]],
     link: Some((flow, &[])),
     hints: &[

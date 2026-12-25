@@ -34,6 +34,7 @@ lease -> furniture -> move
 | Option | Meaning |
 |---|---|
 | `start: 2027-03-01`, on the first line | The first day of the schedule |
+| `language: fr`, on the first line | The dates, the headers and the legend are in French |
 | `duration: 2w`, on a task | How long it takes. Every task has one |
 | `start: 2027-04-12`, on a task | It starts on this date, and not before |
 | `date: 2027-04-19`, on a milestone | It is reached on this date |

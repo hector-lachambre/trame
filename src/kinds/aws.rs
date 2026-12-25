@@ -20,7 +20,7 @@ pub static KIND: Kind = Kind {
 const GRAMMAR: Grammar = Grammar {
     aliases: &["cloud"],
     // The colours of AWS already tell the services apart, so nothing is highlighted.
-    options: &[DELTA, NUMBERED, SUBTITLE, THEME, LINKS, LEGEND_DASHED],
+    options: &[DELTA, NUMBERED, SUBTITLE, LANGUAGE, THEME, LINKS, LEGEND_DASHED],
     keywords: &[
         &[
             icon("service", Icon::Required("name the AWS service: `[icon: aws/lambda]`. `trame icons aws` lists them")),

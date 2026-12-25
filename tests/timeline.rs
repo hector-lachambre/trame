@@ -34,6 +34,8 @@ fn dates_that_do_not_exist_are_refused() {
     assert_error("event 2026-03-15T24:00 \"A\"", 2, "does not exist", "23:59");
     assert_error("event 2026-03T14:30 \"A\"", 2, "a time but no day", "`2026-03-15T14:30`");
     assert_error("event 2026-03-15 14:30 \"A\"", 2, "in one word", "`2026-03-15T14:30`");
+    assert_error("period 2026-03 2026-05 \"A\"", 2, "two dates are written in one word", "`period 2026-03..2026-05`");
+    assert_error("period 2026-03 -> 2026-05 \"A\"", 2, "no links", "`period 2026-03..2026-05`");
 }
 
 #[test]

@@ -30,7 +30,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
-    options: &[SUBTITLE, THEME],
+    options: &[SUBTITLE, LANGUAGE, THEME],
     keywords: &[&[Keyword { options: &[DESCRIPTION, HIGHLIGHT], ..element("idea", Role::Step, Icon::None) }]],
     link: None,
     is_nested: true,

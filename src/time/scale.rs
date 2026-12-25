@@ -4,6 +4,7 @@
 //! read. A cut is always shown, and the scale is the same on both sides of it.
 
 use super::calendar::{self, DAY, Date, HOUR, Minutes, Precision, WEEK};
+use crate::words::Words;
 
 /// Width of a cut.
 pub const CUT: f64 = 168.0;
@@ -107,34 +108,36 @@ impl Step {
         if self.floor(at) == at { at } else { self.next(at) }
     }
 
-    fn label(self, at: Minutes) -> String {
+    fn label(self, at: Minutes, words: &Words) -> String {
         match self {
             Step::Minutes(DAY) => calendar::day_of_month(at).to_string(),
             Step::Minutes(_) => calendar::clock(at),
-            Step::Week => calendar::short_day(at),
-            Step::Months(1) => calendar::month_name(at)[..3].to_owned(),
-            Step::Months(3) => format!("Q{}", calendar::month_of(at).rem_euclid(12) / 3 + 1),
+            Step::Week => calendar::short_day(at, words),
+            Step::Months(1) => calendar::short_month(at, words).to_owned(),
+            Step::Months(3) => format!("{}{}", words.quarter, calendar::month_of(at).rem_euclid(12) / 3 + 1),
             Step::Months(_) => calendar::year_of(at).to_string(),
             Step::Counted(1) => (at / DAY + 1).to_string(),
-            Step::Counted(_) => counted_week(at),
+            Step::Counted(_) => counted_week(at, words),
         }
     }
 
     /// What the label leaves out: the day of an hour, the month of a day, the year of a month.
-    fn context(self, at: Minutes) -> Option<String> {
+    fn context(self, at: Minutes, words: &Words) -> Option<String> {
         let year = calendar::year_of(at);
         match self {
-            Step::Minutes(DAY) => Some(format!("{} {year}", calendar::month_name(at))),
-            Step::Minutes(_) => Some(format!("{} {} {year}", calendar::day_of_month(at), calendar::month_name(at))),
+            Step::Minutes(DAY) => Some(format!("{} {year}", calendar::month_name(at, words))),
+            Step::Minutes(_) => {
+                Some(format!("{} {} {year}", calendar::day(at, words), calendar::month_name(at, words)))
+            }
             Step::Week | Step::Months(1 | 3) => Some(year.to_string()),
-            Step::Counted(1) => Some(counted_week(at)),
+            Step::Counted(1) => Some(counted_week(at, words)),
             Step::Months(_) | Step::Counted(_) => None,
         }
     }
 }
 
-fn counted_week(at: Minutes) -> String {
-    format!("Week {}", at / DAY / WORKED + 1)
+fn counted_week(at: Minutes, words: &Words) -> String {
+    format!("{} {}", words.week[0], at / DAY / WORKED + 1)
 }
 
 /// Something to show: the time it takes, and the width of the text that starts at its middle.
@@ -281,20 +284,20 @@ impl Scale {
     }
 
     /// Where the scale is interrupted, and how long for.
-    pub fn cuts(&self) -> Vec<(f64, String)> {
-        self.cuts.iter().map(|&(from, to)| (self.x(from), calendar::duration(from, to))).collect()
+    pub fn cuts(&self, words: &Words) -> Vec<(f64, String)> {
+        self.cuts.iter().map(|&(from, to)| (self.x(from), calendar::duration(from, to, words))).collect()
     }
 
-    pub fn ticks(&self) -> Vec<Tick> {
-        let tick = |at| Tick { from: self.x(at), to: self.end_of(at), label: self.step.label(at) };
+    pub fn ticks(&self, words: &Words) -> Vec<Tick> {
+        let tick = |at| Tick { from: self.x(at), to: self.end_of(at), label: self.step.label(at, words) };
         self.graduations().map(tick).collect()
     }
 
     /// The day, the month or the year of the graduations. It can run over the cut that follows it.
-    pub fn contexts(&self) -> Vec<Tick> {
+    pub fn contexts(&self, words: &Words) -> Vec<Tick> {
         let mut contexts: Vec<Tick> = Vec::new();
         for at in self.graduations().filter(|_| self.has_day) {
-            let Some(label) = self.step.context(at) else { break };
+            let Some(label) = self.step.context(at, words) else { break };
             let (from, end) = (self.x(at), self.end_of(at));
             let is_cut = self.cuts.iter().any(|cut| self.step.next(at) == cut.0);
             let to = if is_cut { end + CUT } else { end };
@@ -345,12 +348,14 @@ pub fn finest(dates: impl Iterator<Item = Date>) -> Precision {
 mod tests {
     use super::*;
     use crate::time::calendar::month_start;
+    use crate::words::Language;
 
     /// Twelve graduations always have enough room here, and more of them never do.
     const WIDTH: f64 = 1080.0;
 
     fn first_two(scale: &Scale) -> String {
-        let labels: Vec<String> = scale.ticks().into_iter().take(2).map(|tick| tick.label).collect();
+        let labels: Vec<String> =
+            scale.ticks(Language::English.words()).into_iter().take(2).map(|tick| tick.label).collect();
         labels.join(", ")
     }
 

@@ -43,7 +43,7 @@ pub static KIND: Kind = Kind {
 
 const GRAMMAR: Grammar = Grammar {
     aliases: &["class", "classdiagram", "uml"],
-    options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
         own("class", CLASS, class),
         own("interface", INTERFACE, interface),

@@ -13,6 +13,7 @@ use crate::model::{Change, Diagram, Stroke};
 use crate::shapes::ceil8;
 use crate::text::{self, FONT_FAMILY, Fonts, LABEL, SUBTITLE, Style, TITLE, Weight};
 use crate::theme::{Theme, is_light};
+use crate::words::Language;
 
 pub const MARGIN: f64 = 48.0;
 pub const OUTLINE_WIDTH: f64 = 1.75;
@@ -77,7 +78,8 @@ impl Sample {
 /// What the legend of a diagram explains, and its meaning.
 fn legend_entries(diagram: &Diagram) -> Vec<(Sample, &str)> {
     let legend = &diagram.legend;
-    let changes = delta::legend(diagram).into_iter().map(|change| (Sample::Change(change), Some(change.meaning())));
+    let words = diagram.language.words();
+    let changes = delta::legend(diagram).into_iter().map(|change| (Sample::Change(change), Some(words.change(change))));
     let written = [(Sample::Highlight, legend.highlight.as_deref()), (Sample::Dashed, legend.dashed.as_deref())];
     changes.chain(written).filter_map(|(sample, meaning)| Some((sample, meaning?))).collect()
 }
@@ -356,8 +358,10 @@ impl<'a> Canvas<'a> {
     /// Wraps everything drawn so far into a standalone document.
     pub fn finish(self, diagram: &Diagram, size: Size) -> String {
         let (width, height) = (num(size.width), num(size.height));
+        // For what reads the texts aloud. Without the option, nothing says which language they are in.
+        let language = if diagram.language == Language::French { " lang=\"fr\"" } else { "" };
         let mut out = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="{FONT_FAMILY}, sans-serif" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title">"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="{FONT_FAMILY}, sans-serif" stroke-linecap="round" stroke-linejoin="round" role="img" aria-labelledby="title"{language}>"#
         );
         let _ = writeln!(out, "\n<title id=\"title\">{}</title>", escape(&diagram.title));
         if let Some(subtitle) = &diagram.subtitle {

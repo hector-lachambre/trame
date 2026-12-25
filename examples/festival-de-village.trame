@@ -1,0 +1,17 @@
+timeline "Festival du village" [language: fr, subtitle: "De la première réunion au bilan"]
+
+section "Organisation" {
+  event 2026-10-05 "Première réunion"
+  period 2026-11..2027-02 "Recherche des artistes" [description: "Douze groupes contactés"]
+  event 2027-03-01 "Programme arrêté"
+}
+
+section "Public" {
+  event 2027-04-12 "Ouverture de la billetterie"
+  period 2027-07-02..2027-07-04 "Festival" [highlight]
+}
+
+section "Clôture" {
+  event 2027-07-06 "Démontage terminé"
+  event 2027-09 "Bilan"
+}
