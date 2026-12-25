@@ -287,7 +287,10 @@ fn a_lock_survives_a_new_wording_and_not_a_new_structure() {
 #[test]
 fn every_kind_has_its_example() {
     let readme = std::fs::read_to_string("README.md").unwrap();
+    let gallery = std::fs::read_to_string("docs/kinds/README.md").unwrap();
     for kind in kinds() {
+        let drawn = format!("<a href=\"{kind}.md\"><img src=\"../../examples/");
+        assert!(gallery.contains(&drawn), "docs/kinds/README.md has no drawing for `{kind}`");
         let path = format!("docs/kinds/{kind}.md");
         assert!(readme.contains(&format!("]({path})")), "the README does not lead to `{path}`");
         let page = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("`{kind}` has no page `{path}`"));
