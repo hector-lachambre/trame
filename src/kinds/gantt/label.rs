@@ -1,13 +1,12 @@
-//! The text of a task, which stands beside its bar: its name, its dates, and what it waits for.
+//! The text of a task, which stands beside its bar: its name, its dates and its description.
 
 use crate::geometry::{Point, Rect};
 use crate::svg::{Anchor, Canvas};
 use crate::text::Fonts;
 use crate::time::label::{DETAIL, Label, NAME, STRONG, Tone};
 
-/// Between the name and the dates, and between the word that introduces the tasks before and their names.
+/// Between the name and the dates.
 const DATES_GAP: f64 = 12.0;
-const BEFORE_GAP: f64 = 6.0;
 
 /// Widest text, and the narrowest place where it is worth trying.
 const WIDEST: f64 = 640.0;
@@ -26,8 +25,6 @@ pub struct Content<'a> {
     /// Why it is highlighted.
     pub meaning: Option<&'a str>,
     pub description: Option<&'a str>,
-    /// The word that introduces the tasks it waits for, and their names.
-    pub before: Option<(&'a str, String)>,
 }
 
 impl Content<'_> {
@@ -55,16 +52,6 @@ impl Content<'_> {
         let mut label = Label::default();
         self.meaning.into_iter().for_each(|text| label.write(text, STRONG, Tone::Accent, limit, fonts));
         self.description.into_iter().for_each(|text| label.write(text, DETAIL, Tone::Secondary, limit, fonts));
-        if let Some((word, names)) = &self.before {
-            let indent = fonts.width(word, STRONG) + BEFORE_GAP;
-            for (rank, names) in fonts.wrap(names, DETAIL, limit - indent).iter().enumerate() {
-                label.break_line(DETAIL);
-                if rank == 0 {
-                    label.append(word, STRONG, Tone::Secondary, 0.0, fonts);
-                }
-                label.append(names, DETAIL, Tone::Secondary, indent - label.last_width(), fonts);
-            }
-        }
         label
     }
 }

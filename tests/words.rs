@@ -24,11 +24,11 @@ const PLAN: &str = "task a \"Un\" [duration: 2w]\ntask b \"Deux\" [duration: 1w]
 #[test]
 fn a_schedule_is_written_in_french() {
     let dated = texts(&format!("gantt \"T\" [language: fr, start: 2027-02-01]\n{PLAN}"));
-    assert_holds(&dated, &["Chemin critique", "Avec marge", "Après", "1er au 12 févr.", "15 au 19 févr."]);
+    assert_holds(&dated, &["Chemin critique", "Avec marge", "1er au 12 févr.", "15 au 19 févr."]);
     let counted = texts(&format!("gantt \"T\" [language: fr]\n{PLAN}"));
     assert_holds(&counted, &["Semaines 1 à 2", "Semaine 3"]);
     let english = texts(&format!("gantt \"T\" [language: en]\n{PLAN}"));
-    assert_holds(&english, &["Critical path", "With slack", "After", "Weeks 1 to 2", "Week 3"]);
+    assert_holds(&english, &["Critical path", "With slack", "Weeks 1 to 2", "Week 3"]);
 }
 
 #[test]

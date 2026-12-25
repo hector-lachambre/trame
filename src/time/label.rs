@@ -59,11 +59,6 @@ impl Label {
         self.measure();
     }
 
-    /// Adds an empty line, for what [`Label::append`] adds.
-    pub fn break_line(&mut self, style: Style) {
-        self.lines.push(Line { height: style.line_height, ..Line::default() });
-    }
-
     /// Puts an icon before the first line.
     pub fn put_icon(&mut self, icon: &str) {
         let line = self.lines.first_mut().expect("an icon goes with a text");

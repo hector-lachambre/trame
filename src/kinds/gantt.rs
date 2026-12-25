@@ -59,6 +59,8 @@ struct Row {
     /// The bar, or the box around the diamond.
     area: Rect,
     label: Placed,
+    /// The tasks it waits for, which a browser shows under the pointer.
+    before: Option<String>,
 }
 
 /// The title of a section, over its rows.
@@ -94,12 +96,14 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
         label.draw(&mut canvas, Point::new(MARGIN, area.y + TITLE_PADDING), Anchor::Start);
     }
     for row in &rows {
-        if row.slot.is_milestone() {
-            draw_diamond(&mut canvas, row.area, row.slot.is_critical());
-        } else {
-            draw_bar(&mut canvas, row.area, row.slot.is_critical());
-        }
-        row.label.draw(&mut canvas, row.area, row.middle);
+        canvas.explained(row.before.as_deref(), |canvas| {
+            if row.slot.is_milestone() {
+                draw_diamond(canvas, row.area, row.slot.is_critical());
+            } else {
+                draw_bar(canvas, row.area, row.slot.is_critical());
+            }
+            row.label.draw(canvas, row.area, row.middle);
+        });
     }
     let height = bottom + if is_tall { PADDING + scale.height() } else { 0.0 } + MARGIN - PADDING;
     Ok(canvas.finish(diagram, Size { width, height: height.ceil() }))
@@ -142,13 +146,12 @@ fn lay_out(
             is_highlighted: node.highlighted,
             meaning: diagram.legend.highlight.as_deref().filter(|_| node.highlighted),
             description: node.description.as_deref(),
-            before: writer.before(task),
         };
         let label = Placed::new(&content, area, sides, fonts);
         let height = lowest.max((label.height(area) + 2.0 * PADDING).ceil());
         let middle = y + height / 2.0;
         let area = Rect { y: label.bar_middle(area, middle) - area.height / 2.0, ..area };
-        rows.push(Row { slot: *slot, middle, area, label });
+        rows.push(Row { slot: *slot, middle, area, label, before: writer.before(task) });
         y += height;
     }
     (rows, titles, y)
@@ -231,12 +234,12 @@ impl<'a> Writer<'a> {
     }
 
     /// The names of the tasks that it waits for, in the order of the source.
-    fn before(&self, task: usize) -> Option<(&'a str, String)> {
+    fn before(&self, task: usize) -> Option<String> {
         let mut before: Vec<usize> =
             self.schedule.links.iter().filter(|link| link.1 == task).map(|link| link.0).collect();
         before.sort_unstable();
         let names: Vec<String> = before.into_iter().map(|task| self.name(task)).collect();
-        (!names.is_empty()).then(|| (self.words.after, names.join(", ")))
+        (!names.is_empty()).then(|| format!("{} {}", self.words.after, names.join(", ")))
     }
 
     /// The name of a task, with its section when another task has the same one.
