@@ -21,10 +21,9 @@ const CORNER: f64 = 40.0;
 const BOX_MARGIN: f64 = 48.0;
 const TEXT_MARGIN: f64 = 8.0;
 
-/// From the start of a trunk to its first row, between two rows, and before a last leaf in the middle.
+/// From the start of a trunk to its first row, then between two rows.
 const FIRST_ROW: f64 = 44.0;
 const ROW_GAP: f64 = 32.0;
-const TAIL_GAP: f64 = 44.0;
 /// Between a box and its only leaf.
 const ONLY_LEAF_GAP: f64 = 64.0;
 /// From a trunk to a text beside it, the link up to it, and how it turns.
@@ -71,14 +70,11 @@ struct List {
 
 impl List {
     fn new(leaves: &[NodeId], contents: &[Content], is_one_sided: bool) -> Self {
-        let mut rows: Vec<Vec<(NodeId, Align)>> = if is_one_sided {
+        let rows: Vec<Vec<(NodeId, Align)>> = if is_one_sided {
             leaves.iter().map(|&leaf| vec![(leaf, Align::Start)]).collect()
         } else {
             leaves.chunks(2).map(|pair| pair.iter().copied().zip([Align::End, Align::Start]).collect()).collect()
         };
-        if let Some([(_, align @ Align::End)]) = rows.last_mut().map(Vec::as_mut_slice) {
-            *align = Align::Middle;
-        }
         let side = |wanted: Align| {
             let held = rows.iter().flatten().filter(|(_, align)| *align == wanted);
             let held: Vec<&Content> = held.map(|&(leaf, _)| &contents[leaf]).collect();
@@ -90,10 +86,8 @@ impl List {
     }
 
     /// How far the texts go on both sides of the trunk.
-    fn reach(&self, contents: &[Content]) -> f64 {
-        let tail = self.rows.last().filter(|row| row[0].1 == Align::Middle);
-        let tail = tail.map_or(0.0, |row| middle_width(&contents[row[0].0]) / 2.0);
-        (BESIDE + self.widths.0.max(self.widths.1)).max(tail) + TEXT_MARGIN
+    fn reach(&self) -> f64 {
+        BESIDE + self.widths.0.max(self.widths.1) + TEXT_MARGIN
     }
 }
 
@@ -241,7 +235,7 @@ impl<'t, 'c> Arranger<'t, 'c> {
                 let is_one_sided = children.len() <= ONE_SIDE || self.fit != Fit::Usual && children.len() <= self.rows;
                 let list = List::new(children, self.contents, is_one_sided);
                 let shift = if is_one_sided { (half - CORNER).min(ceil8((BESIDE + list.widths.1) / 2.0)) } else { 0.0 };
-                let reach = list.reach(self.contents) - shift;
+                let reach = list.reach() - shift;
                 let reaches = match self.fit {
                     // The boxes of a level are regular, whatever the side of their texts.
                     Fit::Usual => (reach.max(half + BOX_MARGIN), reach.max(half + BOX_MARGIN)),
@@ -262,7 +256,7 @@ impl<'t, 'c> Arranger<'t, 'c> {
                     (reach, reach)
                 }
                 Unit::List(leaves) => {
-                    let reach = List::new(leaves, self.contents, false).reach(self.contents);
+                    let reach = List::new(leaves, self.contents, false).reach();
                     (reach, reach)
                 }
             })
@@ -334,13 +328,6 @@ impl<'t, 'c> Arranger<'t, 'c> {
         for (at, row) in list.rows.iter().enumerate() {
             let rest = || list.rows[at..].iter().flatten().map(|&(leaf, _)| leaf).collect::<Vec<_>>();
             let height = self.row_height(row);
-            if let [(leaf, Align::Middle)] = row[..] {
-                let top = if at == 0 { top } else { top - ROW_GAP + TAIL_GAP };
-                self.place_in_the_middle(leaf, axis, top);
-                let end = Point::new(axis, top - TEXT_TOUCH);
-                self.pieces.push(Piece::line(id, vec![leaf], Point::new(axis, from), end));
-                return;
-            }
             let middle = top + height / 2.0;
             let turn = middle - TURN;
             if turn > from {
