@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/hector-lachambre/trame/compare/v0.4.2...v0.5.0) (2026-12-25)
+
+### Features
+
+* add class diagrams ([6649989](https://github.com/hector-lachambre/trame/commit/664998907eb90e02f99cb91cd7d655c95a39aaed))
+* **vscode:** highlight class diagrams ([709c0d9](https://github.com/hector-lachambre/trame/commit/709c0d967b74a3c0338436069099cbb3d96e991c))
+
 ## [0.4.2](https://github.com/hector-lachambre/trame/compare/v0.4.1...v0.4.2) (2026-12-25)
 
 ### Bug Fixes
