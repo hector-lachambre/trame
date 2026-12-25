@@ -158,6 +158,12 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
     let needs = Needs {
         nodes: contents.iter().map(|content| content.size).collect(),
         own_size: diagram.nodes.iter().map(shapes::keeps_own_size).collect(),
+        headrooms: diagram
+            .nodes
+            .iter()
+            .zip(&contents)
+            .map(|(node, content)| shapes::headroom(node, content.size))
+            .collect(),
         labels: diagram.edges().map(measure).collect(),
         narrow_labels: diagram
             .edges()

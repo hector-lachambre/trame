@@ -786,7 +786,8 @@ fn finish(diagram: &Diagram, needs: &Needs, draft: Draft) -> Result<Drawing> {
         let curves = relax::relax(&layout.links, &obstacles);
         curves.into_iter().zip(angular()).map(|(curve, angular)| curve.map_or(angular, Path::Curve)).collect()
     };
-    if diagram.links == LinkStyle::Curved {
+    let has_empty_tops = dimensioner.close_rows();
+    if has_empty_tops || diagram.links == LinkStyle::Curved {
         let relaxed = |layout: &Layout| shape(layout).iter().map(Path::drawn).collect();
         if let Some((roomier, _)) = grow(&grid, needs, &dimensioner, &mut slack, relaxed) {
             layout = roomier;

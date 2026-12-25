@@ -85,6 +85,17 @@ pub fn keeps_own_size(node: &Node) -> bool {
         || node.role.is_disc()
 }
 
+/// The empty part of an element above what is drawn: an icon has its text under it, and its box is as tall on both sides.
+pub fn headroom(node: &Node, size: Size) -> f64 {
+    if node.role == Role::Icon { (size.height - ICON) / 2.0 } else { 0.0 }
+}
+
+/// The part of its box that an element fills.
+pub fn visible(node: &Node, area: Rect) -> Rect {
+    let empty = headroom(node, Size { width: area.width, height: area.height });
+    Rect { y: area.y + empty, height: area.height - empty, ..area }
+}
+
 /// Elements that stand in open space, without an outline.
 pub fn is_frameless(node: &Node) -> bool {
     matches!(node.role, Role::Person | Role::External) && !node.highlighted

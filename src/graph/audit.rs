@@ -6,7 +6,7 @@
 use super::{Drawing, Path, outline};
 use crate::geometry::Rect;
 use crate::model::{Diagram, Edge, Endpoint, Role};
-use crate::shapes::ICON;
+use crate::shapes::{self, ICON};
 use crate::table;
 
 /// Lists the defects of a drawing, in plain words.
@@ -34,7 +34,7 @@ pub fn audit(diagram: &Diagram, drawing: &Drawing) -> Vec<String> {
             let is_end = [edges[link].from, edges[link].to].contains(&Endpoint::Node(node));
             // Links touch the elements they join, never the others.
             let area = match (is_end, diagram.nodes[node].role) {
-                (false, _) => rect.inflate(4.0),
+                (false, _) => shapes::visible(&diagram.nodes[node], *rect).inflate(4.0),
                 // Links reach further inside the box of a diamond, or of an element without an outline.
                 (true, Role::Icon) => Rect::centered(rect.center(), ICON, ICON),
                 (true, Role::Entity) => core(rect.inflate(-table::halo(&diagram.nodes[node])), 0.7),
