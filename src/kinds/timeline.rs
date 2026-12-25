@@ -66,7 +66,6 @@ const ROW_GAP: f64 = 20.0;
 const TEXT_GAP: f64 = 24.0;
 /// Two periods that follow each other keep this space between their bars, taken from both.
 const SEAM: f64 = 4.0;
-const NARROWEST_BAR: f64 = 4.0;
 /// A shorter piece of a graduation between two texts says nothing.
 const SHORTEST_GRID: f64 = 24.0;
 
@@ -441,13 +440,17 @@ fn plant<'a>(events: &[Event<'a>], is_beside: bool, next: &[Flag], fonts: &Fonts
 fn stack<'a>(periods: Vec<(&'a Node, Dates)>, axis: &Axis, common: Common, fonts: &Fonts) -> Vec<Bar<'a>> {
     let bar = |node: &'a Node, dates: Dates, place: DatePlace| {
         let (from, to) = (axis.x(dates.from.start), axis.x(dates.to.end));
-        let width = (to - from - SEAM).max(NARROWEST_BAR);
+        let height = if node.highlighted { STRONG_BAR } else { BAR };
+        // Never higher than wide: it would read as the mark of an event.
+        let width = to - from - SEAM;
+        let missing = (height - width).max(0.0);
+        let width = width + missing;
+        let left = (from + (SEAM - missing) / 2.0).max(axis.left).min(axis.right() - width);
         // A text takes fewer lines under a long bar.
         let limit = width.clamp(PERIOD_LIMIT, LONGEST_PERIOD);
         let text = Text::new(node, &common.write(dates), place, limit, fonts);
-        let height = if node.highlighted { STRONG_BAR } else { BAR };
         // A highlighted bar has the same middle as the others.
-        let rect = Rect::new(from + SEAM / 2.0, (BAR - height) / 2.0, width, height);
+        let rect = Rect::new(left, (BAR - height) / 2.0, width, height);
         let at = Point::new(rect.x.min(axis.right() - text.size.width), BAR + BAR_GAP);
         Bar { rect, text, at }
     };
