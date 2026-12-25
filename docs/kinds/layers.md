@@ -40,6 +40,7 @@ each of its components has one.
 
 The components share the width of their layer, so two layers with as many components have the same columns. A row holds up to six of
 them, and a longer list takes several rows of close lengths. Up to two `across` stand on the right, in the order of the source.
+Their components follow their title, one under the other: they belong to no layer in particular.
 
 With `numbered`, each layer gets its number, from the lowest one:
 

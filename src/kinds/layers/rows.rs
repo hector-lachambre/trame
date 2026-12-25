@@ -4,7 +4,7 @@ use crate::delta;
 use crate::geometry::{Point, Rect};
 use crate::model::{Change, Node};
 use crate::shapes::Paint;
-use crate::svg::{Anchor, Canvas, num};
+use crate::svg::{Anchor, Canvas};
 use crate::text::{DESCRIPTION, Fonts, Style, Weight};
 
 /// How a name and its description are written.
@@ -52,9 +52,6 @@ const UNEVEN: f64 = 6.0;
 const ICON: f64 = 32.0;
 /// From the top of an icon to the top of its text.
 const ICON_ROOM: f64 = 46.0;
-/// How far a line between two texts goes past them.
-const SEPARATOR: f64 = 3.0;
-const RULE: f64 = 1.5;
 /// Around a highlighted component: above and under it, on its sides, and between it and the next column.
 const BOX_AIR: f64 = 12.0;
 const BOX_SIDES: f64 = 20.0;
@@ -186,7 +183,7 @@ impl<'a> Row<'a> {
     }
 
     /// Draws the components from the left, around the middle of the row.
-    pub fn draw<'t>(&self, canvas: &mut Canvas, left: Point, rule: &str, paint: impl Fn(&Node) -> Paint<'t>) {
+    pub fn draw<'t>(&self, canvas: &mut Canvas, left: Point, paint: impl Fn(&Node) -> Paint<'t>) {
         let top = left.y - self.height / 2.0;
         // The names stand on the same line, unless there is nothing else to align.
         let is_level = self.has_icons || self.cells.iter().any(|(_, text)| !text.description.is_empty());
@@ -205,17 +202,6 @@ impl<'a> Row<'a> {
                 canvas.icon(icon, Point::new(x, top + ICON / 2.0), ICON, paint.symbol);
             }
             text.draw(canvas, Point::new(x, text_top), Anchor::Middle, &paint);
-        }
-        if !self.has_icons {
-            let half = self.height / 2.0 + SEPARATOR;
-            let separator = |index: usize| {
-                let x = left.x + index as f64 * self.pitch;
-                format!("M{} {}V{}", num(x), num(left.y - half), num(left.y + half))
-            };
-            let separators: String = (1..self.cells.len()).map(separator).collect();
-            if !separators.is_empty() {
-                canvas.path(&separators, "none", Some((rule, RULE)));
-            }
         }
     }
 }
@@ -271,10 +257,10 @@ pub fn height(rows: &[Row]) -> f64 {
 }
 
 /// Draws rows one under the other, around the middle of their height.
-pub fn draw<'t>(canvas: &mut Canvas, rows: &[Row], left: Point, rule: &str, paint: impl Fn(&Node) -> Paint<'t>) {
+pub fn draw<'t>(canvas: &mut Canvas, rows: &[Row], left: Point, paint: impl Fn(&Node) -> Paint<'t>) {
     let mut top = left.y - height(rows) / 2.0;
     for row in rows {
-        row.draw(canvas, Point::new(left.x, top + row.height / 2.0), rule, &paint);
+        row.draw(canvas, Point::new(left.x, top + row.height / 2.0), &paint);
         top += row.height + ROW_GAP;
     }
 }

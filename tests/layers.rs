@@ -97,7 +97,7 @@ fn the_examples_follow_their_reference() {
         ("Notifications", (876.0, 350.0)),
         ("Service mesh", (918.0, 478.0)),
         ("Observability", (1240.0, 192.0)),
-        ("Logs", (1240.0, 526.0)),
+        ("Logs", (1240.0, 418.0)),
     ] {
         assert_eq!(position(&platform, content), at, "{content}");
     }
@@ -123,6 +123,24 @@ fn layers_with_as_many_components_share_their_columns() {
     for column in ["one", "two", "three"] {
         assert_eq!(position(&svg, &format!("A {column}")).0, position(&svg, &format!("C {column}")).0);
     }
+}
+
+/// The height of the layers says nothing about what stands beside them.
+#[test]
+fn the_components_beside_the_layers_stay_under_their_title() {
+    let places = |layers: usize| {
+        let layers: String = (0..layers).map(|layer| format!("layer l{layer}\n")).collect();
+        let svg = svg(&format!("{layers}across watch {{ component logs  component traces }}"));
+        ["Watch", "Logs", "Traces"].map(|name| position(&svg, name).1)
+    };
+    assert_eq!(places(4), places(12));
+}
+
+/// Two layers with other numbers of components have other places for them, which a line would turn into columns.
+#[test]
+fn nothing_is_drawn_between_the_components() {
+    let strokes = |components: &str| svg(&format!("layer a {{ {components} }}")).matches("stroke=").count();
+    assert_eq!(strokes("component b"), strokes("component b  component c  component d"));
 }
 
 /// How many components each row of a single layer has.

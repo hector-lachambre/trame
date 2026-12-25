@@ -72,10 +72,10 @@
 <text x="988" y="734" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Storage</text>
 <text x="1240" y="192" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Observability</text>
 <path d="M1160 224H1320" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
-<g transform="translate(1224 284) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
-<text x="1240" y="350" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Metrics</text>
-<g transform="translate(1224 460) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M13.5 2H7a2.5 2.5 0 0 0-2.5 2.5v15A2.5 2.5 0 0 0 7 22h10a2.5 2.5 0 0 0 2.5-2.5V8ZM13.5 2v4A2 2 0 0 0 15.5 8h4M8.5 13h7M8.5 17H13"/></g>
-<text x="1240" y="526" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Logs</text>
-<g transform="translate(1224 636) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M2 4h20M5 9.33h7M8 14.67h9M12 20h10" stroke-width="2.5"/></g>
-<text x="1240" y="702" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Traces</text>
+<g transform="translate(1224 248) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
+<text x="1240" y="314" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Metrics</text>
+<g transform="translate(1224 352) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M13.5 2H7a2.5 2.5 0 0 0-2.5 2.5v15A2.5 2.5 0 0 0 7 22h10a2.5 2.5 0 0 0 2.5-2.5V8ZM13.5 2v4A2 2 0 0 0 15.5 8h4M8.5 13h7M8.5 17H13"/></g>
+<text x="1240" y="418" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Logs</text>
+<g transform="translate(1224 456) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M2 4h20M5 9.33h7M8 14.67h9M12 20h10" stroke-width="2.5"/></g>
+<text x="1240" y="522" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Traces</text>
 </svg>

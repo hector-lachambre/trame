@@ -248,8 +248,8 @@ struct Crossing<'a> {
     text: Text,
     /// Height of its title, when it holds components.
     title: f64,
-    /// Its components, each with the middle of its place.
-    slots: Vec<(Row<'a>, f64)>,
+    /// Its components, together under the title: next to each layer, they would look like a part of it.
+    slots: Vec<Row<'a>>,
 }
 
 struct Stack<'a> {
@@ -334,7 +334,7 @@ impl<'a> Stack<'a> {
             layer.area = Rect { y, height: layer.area.height.max(level), ..layer.area };
             y = layer.area.bottom();
         }
-        crossings.iter_mut().for_each(|crossing| crossing.stretch(y - origin.y));
+        crossings.iter_mut().for_each(|crossing| crossing.area.height = y - origin.y);
         Self { area: Rect::new(origin.x, origin.y, width, y - origin.y), columns, header, layers, crossings }
     }
 
@@ -463,7 +463,7 @@ impl<'a> Stack<'a> {
         };
         text.draw_centered(canvas, Point::new(x, middle), anchor, &paint);
         let colors = |node: &Node| colors(node, is_delta, theme);
-        rows::draw(canvas, rows, Point::new(area.x + self.header, area.center().y), &theme.frame, colors);
+        rows::draw(canvas, rows, Point::new(area.x + self.header, area.center().y), colors);
     }
 }
 
@@ -473,12 +473,12 @@ impl<'a> Crossing<'a> {
         let title = if part.components.is_empty() { 0.0 } else { ceil8(LOWEST.max(text.height() + TITLE_AIR)) };
         let has_icons = part.has_icons();
         let row = |node: &&'a Node| Row::alone(node, area.width, has_icons, fonts);
-        let slots = part.components.iter().map(|node| (row(node), 0.0)).collect();
+        let slots = part.components.iter().map(row).collect();
         Self { part, area, text, title, slots }
     }
 
     fn slot_heights(&self) -> Vec<f64> {
-        self.slots.iter().map(|(row, _)| ceil8(row.height + SLOT_AIR)).collect()
+        self.slots.iter().map(|row| ceil8(row.height + SLOT_AIR)).collect()
     }
 
     fn height(&self) -> f64 {
@@ -486,19 +486,6 @@ impl<'a> Crossing<'a> {
             return ceil8(LOWEST.max(self.text.height() + ALONE_AIR));
         }
         self.title + 2.0 * SLOTS_INSET + self.slot_heights().iter().sum::<f64>()
-    }
-
-    /// Shares the height of the layers between the components.
-    fn stretch(&mut self, height: f64) {
-        self.area.height = height;
-        let heights = self.slot_heights();
-        let level = level(&heights, height - self.title - 2.0 * SLOTS_INSET);
-        let mut y = self.area.y + self.title + SLOTS_INSET;
-        for ((_, middle), height) in self.slots.iter_mut().zip(heights) {
-            let height = height.max(level);
-            *middle = y + height / 2.0;
-            y += height;
-        }
     }
 
     fn draw(&self, canvas: &mut Canvas, is_delta: bool) {
@@ -512,8 +499,10 @@ impl<'a> Crossing<'a> {
             let rule = format!("M{} {}H{}", num(area.x + INSET), num(area.y + title), num(area.right() - INSET));
             canvas.path(&rule, "none", Some((&theme.frame, RULE)));
         }
-        for (row, middle) in &self.slots {
-            row.draw(canvas, Point::new(area.x, *middle), &theme.frame, |node| colors(node, is_delta, theme));
+        let mut y = area.y + title + SLOTS_INSET;
+        for (row, height) in self.slots.iter().zip(self.slot_heights()) {
+            row.draw(canvas, Point::new(area.x, y + height / 2.0), |node| colors(node, is_delta, theme));
+            y += height;
         }
     }
 }
