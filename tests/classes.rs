@@ -316,6 +316,9 @@ fn an_imposed_grid_is_followed() {
 fn mistakes_in_a_member_are_explained() {
     assert_error("class A {\n  - amount Money\n}", 3, "comes after a colon", "`- amount: Money`");
     assert_error("class A {\n  + pay() Money\n}", 3, "comes after a colon", "`+ pay(): Money`");
+    assert_error("class A {\n  int id\n}", 3, "comes after a colon", "`id: int`");
+    assert_error("class A {\n  +Money total\n}", 3, "comes after a colon", "`+ total: Money`");
+    assert_error("class A {\n  - void pay()\n}", 3, "comes after a colon", "`- pay(): void`");
     assert_error("class A {\n  - amount:\n}", 3, "expected a type after this colon", "`- amount: Money`");
     assert_error("class A {\n  + pay(amount: Money\n}", 3, "never closed", "+ capture");
     assert_error("class A {\n  + pay(: Money)\n}", 3, "cannot be read", "(amount: Money");

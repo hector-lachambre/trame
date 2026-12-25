@@ -94,7 +94,12 @@ fn field(builder: &Builder, statement: &mut Statement) -> Result<Field> {
     let kind = statement.words.word().map(|(kind, _)| kind).or_else(|| statement.text());
     if let Some(Token::Word(word)) = statement.words.peek() {
         let error = Diagnostic::at(statement.words.here(), format!("`{word}` says nothing about a field"));
-        return Err(error.help("after its name and its type, a field has options: `[key]`, `[unique]`, `[null]`"));
+        return Err(match word.to_lowercase().as_str() {
+            "primary" | "pk" => error.help("its key is an option: `[key]`"),
+            "references" | "foreign" | "fk" => error.help("it points to an entity with an option: `[ref: customer]`"),
+            "not" => error.help("a field always has a value, unless it is written `[null]`"),
+            _ => error.help("after its name and its type, a field has options: `[key]`, `[unique]`, `[null]`"),
+        });
     }
     if statement.words.peek().is_some_and(Token::is_link) {
         return Err(Diagnostic::at(statement.words.here(), "a field points to an entity with an option")

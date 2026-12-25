@@ -829,6 +829,23 @@ impl Statement {
     }
 }
 
+/// Words of other tools, and the option that says the same here.
+const OPTIONS: [(&str, &str); 13] = [
+    ("begin", "start"),
+    ("fk", "ref"),
+    ("foreign", "ref"),
+    ("important", "highlight"),
+    ("length", "duration"),
+    ("new", "added"),
+    ("nullable", "null"),
+    ("optional", "null"),
+    ("pk", "key"),
+    ("primary", "key"),
+    ("references", "ref"),
+    ("text", "description"),
+    ("time", "duration"),
+];
+
 impl Options {
     /// Checks the name and the form of each option.
     pub fn check(&self, owner: &str, choices: &[Choice]) -> Result<()> {
@@ -839,7 +856,9 @@ impl Options {
             }
             let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
                 let error = Diagnostic::at(*span, format!("`{name}` is not an option of {owner}"));
-                return Err(match closest(name, choices.iter().map(|choice| choice.name)) {
+                let usual = OPTIONS.iter().find(|(known, _)| known == name).map(|(_, option)| *option);
+                let usual = usual.filter(|option| choices.iter().any(|choice| choice.name == *option));
+                return Err(match usual.or_else(|| closest(name, choices.iter().map(|choice| choice.name))) {
                     Some(close) => error.help(format!("did you mean `{close}`?")),
                     None if choices.is_empty() => error.help(format!("{owner} takes no option")),
                     None => {
