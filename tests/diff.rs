@@ -287,7 +287,7 @@ fn some_sources_cannot_be_compared() {
     let delta = "architecture \"T\" [delta]\nservice a [added]";
     assert_error(source, delta, Version::After, "already shows two versions", "`trame build`");
     let timeline = "timeline \"T\"\nevent 1998 \"a\"\nevent 2004 \"b\"";
-    assert_error(timeline, timeline, Version::Before, "`timeline` has no `delta`", "elements and links");
+    assert_error(timeline, timeline, Version::Before, "`timeline` has no `delta`", "`architecture`, `flowchart`");
     let (_, unseen) = error("architecture \"T\"\ngroup g {\nservice a\nservice b\n}", source);
     assert!(unseen.message.contains("a group that went away around its elements"), "{unseen:?}");
     let group = "architecture \"T\"\nservice b\ngroup a {\nservice c\n}";
