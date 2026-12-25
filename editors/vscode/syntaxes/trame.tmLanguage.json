@@ -5,6 +5,7 @@
   "patterns": [
     { "include": "#comment" },
     { "include": "#fields" },
+    { "include": "#members" },
     { "include": "#names" },
     { "include": "#link" },
     { "include": "#statement" },
@@ -27,7 +28,7 @@
     },
     "count": {
       "name": "constant.numeric.trame",
-      "match": "(?<=\\s|^)(0\\.\\.1|1\\.\\.\\*|\\*|1)(?=\\s)"
+      "match": "(?<=\\s|^)(0\\.\\.1|0\\.\\.\\*|1\\.\\.\\*|\\*|1)(?=\\s)"
     },
     "options": {
       "begin": "\\[(?!\\])",
@@ -45,6 +46,7 @@
           }
         },
         { "name": "constant.other.trame", "match": "(?<=:|:\\s)[^\\s,\\]\"]+" },
+        { "name": "constant.other.trame", "match": "[A-Z][A-Za-z0-9_]*" },
         { "name": "storage.modifier.trame", "match": "[a-z][a-z-]*" }
       ]
     },
@@ -63,7 +65,7 @@
     },
     "link": {
       "comment": "A line that joins names has no keyword.",
-      "begin": "^\\s*(?=[a-z][^\"\\[#]*\\s(<\\.\\.>|<->|\\.\\.>|->>|->|--)\\s)",
+      "begin": "^\\s*(?=[A-Za-z][^\"\\[#]*\\s(<\\.\\.>|<->|\\.\\.>|->>|->|--)\\s)",
       "end": "$",
       "patterns": [{ "include": "#parts" }]
     },
@@ -88,6 +90,38 @@
       "end": "\\}",
       "endCaptures": { "0": { "name": "punctuation.section.block.trame" } },
       "patterns": [{ "include": "#parts" }]
+    },
+    "members": {
+      "comment": "The lines of a class are members. A # starts a protected one when a name follows, alone or with its type.",
+      "begin": "^\\s*(class|interface|enumeration)\\s+([A-Za-z][A-Za-z0-9_]*)([^{#]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.trame" },
+        "2": { "name": "entity.name.type.trame" },
+        "3": { "patterns": [{ "include": "#parts" }] },
+        "4": { "name": "punctuation.section.block.trame" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.trame" } },
+      "patterns": [
+        {
+          "match": "(?:^\\s*|(?<=\\{)\\s*)(?:(#)\\s(?=\\w+\\s*(?:$|[(\\[}#]|:\\s*(?:[^\\s#]*[,|&=<]\\s+)*[^\\s#]+\\s*(?:$|[\\[}#])))|([+~\\-])\\s*)?([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "keyword.operator.visibility.trame" },
+            "2": { "name": "keyword.operator.visibility.trame" },
+            "3": { "name": "variable.other.property.trame" }
+          }
+        },
+        { "include": "#comment" },
+        {
+          "match": "(:)\\s*([A-Za-z_][\\w.]*(?:<[^#\\[]*>)?(?:\\[\\d*\\])?)",
+          "captures": {
+            "1": { "name": "punctuation.separator.key-value.trame" },
+            "2": { "name": "support.type.trame" }
+          }
+        },
+        { "name": "variable.parameter.trame", "match": "\\b[A-Za-z_]\\w*(?=\\s*[:,)])" },
+        { "include": "#options" }
+      ]
     },
     "fields": {
       "comment": "The lines of an entity are fields: a name, then a type.",
