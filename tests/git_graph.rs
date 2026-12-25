@@ -285,3 +285,24 @@ fn thirty_commits_stay_readable() {
     let smallest = sizes.fold(f64::MAX, f64::min) * 1200.0 / number(&on_one_branch, "width");
     assert!(smallest >= 11.0, "{smallest}");
 }
+
+/// Two branches leave the same commit: the curve of the furthest one goes past the name of the other.
+#[test]
+fn a_name_stays_with_its_own_line() {
+    let source = "git-graph \"T\"\nbranch main\ncommit main\nbranch support [from: main]\nbranch search [from: main]\n\
+                  commit search\ncommit search\ncommit support\nbranch fix [from: support]\ncommit fix\nfix -> support\n\
+                  fix -> main\nsearch -> main";
+    let svg = svg(source);
+    audit(&svg).unwrap();
+    let name = |title: &str| svg.lines().find(|line| line.ends_with(&format!(">{title}</text>"))).unwrap();
+    let height = |title: &str| number(name(title), "y") - number(name(title), "font-size") / 3.0;
+    assert!(height("main") < height("support") && height("support") < height("search"), "one goes past the other");
+    let curves = svg.lines().filter(|line| line.starts_with("<path") && line.contains('C')).map(|line| {
+        let data = attribute(line, "d");
+        let end: Vec<f64> = data.rsplit(' ').take(2).map(|value| value.parse().unwrap()).collect();
+        (end[1], end[0])
+    });
+    let ends: Vec<f64> = curves.filter(|(_, y)| (y - height("support")).abs() < 1.0).map(|(x, _)| x).collect();
+    let own = ends.into_iter().fold(f64::MAX, f64::min);
+    assert!(number(name("support"), "x") > own, "the name follows the curve that leads to it");
+}

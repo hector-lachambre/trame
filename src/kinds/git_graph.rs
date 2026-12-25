@@ -175,6 +175,8 @@ const WIDEST_CURVE: f64 = 176.0;
 const FORK: f64 = 28.0;
 /// Radius of a curve where it leaves a line, as long as it does not have to stand up straight for it.
 const CURVE_RADIUS: f64 = 26.0;
+/// Between a name and its own line, beyond which the curve of another branch seems to be the one that is named.
+const NAME_AWAY: f64 = 16.0;
 /// Half the height of the name of a branch.
 const NAME_REACH: f64 = 12.0;
 /// Between two things at the same height, and between two texts.
@@ -734,14 +736,16 @@ impl Plan<'_> {
                 self.turns[id].column == origin && (top..=bottom).contains(&lane)
             })
         };
-        if around().any(|id| self.turns[id].is_merge) {
-            return (origin, self.leaving_width(origin, lane < self.lane(origin), shape) + CURVE_CLEARANCE);
-        }
-        let nearest = around().map(|id| {
+        let start = |id: usize| {
             let curve = self.curve(id, shape, 0.0);
             curve.x_at(y - NAME_REACH).min(curve.x_at(y + NAME_REACH))
-        });
-        (origin, nearest.fold(f64::INFINITY, f64::min) - CURVE_CLEARANCE - width)
+        };
+        let nearest = around().map(start).fold(f64::INFINITY, f64::min);
+        let own = around().filter(|&id| self.turns[id].to == branch).map(start).fold(f64::INFINITY, f64::min);
+        if own - nearest > NAME_AWAY || around().any(|id| self.turns[id].is_merge) {
+            return (origin, self.leaving_width(origin, lane < self.lane(origin), shape) + CURVE_CLEARANCE);
+        }
+        (origin, nearest - CURVE_CLEARANCE - width)
     }
 
     fn draw(&self, canvas: &mut Canvas, shape: &Lines, columns: &[f64], blocks: &[Block], places: &[Place]) {
