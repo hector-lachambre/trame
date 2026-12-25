@@ -62,11 +62,14 @@ pub fn complete(source: &str, at: Position) -> (usize, Vec<Completion>) {
     let before = &line[..line.len().min(at.column - 1)];
     let start = before.iter().rposition(|&c| !source::is_word(c)).map_or(0, |last| last + 1);
     let before: String = before[..start].iter().collect();
-    if is_in_text_or_comment(&before) {
-        return nothing;
-    }
     lines.push(&before);
     let tokens = tokens(&lines);
+    // The `#` of a member does not open a comment.
+    let is_member = |(token, span): &&Spanned| span.line == at.line && matches!(token, Token::Member(_));
+    let member = tokens.iter().find(is_member).map_or(0, |(_, span)| span.column - 1 + span.length);
+    if is_in_text_or_comment(&before.chars().skip(member).collect::<String>()) {
+        return nothing;
+    }
     let Some(kind) = kind(&tokens) else {
         // The kind is the first word: nothing can be before it.
         return if tokens.is_empty() { (start + 1, kinds::ALL.map(kind_completion).to_vec()) } else { nothing };
@@ -220,8 +223,7 @@ impl<'a> Piece<'a> {
 
     /// Whether it is a field of an element, whose words are free.
     fn is_field(&self, grammar: &Grammar) -> bool {
-        let opener = self.opener.and_then(|word| grammar.keyword(word));
-        !grammar.fields.is_empty() && opener.is_some_and(|keyword| matches!(keyword.meaning, Meaning::Own(_)))
+        self.opener.is_some_and(|word| grammar.holds_fields(word))
     }
 
     /// The options it accepts, without those of a delta.
@@ -315,24 +317,45 @@ fn names(source: &str) -> Vec<(String, Occurrence)> {
         {
             add(name, keyword.names != Names::Refers);
         }
-        // `[ref: customer]`, or `[effort: 30]` where `effort` is an axis.
+        // `[ref: customer]`, `[implements: Drawable, Printable]`, or `[effort: 30]` where `effort` is an axis.
         let choices = piece.choices(grammar, &measures);
-        for (index, setting) in piece.tokens.windows(3).enumerate() {
-            let opens = |token: &Token| matches!(token, Token::OpenBracket | Token::Comma | Token::NewLine);
-            if let [(Token::Word(option), at), (Token::Colon, _), (value, span)] = setting
-                && index > 0
-                && opens(&piece.tokens[index - 1].0)
-                && let Some(choice) = choices.iter().find(|choice| choice.name == option)
-            {
-                match (choice.value, value) {
-                    (Value::Name(_), Token::Word(name)) => add((name, *span), false),
-                    (Value::Number(_), _) if measures.contains(&choice.name) => add((option, *at), false),
-                    _ => {}
+        let choice = |name: &str| choices.iter().copied().find(|choice| choice.name == name);
+        let Some(open) = piece.tokens.iter().position(|(token, _)| *token == Token::OpenBracket) else { continue };
+        let settings = settings(&piece.tokens[open + 1..]);
+        for (index, setting) in settings.iter().enumerate() {
+            match setting {
+                [(Token::Word(option), at), (Token::Colon, _), (value, span), ..] => {
+                    match (choice(option).map(|choice| choice.value), value) {
+                        (Some(Value::Name(_) | Value::Names(_)), Token::Word(name)) => add((name, *span), false),
+                        (Some(Value::Number(_)), _) if measures.contains(&option.as_str()) => {
+                            add((option, *at), false);
+                        }
+                        _ => {}
+                    }
                 }
+                [(Token::Word(name), span)] if choice(name).is_none() && lists(&settings[..index], choice) => {
+                    add((name, *span), false);
+                }
+                _ => {}
             }
         }
     }
     names
+}
+
+/// What stands between brackets, one option at a time.
+fn settings(tokens: &[Spanned]) -> Vec<&[Spanned]> {
+    let is_separator = |(token, _): &Spanned| matches!(token, Token::Comma | Token::NewLine | Token::CloseBracket);
+    tokens.split(is_separator).filter(|setting| !setting.is_empty()).collect()
+}
+
+/// Whether the last of these options goes on with the names that follow it.
+fn lists<'a>(settings: &[&[Spanned]], choice: impl Fn(&str) -> Option<Choice<'a>>) -> bool {
+    let known = settings.iter().rev().find_map(|setting| match setting {
+        [(Token::Word(name), _), ..] => choice(name),
+        _ => None,
+    });
+    known.is_some_and(|choice| matches!(choice.value, Value::Names(_)))
 }
 
 /// Where the cursor is.
@@ -383,25 +406,27 @@ impl<'a> Context<'a> {
         }
     }
 
-    fn in_brackets(&self, settings: &[Spanned], grammar: &Grammar, source: &str) -> Vec<Completion> {
+    fn in_brackets(&self, given: &[Spanned], grammar: &Grammar, source: &str) -> Vec<Completion> {
         let is_separator = |(token, _): &Spanned| matches!(token, Token::Comma | Token::NewLine);
-        let start = settings.iter().rposition(is_separator).map_or(0, |last| last + 1);
+        let start = given.iter().rposition(is_separator).map_or(0, |last| last + 1);
         let changes: &[Choice] = if self.is_delta && !self.piece.is_header { &CHANGES } else { &[] };
         let lines: Vec<&str> = source.lines().collect();
         let tokens = tokens(&lines);
         let measures = measures(&pieces(&tokens), grammar);
         let choices = self.piece.choices(grammar, &measures);
-        let mut choices = choices.iter().chain(changes);
-        match &settings[start..] {
+        let choice = |name: &str| choices.iter().chain(changes).copied().find(|choice| choice.name == name);
+        match &given[start..] {
             [] => {
-                let is_given = |choice: &Choice| {
-                    settings.iter().any(|(token, _)| matches!(token, Token::Word(word) if word == choice.name))
+                let is_given = |choice: &&Choice| {
+                    given.iter().any(|(token, _)| matches!(token, Token::Word(word) if word == choice.name))
                 };
-                choices.filter(|choice| !is_given(choice)).map(option).collect()
+                let others = if lists(&settings(given), choice) { declared(source) } else { Vec::new() };
+                let names = others.into_iter().map(|name| completion(&name, "name", Category::Name, name.clone()));
+                let left = choices.iter().chain(changes).filter(|choice| !is_given(choice));
+                left.map(option).chain(names).collect()
             }
             [(Token::Word(name), _), (Token::Colon, _)] => {
-                let choice = choices.find(|choice| choice.name == name);
-                choice.map_or(Vec::new(), |choice| values(choice, source))
+                choice(name).map_or(Vec::new(), |choice| values(&choice, source))
             }
             _ => Vec::new(),
         }
@@ -440,7 +465,7 @@ fn option(choice: &Choice) -> Completion {
 
 fn values(choice: &Choice, source: &str) -> Vec<Completion> {
     let values: Vec<String> = match choice.value {
-        Value::Name(_) => declared(source),
+        Value::Name(_) | Value::Names(_) => declared(source),
         _ if *choice == grammar::ICON => {
             let aws = icons::aws_matches("").into_iter().map(|name| format!("aws/{name}"));
             icons::line_names().map(str::to_owned).chain(["none".to_owned()]).chain(aws).collect()

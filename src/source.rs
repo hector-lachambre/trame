@@ -4,6 +4,7 @@
 //! `service api "Order API" [icon: gateway]`. What the words mean is read elsewhere.
 
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
+use crate::kinds::Kind;
 use crate::model::Count;
 use crate::text::Fonts;
 
@@ -19,7 +20,10 @@ pub enum Token {
     Send,
     /// `--`, between two entities.
     Relation,
-    Count(Count),
+    /// How many take part in a relation, as it is written.
+    Count(&'static str),
+    /// A line of a class, up to its options: `+ area(): Float`.
+    Member(String),
     /// `..`, between two dates.
     Range,
     Comma,
@@ -86,6 +90,8 @@ pub enum Value {
     Word(&'static str),
     /// The name of an element, declared elsewhere.
     Name(&'static str),
+    /// One or several of them: `implements: Drawable, Printable`.
+    Names(&'static str),
     WordOrText(&'static str),
     /// One of these words.
     OneOf(&'static [&'static str]),
@@ -118,11 +124,19 @@ impl<'a> Choice<'a> {
         Self { name, value: Value::Number(example) }
     }
 
+    pub const fn names(name: &'a str, example: &'static str) -> Self {
+        Self { name, value: Value::Names(example) }
+    }
+
     fn example(&self) -> String {
         match self.value {
             Value::None => self.name.to_owned(),
             Value::Text => format!("{}: \"…\"", self.name),
-            Value::Word(example) | Value::Name(example) | Value::WordOrText(example) | Value::Number(example) => {
+            Value::Word(example)
+            | Value::Name(example)
+            | Value::Names(example)
+            | Value::WordOrText(example)
+            | Value::Number(example) => {
                 format!("{}: {example}", self.name)
             }
             Value::OneOf(words) => format!("{}: {}", self.name, words[0]),
@@ -139,7 +153,7 @@ pub fn read(source: &str) -> Result<Vec<Statement>> {
     let fonts = Fonts::new();
     for (token, span) in &tokens {
         // A name counts too: it is the title of what has no other.
-        if let Token::Text(text) | Token::Word(text) = token {
+        if let Token::Text(text) | Token::Word(text) | Token::Member(text) = token {
             fonts.check(text).map_err(|error| Diagnostic { span: Some(*span), ..error })?;
         }
     }
@@ -157,17 +171,25 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
     let first = tokens.len();
     let span = |start: usize, length: usize| Span { line: number, column: start + 1, length };
     let mut i = 0;
+    let mut in_members = holds_members(tokens);
     while i < chars.len() {
         let start = i;
         let rest = &chars[i..];
+        let is_first = matches!(tokens[first..].last(), None | Some((Token::OpenBrace, _)));
+        if in_members && is_first && starts_member(rest) {
+            let length = member_length(rest);
+            i += length;
+            tokens.push((Token::Member(rest[..length].iter().collect()), span(start, length)));
+            continue;
+        }
         // `1` is a count on its own, and the start of a word in `1st`.
         let count = Count::ALL.into_iter().find(|(symbol, _)| {
             let next = rest.get(symbol.len());
             starts_with(rest, symbol) && next.is_none_or(|c| c.is_whitespace() || *c == ']')
         });
-        if let Some((symbol, count)) = count {
+        if let Some((symbol, _)) = count {
             i += symbol.len();
-            tokens.push((Token::Count(count), span(start, symbol.len())));
+            tokens.push((Token::Count(symbol), span(start, symbol.len())));
             continue;
         }
         let (token, length) = match chars[i] {
@@ -198,7 +220,9 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
             c => return Err(Diagnostic::at(span(start, 1), format!("unexpected character `{c}`"))),
         };
         i += length;
+        let is_brace = matches!(token, Token::OpenBrace | Token::CloseBrace);
         tokens.push((token, span(start, length)));
+        in_members = if is_brace { holds_members(tokens) } else { in_members };
     }
     if tokens.len() > first {
         let line = tokens.split_off(first);
@@ -258,6 +282,70 @@ fn separated(line: Vec<Spanned>) -> Vec<Spanned> {
 
 fn follows_a_date(line: &[Spanned]) -> bool {
     matches!(line.last(), Some((Token::Word(word), _)) if is_number(word))
+}
+
+/// Whether the block that is open holds the members of a class, which have their own form.
+fn holds_members(tokens: &[Spanned]) -> bool {
+    let Some((Token::Word(kind), _)) = tokens.first() else { return false };
+    let Some(grammar) = Kind::named(kind).map(|kind| &kind.grammar).filter(|grammar| grammar.has_members) else {
+        return false;
+    };
+    let mut closed = 0;
+    let open = tokens.iter().rposition(|(token, _)| {
+        closed += usize::from(*token == Token::CloseBrace);
+        let is_open = *token == Token::OpenBrace && closed == 0;
+        closed -= usize::from(*token == Token::OpenBrace && closed > 0);
+        is_open
+    });
+    let Some(before) = open.map(|open| &tokens[..open]) else { return false };
+    // The options of the statement can take several lines.
+    let mut is_bracket = false;
+    let start = before.iter().rposition(|(token, _)| {
+        is_bracket = (is_bracket || *token == Token::CloseBracket) && *token != Token::OpenBracket;
+        !is_bracket && matches!(token, Token::NewLine | Token::OpenBrace | Token::CloseBrace)
+    });
+    let opener = before.get(start.map_or(0, |start| start + 1));
+    matches!(opener, Some((Token::Word(word), _)) if grammar.holds_fields(word))
+}
+
+/// Whether a member starts here. A `#` opens a comment, unless it is followed by a space and by what can only be a
+/// member: a name alone, or its parentheses, or a type in one word.
+fn starts_member(chars: &[char]) -> bool {
+    match chars[0] {
+        '#' => {
+            let rest: String = chars[1..].iter().collect();
+            let Some(member) = rest.strip_prefix(' ') else { return false };
+            let member = member.split(" #").next().unwrap_or_default();
+            let end = member.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(member.len());
+            let (name, after) = (&member[..end], member[end..].trim_start());
+            let is_type = |text: &str| {
+                let text = text.split(" [").next().unwrap_or_default().trim_end_matches([' ', '}']);
+                let words: Vec<&str> = text.split_whitespace().collect();
+                let goes_on =
+                    |word: &str| word.ends_with([',', '|', '&', '=', '<']) || word.starts_with(['|', '&', '=']);
+                words.windows(2).all(|pair| goes_on(pair[0]) || goes_on(pair[1]))
+            };
+            !name.is_empty()
+                && match after.chars().next() {
+                    None | Some('(' | '[' | '}') => true,
+                    Some(':') => is_type(&after[1..]),
+                    _ => false,
+                }
+        }
+        c => !c.is_whitespace() && c != '}',
+    }
+}
+
+/// A member goes on until its options, the end of the block or a comment.
+fn member_length(chars: &[char]) -> usize {
+    let is_end = |&at: &usize| match chars[at] {
+        '}' => true,
+        '[' | '#' => chars[at - 1].is_whitespace(),
+        _ => false,
+    };
+    let end = (1..chars.len()).find(is_end).unwrap_or(chars.len());
+    let spaces = chars[..end].iter().rev().take_while(|c| c.is_whitespace()).count();
+    end - spaces
 }
 
 /// Reads a text between double quotes, and tells how many characters it takes in the source.
@@ -605,9 +693,9 @@ impl Token {
                 symbol.map_or("->", |(symbol, ..)| symbol).to_owned()
             }
             // `*` rather than `0..*`.
-            Token::Count(count) => {
-                let symbols = Count::ALL.into_iter().filter(|(_, other)| other == count).map(|(symbol, _)| symbol);
-                symbols.min_by_key(|symbol| symbol.len()).unwrap_or_default().to_owned()
+            Token::Count(symbol) => {
+                let symbols = Count::ALL.into_iter().filter(|(_, other)| *other == count(symbol));
+                symbols.map(|(symbol, _)| symbol).min_by_key(|symbol| symbol.len()).unwrap_or_default().to_owned()
             }
             Token::Send => "->>".to_owned(),
             Token::Relation => "--".to_owned(),
@@ -618,11 +706,15 @@ impl Token {
     /// The characters of a word or of a count.
     fn written(&self) -> Option<&str> {
         match self {
-            Token::Word(word) => Some(word),
-            Token::Count(count) => Count::ALL.iter().find(|(_, known)| known == count).map(|(symbol, _)| *symbol),
+            Token::Word(word) | Token::Member(word) => Some(word),
+            Token::Count(symbol) => Some(symbol),
             _ => None,
         }
     }
+}
+
+fn count(symbol: &str) -> Count {
+    Count::ALL.into_iter().find(|(known, _)| *known == symbol).map(|(_, count)| count).expect("a known symbol")
 }
 
 /// A text between its double quotes.
@@ -663,6 +755,9 @@ impl Options {
     pub fn check(&self, owner: &str, choices: &[Choice]) -> Result<()> {
         for (index, setting) in self.0.iter().enumerate() {
             let Setting { name, span, value } = setting;
+            if self.is_listed(index, choices) {
+                continue;
+            }
             let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
                 let error = Diagnostic::at(*span, format!("`{name}` is not an option of {owner}"));
                 return Err(match closest(name, choices.iter().map(|choice| choice.name)) {
@@ -681,7 +776,7 @@ impl Options {
             match (choice.value, value) {
                 (Value::None, None)
                 | (Value::Text, Some((Token::Text(_), _)))
-                | (Value::Word(_) | Value::Name(_), Some((Token::Word(_), _)))
+                | (Value::Word(_) | Value::Name(_) | Value::Names(_), Some((Token::Word(_), _)))
                 | (Value::WordOrText(_), Some(_)) => {}
                 (Value::None, Some((_, at))) => {
                     return Err(Diagnostic::at(*at, format!("`{name}` has no value")).help(example()));
@@ -712,6 +807,22 @@ impl Options {
             }
         }
         Ok(())
+    }
+
+    /// Whether the option at `index` is one more name of the list that comes before it.
+    fn is_listed(&self, index: usize, choices: &[Choice]) -> bool {
+        let choice = |setting: &Setting| choices.iter().find(|choice| choice.name == setting.name);
+        let is_name = |setting: &Setting| setting.value.is_none() && choice(setting).is_none();
+        let opener = self.0[..index].iter().rfind(|setting| !is_name(setting));
+        is_name(&self.0[index]) && opener.and_then(choice).is_some_and(|choice| matches!(choice.value, Value::Names(_)))
+    }
+
+    /// The names that an option lists.
+    pub fn names(&self, name: &str, choices: &[Choice]) -> Vec<Word> {
+        let Some(index) = self.0.iter().position(|setting| setting.name == name) else { return Vec::new() };
+        let others = (index + 1..self.0.len()).take_while(|&other| self.is_listed(other, choices));
+        let others = others.map(|other| (self.0[other].name.clone(), self.0[other].span));
+        self.value(name).into_iter().chain(others).collect()
     }
 
     /// Each option as it is written, with its name.
@@ -778,6 +889,11 @@ impl Words {
         found
     }
 
+    /// Goes past what [`Words::peek`] shows.
+    pub fn skip(&mut self) {
+        self.position += 1;
+    }
+
     pub fn word(&mut self) -> Option<Word> {
         let Some((Token::Word(word), span)) = self.tokens.get(self.position) else { return None };
         self.position += 1;
@@ -809,9 +925,29 @@ impl Words {
     }
 
     pub fn count(&mut self) -> Option<Count> {
-        let Some(&Token::Count(count)) = self.peek() else { return None };
+        let Some(&Token::Count(symbol)) = self.peek() else { return None };
         self.position += 1;
-        Some(count)
+        Some(count(symbol))
+    }
+
+    /// How many take part in a relation, as it is written: `1`, `0..*`, `2..5`.
+    pub fn bounds(&mut self) -> Option<String> {
+        let is_bound = |token: &Token| match token {
+            Token::Word(word) => word.bytes().all(|b| b.is_ascii_digit()),
+            token => matches!(token, Token::Count(_)),
+        };
+        let token = |at: usize| self.tokens.get(self.position + at).map(|(token, _)| token);
+        let first = token(0).filter(|token| is_bound(token))?.written()?.to_owned();
+        let last = token(2).filter(|last| token(1) == Some(&Token::Range) && is_bound(last)).and_then(Token::written);
+        let (bounds, length) = last.map_or((first.clone(), 1), |last| (format!("{first}..{last}"), 3));
+        self.position += length;
+        Some(bounds)
+    }
+
+    pub fn member(&mut self) -> Option<Word> {
+        let Some((Token::Member(member), span)) = self.tokens.get(self.position) else { return None };
+        self.position += 1;
+        Some((member.clone(), *span))
     }
 
     /// `a, b, c`.

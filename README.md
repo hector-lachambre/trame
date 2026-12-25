@@ -124,6 +124,7 @@ The first word of a source is the kind of its diagram. Each page has a drawing a
 | [`tree`](docs/kinds/tree.md) | A hierarchy where each element has one parent |
 | [`mindmap`](docs/kinds/mindmap.md) | The ideas around one subject |
 | [`quadrant`](docs/kinds/quadrant.md) | Items on two axes, such as effort and value |
+| [`classes`](docs/kinds/classes.md) | The classes of a program, their members, inheritance and relations |
 
 <table>
   <tr>

@@ -35,6 +35,14 @@ pub enum Anchor {
     End,
 }
 
+/// A part of a line of text, in its own style.
+#[derive(Debug, Clone)]
+pub struct Run<'t> {
+    pub text: String,
+    pub style: Style,
+    pub color: &'t str,
+}
+
 /// What an entry of the legend explains.
 #[derive(Debug, Clone, Copy)]
 enum Sample {
@@ -154,7 +162,7 @@ impl<'a> Canvas<'a> {
 
     /// Writes a line of text. `at` is on the baseline.
     pub fn text(&mut self, text: &str, at: Point, style: Style, color: &str, anchor: Anchor) {
-        self.weights.insert(style.weight);
+        let face = self.face(style);
         let anchor = match anchor {
             Anchor::Start => "",
             Anchor::Middle => r#" text-anchor="middle""#,
@@ -162,13 +170,31 @@ impl<'a> Canvas<'a> {
         };
         let _ = writeln!(
             self.body,
-            r#"<text x="{}" y="{}" font-size="{}" font-weight="{}" fill="{color}"{anchor}>{}</text>"#,
+            r#"<text x="{}" y="{}" {face} fill="{color}"{anchor}>{}</text>"#,
             num(at.x),
             num(at.y),
-            num(style.size),
-            style.weight.css(),
             escape(text)
         );
+    }
+
+    /// Writes a line made of several parts, one after the other.
+    pub fn runs(&mut self, runs: &[Run], at: Point) {
+        if let [Run { text, style, color }] = runs {
+            return self.text(text, at, *style, color, Anchor::Start);
+        }
+        let _ = write!(self.body, r#"<text x="{}" y="{}" xml:space="preserve">"#, num(at.x), num(at.y));
+        for Run { text, style, color } in runs {
+            let face = self.face(*style);
+            let _ = write!(self.body, r#"<tspan {face} fill="{color}">{}</tspan>"#, escape(text));
+        }
+        self.body.push_str("</text>\n");
+    }
+
+    /// The attributes of a style, whose font goes in the document.
+    fn face(&mut self, style: Style) -> String {
+        self.weights.insert(style.weight);
+        let italic = if style.weight.is_italic() { r#" font-style="italic""# } else { "" };
+        format!(r#"font-size="{}" font-weight="{}"{italic}"#, num(style.size), style.weight.css())
     }
 
     /// Writes lines one under the other and returns the baseline that would come next.
@@ -203,7 +229,12 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn link_in(&mut self, link: &Link, color: &str, width: f64) {
-        let dash = if link.dashed { dash_pattern(link.length) } else { String::new() };
+        let pattern = match dashes(link.length).filter(|_| link.dashed) {
+            _ if !link.cuts.is_empty() => link.pattern(),
+            Some((_, gap)) => format!("{DASH} {}", num(gap)),
+            None => String::new(),
+        };
+        let dash = if pattern.is_empty() { pattern } else { format!(r#" stroke-dasharray="{pattern}""#) };
         let _ = writeln!(
             self.body,
             r#"<path d="{}" fill="none" stroke="{color}" stroke-width="{}"{dash}/>"#,
@@ -230,6 +261,18 @@ impl<'a> Canvas<'a> {
                 num(direction.to_degrees())
             );
         }
+    }
+
+    /// A symbol drawn around its tip, which points at `angle` degrees.
+    pub fn symbol(&mut self, data: &str, tip: Point, angle: f64, fill: &str, (color, width): (&str, f64)) {
+        let _ = writeln!(
+            self.body,
+            r#"<path d="{data}" transform="translate({} {}) rotate({})" fill="{fill}" stroke="{color}" stroke-width="{}"/>"#,
+            num(tip.x),
+            num(tip.y),
+            num(angle),
+            num(width)
+        );
     }
 
     /// Title, subtitle and legend. Returns the width of the drawing and where its content starts.
@@ -305,8 +348,9 @@ impl<'a> Canvas<'a> {
         for weight in &self.weights {
             let _ = write!(
                 out,
-                "@font-face{{font-family:{FONT_FAMILY};font-weight:{};src:url(data:font/woff2;base64,{}) format(\"woff2\")}}",
+                "@font-face{{font-family:{FONT_FAMILY};font-weight:{}{};src:url(data:font/woff2;base64,{}) format(\"woff2\")}}",
                 weight.css(),
+                if weight.is_italic() { ";font-style:italic" } else { "" },
                 STANDARD.encode(weight.woff2())
             );
         }
@@ -327,25 +371,66 @@ pub struct Link {
     heads: Vec<(Point, f64)>,
     /// Heads made of two strokes, for a message that waits for no answer.
     open: bool,
+    /// The parts hidden under another link, from the start of the line and in order.
+    cuts: Vec<(f64, f64)>,
 }
 
 impl Link {
     /// Straight lines joined by quarter circles of at most `radius`.
     pub fn angular(corners: &[Point], radius: f64, dashed: bool, both_ways: bool) -> Link {
         let (data, length) = bent(&shaft(corners, both_ways), radius, END_RUN);
-        Link { data, length, dashed, heads: heads(corners, both_ways), open: false }
+        Link { data, length, dashed, heads: heads(corners, both_ways), open: false, cuts: Vec::new() }
     }
 
     /// The same line with an open arrowhead.
     pub fn sent(corners: &[Point], radius: f64) -> Link {
         let (data, length) = bent(corners, radius, END_RUN);
-        Link { data, length, dashed: false, heads: heads(corners, false), open: true }
+        Link { data, length, dashed: false, heads: heads(corners, false), open: true, cuts: Vec::new() }
     }
 
     /// The same line without any arrowhead, kept straight over `end` at both ends.
     pub fn plain(corners: &[Point], radius: f64, end: f64) -> Link {
         let (data, length) = bent(corners, radius, end);
-        Link { data, length, dashed: false, heads: Vec::new(), open: false }
+        Link { data, length, dashed: false, heads: Vec::new(), open: false, cuts: Vec::new() }
+    }
+
+    /// The same line, dashed or not.
+    pub fn dashed(self, dashed: bool) -> Link {
+        Link { dashed, ..self }
+    }
+
+    /// The same line, hidden `reach` before and after each of these distances from its start.
+    pub fn interrupted(self, mut at: Vec<f64>, reach: f64) -> Link {
+        at.sort_by(f64::total_cmp);
+        let mut cuts: Vec<(f64, f64)> = Vec::new();
+        for (start, end) in at.into_iter().map(|at| ((at - reach).max(0.0), (at + reach).min(self.length))) {
+            match cuts.last_mut() {
+                // Nothing shorter than a dash is left between two of them.
+                Some(last) if start - last.1 < DASH => last.1 = end,
+                _ => cuts.push((start, end)),
+            }
+        }
+        Link { cuts, ..self }
+    }
+
+    /// The dashes and the gaps of the line, in turn. Each visible part has ink at both ends.
+    fn pattern(&self) -> String {
+        let mut pattern: Vec<f64> = Vec::new();
+        let mut start = 0.0;
+        for (stop, next) in self.cuts.iter().copied().chain([(self.length, self.length)]) {
+            let length = stop - start;
+            match dashes(length).filter(|_| self.dashed) {
+                Some((count, gap)) => {
+                    (1..count).for_each(|_| pattern.extend([DASH, gap]));
+                    pattern.push(DASH);
+                }
+                None => pattern.push(length),
+            }
+            pattern.push(next - stop);
+            start = next;
+        }
+        pattern.pop();
+        pattern.into_iter().map(num).collect::<Vec<_>>().join(" ")
     }
 
     /// A smooth curve through close points.
@@ -375,7 +460,7 @@ impl Link {
             let second = Point::new(b.x - tb.x * handle, b.y - tb.y * handle);
             let _ = write!(data, "C{} {} {}", pair(first), pair(second), pair(b));
         }
-        Link { data, length: length(&points), dashed, heads, open: false }
+        Link { data, length: length(&points), dashed, heads, open: false, cuts: Vec::new() }
     }
 }
 
@@ -430,14 +515,10 @@ fn trim_end(points: &mut Vec<Point>) {
     points[last] = points[last].lerp(points[last - 1], (left / distance).min(0.9));
 }
 
-/// Dashes fitted to the length, so that both ends of the line carry ink.
-fn dash_pattern(length: f64) -> String {
-    if length < 24.0 {
-        return String::new();
-    }
+/// How many dashes fit in a length, and the gap between them, so that both ends of the line carry ink.
+fn dashes(length: f64) -> Option<(usize, f64)> {
     let gaps = ((length - DASH) / DASH_PERIOD).round().max(1.0);
-    let gap = (length - DASH * (gaps + 1.0)) / gaps;
-    format!(r#" stroke-dasharray="{DASH} {}""#, num(gap))
+    (length >= 2.0 * DASH + 4.0).then(|| (gaps as usize + 1, (length - DASH * (gaps + 1.0)) / gaps))
 }
 
 fn pair(point: Point) -> String {
@@ -453,4 +534,20 @@ pub fn num(value: f64) -> String {
 
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dashes_are_spread_between_the_crossings() {
+        let line = [Point::new(0.0, 0.0), Point::new(100.0, 0.0)];
+        let link = |cuts: &[f64]| Link::plain(&line, 0.0, 0.0).dashed(true).interrupted(cuts.to_vec(), 10.0);
+        assert_eq!(link(&[41.0]).pattern(), "9 13 9 20 9 11 9 11 9");
+        // Two close crossings leave nothing between them.
+        assert_eq!(link(&[40.0, 62.0]).cuts, [(30.0, 72.0)]);
+        // A solid line stays whole on both sides.
+        assert_eq!(link(&[50.0]).dashed(false).pattern(), "40 20 40");
+    }
 }

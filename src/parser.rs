@@ -267,7 +267,7 @@ impl Builder {
             }
         };
         self.declare(&name, span, Endpoint::Node(self.diagram.nodes.len()))?;
-        let title = statement.text().unwrap_or_else(|| title_from(&name));
+        let title = statement.text().unwrap_or_else(|| self.title_from(&name));
         let node = Node {
             icon,
             description: statement.options.text("description"),
@@ -330,7 +330,7 @@ impl Builder {
                 frame
                     .map(|frame| frame.title)
                     .filter(|title| !title.is_empty())
-                    .map_or_else(|| title_from(&name), str::to_owned)
+                    .map_or_else(|| self.title_from(&name), str::to_owned)
             }),
             name,
             frame,
@@ -389,12 +389,24 @@ impl Builder {
         Ok(())
     }
 
-    /// Names are lower case words joined by hyphens.
+    fn title_from(&self, name: &str) -> String {
+        if self.grammar.has_identifiers { name.to_owned() } else { title_from(name) }
+    }
+
+    /// Names are lower case words joined by hyphens, unless they are those of a program.
     pub fn check_name(&self, name: &str, span: Span) -> Result<()> {
         if let Some(role) = self.grammar.disc(name) {
             let meaning = if role == Role::Start { "initial" } else { "final" };
             return Err(Diagnostic::at(span, format!("`{name}` is already the {meaning} state"))
                 .help("use it in a transition without declaring it, or give this one another name"));
+        }
+        if self.grammar.has_identifiers {
+            let is_valid = |c: char| c.is_alphanumeric() || c == '_';
+            if name.starts_with(char::is_alphabetic) && name.chars().all(is_valid) {
+                return Ok(());
+            }
+            return Err(Diagnostic::at(span, format!("`{name}` is not a valid name"))
+                .help("names are made of letters, digits and `_`, and start with a letter: `OrderLine`"));
         }
         let words_are_valid = name
             .split('-')

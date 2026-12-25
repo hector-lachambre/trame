@@ -1,0 +1,44 @@
+classes "Geometric shapes"
+
+class Drawing {
+  - name: String
+  + add(shape: Shape)
+  + remove(shape: Shape)
+}
+
+class Shape [abstract, highlight] {
+  # origin: Point
+  + area(): Float [abstract]
+  + perimeter(): Float [abstract]
+}
+
+class Circle [extends: Shape] {
+  - radius: Float
+  + diameter(): Float
+}
+
+class Rectangle [extends: Shape] {
+  - width: Float
+  - height: Float
+  + isSquare(): Boolean
+}
+
+class Ellipse [extends: Shape] {
+  - radiusX: Float
+  - radiusY: Float
+  + eccentricity(): Float
+}
+
+class Polygon [extends: Shape] {
+  - vertices: Point[]
+  + isConvex(): Boolean
+}
+
+class SvgRenderer {
+  - scale: Float
+  - precision: Integer
+  + render(shape: Shape): String
+}
+
+Drawing 0..* -- 0..* Shape "shapes" [aggregation]
+SvgRenderer ..> Shape

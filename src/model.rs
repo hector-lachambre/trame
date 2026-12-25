@@ -52,6 +52,8 @@ pub enum Role {
     Icon,
     /// A table of a data model, with its fields.
     Entity,
+    /// A class, an interface or an enumeration, with its members.
+    Class,
     /// What lasts, in a timeline.
     Period,
     /// A step in the life of an object.
@@ -110,6 +112,8 @@ pub struct Node {
     pub change: Option<Change>,
     /// What an entity is made of.
     pub fields: Vec<Field>,
+    /// What a class is made of.
+    pub class: Option<Class>,
     /// The relation of an entity with itself.
     pub own_relation: Option<Edge>,
     /// The transitions of a state to itself.
@@ -133,6 +137,7 @@ impl Node {
             highlighted: false,
             change: None,
             fields: Vec::new(),
+            class: None,
             own_relation: None,
             loops: Vec::new(),
             number: None,
@@ -155,6 +160,62 @@ pub struct Field {
     pub foreign: bool,
     pub change: Option<Change>,
     pub span: Span,
+}
+
+/// The content of a class, an interface or an enumeration.
+#[derive(Debug, Clone, Default)]
+pub struct Class {
+    /// What it is when it is not a class: `interface`.
+    pub stereotype: Option<&'static str>,
+    pub is_abstract: bool,
+    /// The values of an enumeration.
+    pub literals: Vec<String>,
+    pub attributes: Vec<Member>,
+    pub operations: Vec<Member>,
+}
+
+/// An attribute or an operation of a class.
+#[derive(Debug, Clone)]
+pub struct Member {
+    /// `+`, `-`, `#` or `~`.
+    pub visibility: Option<char>,
+    pub name: String,
+    /// Only an operation has some, even when there are none of them.
+    pub parameters: Option<Vec<Parameter>>,
+    pub kind: Option<String>,
+    pub is_abstract: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Parameter {
+    pub name: String,
+    pub kind: Option<String>,
+}
+
+/// The symbol at one end of a link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tip {
+    /// The parent of a class, or the interface it implements.
+    Triangle,
+    /// The whole in a composition, then in an aggregation.
+    FilledDiamond,
+    HollowDiamond,
+    /// Two strokes.
+    Open,
+}
+
+/// What stands at one end of a link: its symbol, how many take part, and what they are called.
+#[derive(Debug, Clone, Default)]
+pub struct End {
+    pub tip: Option<Tip>,
+    pub bounds: Option<String>,
+    pub role: Option<String>,
+}
+
+impl End {
+    pub fn with(tip: Tip) -> Self {
+        Self { tip: Some(tip), ..Self::default() }
+    }
 }
 
 /// How many instances of an entity take part in a relation.
@@ -219,6 +280,8 @@ pub struct Edge {
     pub relation: Option<Relation>,
     /// How much goes through it.
     pub quantity: Option<Quantity>,
+    /// What stands at both ends, in a kind whose links do not all end the same way.
+    pub ends: Option<Box<[End; 2]>>,
     pub change: Option<Change>,
     /// The same as for an element, in a kind that numbers its links.
     pub number: Option<usize>,
@@ -242,10 +305,16 @@ impl Edge {
             asynchronous: false,
             relation: None,
             quantity: None,
+            ends: None,
             change: None,
             number: None,
             span,
         }
+    }
+
+    /// Whether this symbol is drawn at its second end.
+    pub fn points_with(&self, tip: Tip) -> bool {
+        self.ends.as_deref().is_some_and(|[_, end]| end.tip == Some(tip))
     }
 }
 

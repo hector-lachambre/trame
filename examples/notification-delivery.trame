@@ -1,0 +1,44 @@
+classes "Notification delivery"
+
+interface Channel {
+  + send(message: Message): Receipt
+}
+class Message [highlight] {
+  - id: UUID
+  - body: String
+}
+class Template {
+  - name: String
+  + render(values: Map): String
+}
+class BaseChannel [abstract, implements: Channel] {
+  # retries: Integer
+  + send(message: Message): Receipt
+}
+class Email [extends: BaseChannel] {
+  - sender: Address
+}
+class TextMessage [extends: BaseChannel] {
+  - number: String
+}
+class Push [extends: BaseChannel]
+class Silent [implements: Channel]
+class Browser [extends: Push] {
+  - endpoint: Url
+}
+class Mobile [extends: Push] {
+  - token: String
+}
+class Receipt {
+  - sentAt: DateTime
+}
+enumeration Priority {
+  low
+  normal
+  high
+}
+
+Channel ..> Message
+Channel ..> Receipt "returns"
+Message 0..* -- 0..1 Template "layout"
+Message -- Priority

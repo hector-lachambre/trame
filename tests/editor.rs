@@ -76,6 +76,16 @@ fn an_option_proposes_its_values() {
 }
 
 #[test]
+fn a_class_proposes_the_ones_it_can_name() {
+    let source = "classes \"T\"\ninterface Port\nclass Shape\nenumeration Color {\n  red\n}\n";
+    assert_proposes(&format!("{source}class Circle [|"), &["extends", "implements", "abstract"], &["composition"]);
+    assert_proposes(&format!("{source}class Circle [extends: |]"), &["Shape"], &["highlight"]);
+    assert_proposes(&format!("{source}class Circle [implements: |]"), &["Port"], &["highlight"]);
+    assert_proposes(&format!("{source}Shape -- Port [|"), &["composition", "aggregation"], &["extends"]);
+    assert_proposes(&format!("{source}class Circle {{\n  # origin(): Point [|"), &["abstract"], &["extends"]);
+}
+
+#[test]
 fn texts_and_comments_are_free() {
     assert_eq!(labels(&format!("{SHOP}service x \"an |")), Vec::<String>::new());
     assert_eq!(labels(&format!("{SHOP}# the |")), Vec::<String>::new());
@@ -116,6 +126,8 @@ fn a_name_is_found_everywhere() {
     assert_eq!(places("sankey \"T\"\nnode a\nnode b\na -> b 1|2\n"), []);
     assert_eq!(places("tree \"T\"\nnode a {\n  node b|\n}"), [(3, 8, true)]);
     assert_eq!(places("mindmap \"T\"\nidea a { idea b|  idea c }"), [(2, 15, true)]);
+    let classes = "classes \"T\"\ninterface A\ninterface B|\nclass C [implements: A, B]\nC 1 -- 0..* B \"B\"";
+    assert_eq!(places(classes), [(3, 11, true), (4, 25, false), (5, 13, false)]);
     assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
 }
 

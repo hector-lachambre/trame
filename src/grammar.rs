@@ -38,6 +38,10 @@ pub struct Grammar {
     pub is_nested: bool,
     /// The options of a field, for a kind whose elements hold some between their braces.
     pub fields: &'static [Choice<'static>],
+    /// Whether these fields are the members of a class, written as in UML: `+ total(): Money`.
+    pub has_members: bool,
+    /// Whether the names are those of a program, drawn as they are written: `OrderLine`.
+    pub has_identifiers: bool,
     /// What to write instead of a statement that this kind does not have.
     pub hints: &'static [(&'static str, &'static str)],
     /// The words that stand for the start and the end in the links. Nothing declares them.
@@ -160,6 +164,8 @@ impl Grammar {
         link: Some((parser::link, &[])),
         is_nested: false,
         fields: &[],
+        has_members: false,
+        has_identifiers: false,
         hints: &[],
         discs: &[],
         own_link: OwnLink::Refused,
@@ -183,6 +189,11 @@ impl Grammar {
     /// The statement that gives options to others.
     pub fn measures(&self) -> Option<&'static str> {
         self.keywords().find_map(|keyword| keyword.measures)
+    }
+
+    /// Whether the block that this word opens holds fields.
+    pub fn holds_fields(&self, word: &str) -> bool {
+        !self.fields.is_empty() && self.keyword(word).is_some_and(|keyword| matches!(keyword.meaning, Meaning::Own(_)))
     }
 
     /// The words that declare an element.

@@ -10,6 +10,7 @@ use super::families::node_links;
 use super::place::{hubs, parallels, passages};
 use super::profile::Flow;
 use super::tracks::{Area, Axis, Range, TrackGrid};
+use super::trunks::Trunks;
 use crate::geometry::Side;
 use crate::model::{Diagram, Endpoint, NodeId, Role};
 use crate::shapes::keeps_own_size;
@@ -30,6 +31,8 @@ const EXCURSION: u32 = 30;
 const MISALIGNED: u32 = 45;
 const WANDERING: u32 = 30;
 const WRONG_GATE: u32 = 400;
+/// A branch that leaves its trunk, or that reaches it by another side than the others.
+const STRAY: u32 = 3000;
 const PASSES: usize = 4;
 
 /// The tiles a link goes through, and the sides it leaves from and arrives at.
@@ -79,6 +82,17 @@ struct Router<'a> {
     usage: Vec<Usage>,
     /// Links that are the way in or out of a group, through one of its discs.
     passing: Vec<usize>,
+    trunks: Trunks,
+    /// What the link that is searched has to join, when it is the branch of a trunk.
+    trunk: Option<Trunk>,
+}
+
+/// The way of the other branches: each tile, with the direction of travel.
+#[derive(Default)]
+struct Trunk {
+    steps: HashSet<(usize, Side)>,
+    /// The last tile, under the element that they reach.
+    door: Option<usize>,
 }
 
 /// What a way of routing the links puts before the rest.
@@ -129,6 +143,7 @@ pub fn route(diagram: &Diagram, grid: &TrackGrid, preference: Preference) -> Opt
             if let Some(route) = &routes[e] {
                 router.count(route, false);
             }
+            router.trunk = router.trunk_of(e, &routes);
             let sides = router.taken_sides(&edges, &routes, e);
             let discs = if router.passing.contains(&e) { [Some(links[e].0), Some(links[e].1)] } else { [None; 2] };
             let route = router.search(edges[e].from, edges[e].to, &sides, discs)?;
@@ -204,6 +219,8 @@ impl<'a> Router<'a> {
             title_corner,
             usage: vec![Usage::default(); width * height],
             passing: passages(diagram).into_iter().flat_map(|(before, after)| [before, after]).collect(),
+            trunks: Trunks::new(diagram),
+            trunk: None,
         }
     }
 
@@ -227,6 +244,26 @@ impl<'a> Router<'a> {
             };
             (self.gates[a], self.gates[b]) = (gate, gate);
         }
+    }
+
+    fn trunk_of(&self, link: usize, routes: &[Option<Route>]) -> Option<Trunk> {
+        self.trunks.of(link)?;
+        let mut trunk = Trunk::default();
+        let others = routes.iter().enumerate().filter(|&(other, _)| other != link && self.trunks.join(other, link));
+        for route in others.filter_map(|(_, route)| route.as_ref()) {
+            let tiles = route.tiles.iter().map(|&(x, y)| y * self.width + x);
+            trunk.door = tiles.clone().next_back();
+            trunk.steps.extend(tiles.zip(route.directions.iter().copied()));
+        }
+        Some(trunk)
+    }
+
+    /// A branch goes up from its element, and reaches the bottom of the other one where the others do.
+    fn branch_cost(&self, (x, y): (usize, usize), side: Side, is_exit: bool) -> u32 {
+        let Some(trunk) = &self.trunk else { return 0 };
+        let is_expected = side == if is_exit { Side::Top } else { Side::Bottom };
+        let is_shared = is_exit || trunk.door.is_none_or(|door| door == y * self.width + x);
+        if is_expected && is_shared { 0 } else { STRAY }
     }
 
     fn gate_cost(&self, endpoint: Endpoint, side: Side, is_exit: bool) -> u32 {
@@ -272,7 +309,8 @@ impl<'a> Router<'a> {
     /// How many other links already hold each side of both ends.
     fn taken_sides(&self, edges: &[&crate::model::Edge], routes: &[Option<Route>], current: usize) -> TakenSides {
         let mut taken = [([0; 4], None); 2];
-        for (e, route) in routes.iter().enumerate().filter(|(e, _)| *e != current) {
+        let others = |&(e, _): &(usize, &Option<Route>)| e != current && !self.trunks.join(e, current);
+        for (e, route) in routes.iter().enumerate().filter(others) {
             let Some(route) = route else { continue };
             for (endpoint, side) in [(edges[e].from, route.exit()), (edges[e].to, route.entry())] {
                 for (slot, own) in [edges[current].from, edges[current].to].into_iter().enumerate() {
@@ -312,7 +350,8 @@ impl<'a> Router<'a> {
                     + self.enter_cost(x, y, side)
                     + self.wander_cost(x, y, side, ends)
                     + excursion(x, y)
-                    + self.misaligned(inner[0], (x, y), side);
+                    + self.misaligned(inner[0], (x, y), side)
+                    + self.branch_cost((x, y), side, true);
                 if !self.blocked[y * self.width + x] && cost < best[state] {
                     best[state] = cost;
                     queue.push(Reverse((cost, state)));
@@ -323,7 +362,8 @@ impl<'a> Router<'a> {
         for side in Side::ALL {
             let cost = self.side_cost(to, target, source, side, &taken[1]) + self.gate_cost(to, side, false);
             for (x, y) in self.doors(to, side) {
-                goals[index(x, y, side.opposite())] = cost + self.misaligned(inner[1], (x, y), side);
+                goals[index(x, y, side.opposite())] =
+                    cost + self.misaligned(inner[1], (x, y), side) + self.branch_cost((x, y), side, false);
             }
         }
 
@@ -400,6 +440,10 @@ impl<'a> Router<'a> {
         let area = self.area(endpoint);
         let fills_its_cells = matches!(endpoint, Endpoint::Node(node) if !keeps_own_size(&self.diagram.nodes[node]));
         let across = |range: Range, axis: &Axis| -> Vec<usize> {
+            // In the middle of several cells, a box that keeps its own size may not reach any of the others.
+            if !fills_its_cells && matches!(endpoint, Endpoint::Node(_)) {
+                return vec![usize::midpoint(range.first, range.last)];
+            }
             (range.first..=range.last).filter(|&track| fills_its_cells || axis.is_cell(track)).collect()
         };
         match side {
@@ -412,6 +456,9 @@ impl<'a> Router<'a> {
 
     fn enter_cost(&self, x: usize, y: usize, side: Side) -> u32 {
         let tile = y * self.width + x;
+        if self.trunk.as_ref().is_some_and(|trunk| trunk.steps.contains(&(tile, side))) {
+            return 1;
+        }
         let usage = self.usage[tile];
         let (axis, track, along, across) = if side.is_horizontal() {
             (&self.grid.x, x, usage.horizontal, usage.vertical)

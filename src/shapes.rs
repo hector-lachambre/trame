@@ -1,5 +1,6 @@
 //! The shape of each role: how much room its text needs, where links touch it, what outlines it.
 
+use crate::classifier::Body;
 use crate::geometry::{Point, Rect, Side, Size};
 use crate::loops;
 use crate::model::{Diagram, Endpoint, Node, Role};
@@ -31,6 +32,8 @@ pub struct Content {
     pub name: Vec<String>,
     pub description: Vec<String>,
     pub description_style: Style,
+    /// What stands under the name of a class.
+    pub body: Body,
     pub size: Size,
 }
 
@@ -81,7 +84,7 @@ impl<'t> Paint<'t> {
 /// Elements that keep their own size in the middle of their cell instead of filling it.
 pub fn keeps_own_size(node: &Node) -> bool {
     is_frameless(node)
-        || matches!(node.role, Role::Event | Role::Decision | Role::Icon | Role::Entity)
+        || matches!(node.role, Role::Event | Role::Decision | Role::Icon | Role::Entity | Role::Class)
         || node.role.is_disc()
 }
 
@@ -146,6 +149,7 @@ pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> C
         | Role::Person
         | Role::External
         | Role::Entity
+        | Role::Class
         | Role::Period
         | Role::Component
         | Role::Item => boxed(Size { width: narrowest, height }, 20.0),
@@ -164,7 +168,7 @@ pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> C
             Size { width: ceil8(DIAMOND.width * scale), height: ceil8(DIAMOND.height * scale) }
         }
     };
-    Content { name, description, description_style, size }
+    Content { name, description, description_style, body: Body::default(), size }
 }
 
 /// Questions weigh the same, so every decision takes the size of the largest one.
