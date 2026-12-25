@@ -224,7 +224,6 @@ fn handle(path: &Path, source: &str, action: impl FnOnce(&str) -> trame::Result<
 }
 
 fn watch(build: &Build) -> bool {
-    build.run();
     let (sender, events) = mpsc::channel();
     let watched = notify::recommended_watcher(sender).and_then(|mut watcher| {
         for path in &build.sources {
@@ -241,17 +240,17 @@ fn watch(build: &Build) -> bool {
             return false;
         }
     };
-    let is_source = |event: &notify::Event| {
+    let is_source = |event: notify::Event| {
         !event.kind.is_access()
             && event.paths.iter().any(|p| build.sources.iter().any(|s| s.file_name() == p.file_name()))
     };
+    // What is saved from now on is not lost, even during this first build.
+    build.run();
     while let Ok(event) = events.recv() {
-        // One save sends several events: wait for them to settle.
-        let mut changed = event.is_ok_and(|event| is_source(&event));
-        while let Ok(event) = events.recv_timeout(Duration::from_millis(60)) {
-            changed |= event.is_ok_and(|event| is_source(&event));
-        }
-        if changed {
+        if event.is_ok_and(is_source) {
+            // One save sends several events: one build answers all those of the next moment.
+            std::thread::sleep(Duration::from_millis(60));
+            events.try_iter().for_each(drop);
             build.run();
         }
     }
