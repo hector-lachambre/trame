@@ -615,8 +615,8 @@ impl<'a> Dimensioner<'a> {
             return 1_000.0;
         }
         let on_vertex = |is_end: bool, end| is_end && shapes::is_decision(self.diagram, end);
-        // In a swimlane, a decision has a single link on each vertex, which goes right to its tip.
-        if self.grid.flow.is_some() && (on_vertex(segment.first, from) || on_vertex(segment.last, to)) {
+        // A decision has a single line on each vertex, which goes right to its tip.
+        if on_vertex(segment.first, from) || on_vertex(segment.last, to) {
             return 1_000.0;
         }
         if is_straight { 3.0 } else { 1.0 }
@@ -1024,29 +1024,32 @@ fn spread(ranks: &[f64], weights: &[f64]) -> Vec<f64> {
 
 type Run = (Point, Point);
 
-/// The pieces of every two links, without the branches of a same trunk.
-fn pairs<'a>(links: &'a [Vec<Point>], trunks: Option<&'a Trunks>) -> impl Iterator<Item = (Run, Run)> + 'a {
+/// The pieces of every two links, without the ones that are `joined`.
+fn pairs<'a>(
+    links: &'a [Vec<Point>],
+    joined: impl Fn(usize, usize) -> bool + Copy + 'a,
+) -> impl Iterator<Item = (Run, Run)> + 'a {
     links.iter().enumerate().flat_map(move |(i, a)| {
         let others = links.iter().enumerate().skip(i + 1);
         others
-            .filter(move |&(j, _)| !trunks.is_some_and(|trunks| trunks.join(i, j)))
+            .filter(move |&(j, _)| !joined(i, j))
             .map(|(_, link)| link)
             .flat_map(move |b| a.windows(2).flat_map(move |s| b.windows(2).map(move |t| ((s[0], s[1]), (t[0], t[1])))))
     })
 }
 
 pub fn count_crossings(links: &[Vec<Point>]) -> usize {
-    pairs(links, None).filter(|(a, b)| crossing(*a, *b).is_some()).count()
+    pairs(links, |_, _| false).filter(|(a, b)| crossing(*a, *b).is_some()).count()
 }
 
 pub fn crossings(links: &[Vec<Point>], trunks: &Trunks) -> usize {
-    pairs(links, Some(trunks)).filter(|(a, b)| crossing(*a, *b).is_some()).count()
+    pairs(links, |i, j| trunks.are_branches(i, j)).filter(|(a, b)| crossing(*a, *b).is_some()).count()
 }
 
 /// Pairs of parallel segments that run on top of each other.
 fn collinear(links: &[Vec<Point>], trunks: &Trunks) -> usize {
     let overlap = |a: (f64, f64), b: (f64, f64)| a.0.max(a.1).min(b.0.max(b.1)) - a.0.min(a.1).max(b.0.min(b.1)) > 0.5;
-    pairs(links, Some(trunks))
+    pairs(links, |i, j| trunks.join(i, j))
         .filter(|((a, b), (c, d))| {
             let flat = (a.y - b.y).abs() < 0.5 && (c.y - d.y).abs() < 0.5 && (a.y - c.y).abs() < 10.0;
             let upright = (a.x - b.x).abs() < 0.5 && (c.x - d.x).abs() < 0.5 && (a.x - c.x).abs() < 10.0;
