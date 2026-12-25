@@ -4,6 +4,7 @@
 //! once for lanes that lie across the page and once for lanes that stand side by side, and the real drawings
 //! decide, as for any other graph.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashSet};
 
 use super::Layout;
@@ -139,6 +140,8 @@ pub struct Problem<'a> {
     parallels: Vec<(NodeId, NodeId)>,
     /// Two links from an element inside its lane: the first one ends there, the process goes on with the second one.
     endings: Vec<(usize, usize)>,
+    /// For each element where a way back starts, the links of the process to it and from it.
+    crossroads: Vec<(Vec<usize>, Vec<usize>)>,
     /// For each element, itself and everything that the process reaches from it.
     after: Vec<BTreeSet<NodeId>>,
 }
@@ -156,6 +159,7 @@ impl<'a> Problem<'a> {
             flow,
             earliest: layers(diagram.nodes.len(), &links, &backward),
             endings: endings(&links, &lanes, &returning),
+            crossroads: crossroads(&links, &backward, &returning),
             returning,
             lanes,
             parallels: parallels(diagram, &links),
@@ -406,10 +410,28 @@ impl<'a> Problem<'a> {
                 (false, _) => 0.0,
             }
         };
-        // Two handovers in a row at the same step: the process would read across the lanes.
+        // Where a way back starts, the process goes straight through, so that the way back is the one that turns.
+        let is_through = |link: usize, next: usize| {
+            let ((from, to), (_, after)) = (self.links[link], self.links[next]);
+            let line = |node: NodeId| (self.lanes[node], places[node].row);
+            let turns = (line(from).cmp(&line(to)), line(to).cmp(&line(after)));
+            match (steps(link), steps(next)) {
+                (0, 0) => turns.0 == turns.1,
+                (first, second) => first > 0 && second > 0 && turns == (Ordering::Equal, Ordering::Equal),
+            }
+        };
+        let is_blocked = |(into, out): &&(Vec<usize>, Vec<usize>)| {
+            !into.iter().any(|&link| out.iter().any(|&next| is_through(link, next)))
+        };
+        // Two other handovers in a row at the same step: the process would read across the lanes.
         let level = |link: usize| !self.backward[link] && steps(link) == 0;
+        let is_held = |link: usize, next: usize| {
+            let holds = |(into, out): &(Vec<usize>, Vec<usize>)| into.contains(&link) && out.contains(&next);
+            self.crossroads.iter().any(holds) && is_through(link, next)
+        };
         let falls = (0..self.links.len()).filter(|&link| level(link)).flat_map(|link| {
-            (0..self.links.len()).filter(move |&next| self.links[next].0 == self.links[link].1 && level(next))
+            (0..self.links.len())
+                .filter(move |&next| self.links[next].0 == self.links[link].1 && level(next) && !is_held(link, next))
         });
         // Parallel elements stand on one line, along the process or across it.
         let scattered =
@@ -417,6 +439,15 @@ impl<'a> Problem<'a> {
         // The process goes straight on, and what ends there steps aside.
         let ahead = |link: usize| steps(link) > 0 && places[self.links[link].0].row == places[self.links[link].1].row;
         let sidelined = |&&(ending, onward): &&(usize, usize)| ahead(ending) && !ahead(onward);
+        // Read first, the start of a way back would pass for a step of the process.
+        let hasty = |link: usize| {
+            let (own, (_, node)) = (|other: NodeId| places[other], self.links[link]);
+            let comes_later =
+                |&other: &NodeId| self.lanes[other] == self.lanes[node] && self.earliest[other] < self.earliest[node];
+            let is_first = |other: &NodeId| own(node).step < own(*other).step || own(node).row < own(*other).row;
+            (0..places.len()).filter(comes_later).filter(is_first).count()
+        };
+        let hasty = (0..self.links.len()).filter(|&link| self.returning[link]).map(hasty).sum::<usize>();
         // Whatever nothing leads to belongs to the first step.
         let first = places.iter().map(|place| place.step).min().unwrap_or(0);
         let waits = places.iter().zip(&self.earliest).filter(|(_, earliest)| **earliest == 0);
@@ -426,6 +457,8 @@ impl<'a> Problem<'a> {
             + 50.0 * falls.count() as f64
             + 60.0 * self.parallels.iter().filter(scattered).count() as f64
             + 40.0 * self.endings.iter().filter(sidelined).count() as f64
+            + 60.0 * self.crossroads.iter().filter(is_blocked).count() as f64
+            + 60.0 * hasty as f64
             + 20.0 * f64::from(self.spare_rows(places))
             + 6.0 * waits.map(|(place, _)| f64::from(place.step - first)).sum::<f64>()
     }
@@ -516,6 +549,19 @@ fn endings(links: &[(NodeId, NodeId)], lanes: &[GroupId], returning: &[bool]) ->
         onward.iter().copied().filter(same).map(move |onward| (ending, onward)).collect::<Vec<_>>()
     };
     ending.iter().flat_map(siblings).collect()
+}
+
+/// The links of the process to each element that also leads to a step that only goes back, and the ones from it.
+fn crossroads(links: &[(NodeId, NodeId)], backward: &[bool], returning: &[bool]) -> Vec<(Vec<usize>, Vec<usize>)> {
+    let onward = |link: &usize| !backward[*link] && !returning[*link];
+    let around = |node: NodeId| {
+        let of = |end: fn(&(NodeId, NodeId)) -> NodeId| {
+            (0..links.len()).filter(onward).filter(|&link| end(&links[link]) == node).collect::<Vec<_>>()
+        };
+        (of(|link| link.1), of(|link| link.0))
+    };
+    let starts: BTreeSet<NodeId> = (0..links.len()).filter(|&link| returning[link]).map(|link| links[link].0).collect();
+    starts.into_iter().map(around).filter(|(into, out)| !into.is_empty() && !out.is_empty()).collect()
 }
 
 /// An element, and all the ones that a path leads to without going back.

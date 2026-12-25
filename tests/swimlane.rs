@@ -6,7 +6,7 @@ use std::fmt::Write;
 use std::ops::Range;
 use std::path::Path;
 
-use common::Random;
+use common::{Random, in_order, spans};
 use trame::{Compiled, Options, compile, grid};
 
 const CLAIM: &str = "swimlane \"Expense claim\"
@@ -77,30 +77,6 @@ fn a_process_goes_one_way_from_step_to_step() {
     assert_eq!(drawn(&format!("{start}x ..> y"), &Options::default()).warnings.len(), 1);
 }
 
-/// The rows and the columns that each lane covers in a grid.
-fn spans(grid: &str, lanes: &[&[&str]]) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
-    let rows: Vec<Vec<&str>> =
-        grid.lines().filter(|line| line.starts_with("  ")).map(|line| line.split_whitespace().collect()).collect();
-    let cells = |lane: &&[&str]| {
-        let lane = lane.to_vec();
-        let named = move |(_, name): &(usize, &&str)| lane.contains(*name);
-        let cells = rows.iter().enumerate().flat_map(move |(y, row)| {
-            let found: Vec<_> = row.iter().enumerate().filter(&named).map(|(x, _)| (x, y)).collect();
-            found
-        });
-        cells.collect::<Vec<_>>()
-    };
-    let span = |values: Vec<usize>| *values.iter().min().unwrap()..values.iter().max().unwrap() + 1;
-    let along = |pick: fn(&(usize, usize)) -> usize| {
-        lanes.iter().map(|lane| span(cells(lane).iter().map(pick).collect())).collect::<Vec<_>>()
-    };
-    (along(|cell| cell.1), along(|cell| cell.0))
-}
-
-fn in_order(spans: &[Range<usize>]) -> bool {
-    spans.windows(2).all(|pair| pair[0].end <= pair[1].start)
-}
-
 #[test]
 fn a_short_process_reads_from_left_to_right() {
     let (rows, columns) = spans(&grid(CLAIM, &Options::default()).unwrap(), &LANES);
@@ -108,6 +84,13 @@ fn a_short_process_reads_from_left_to_right() {
     // The claim goes from its first step to its last one, and the correction waits for the decision.
     assert_eq!(columns[0].start, 0);
     assert!(columns[2].end > columns[1].end, "{columns:?}");
+    // It goes straight through the decision, and the step that only leads back stands aside, after the first one.
+    let (_, columns) =
+        spans(&grid(CLAIM, &Options::default()).unwrap(), &[&["submit"], &["approve"], &["pay"], &["correct"]]);
+    assert!(
+        columns[..3].iter().all(|column| *column == columns[0]) && columns[3].start > columns[0].start,
+        "{columns:?}"
+    );
     assert_eq!(rows[1].len(), 1, "a lane is as high as it needs");
 }
 

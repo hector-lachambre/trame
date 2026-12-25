@@ -41,6 +41,9 @@ A process reads from left to right, and its lanes lie one above the other. When 
 compiler places the lanes side by side and the process reads downward. In a `grid`, give each lane its own rows for the first
 layout, or its own columns for the second one.
 
+The process goes straight through a decision that can send it back when there is room for it, and the step that only
+leads back stands aside.
+
 A `phase` names a part of the process, across the lanes:
 
 ![Opening bike stations](../../examples/bike-stations.svg)

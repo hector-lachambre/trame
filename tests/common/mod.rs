@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use std::ops::Range;
 use std::path::Path;
 
 use resvg::tiny_skia::{Pixmap, Transform};
@@ -145,4 +146,28 @@ pub fn drawn(source: &str) -> Result<String, String> {
     let is_comparison = source.split(']').next().is_some_and(|header| header.contains("delta"));
     let problems = unreadable(&svg, is_comparison);
     if problems.is_empty() { Ok(svg) } else { Err(format!("{}\n{source}", problems.join("\n"))) }
+}
+
+/// The rows and the columns that each set of elements covers in a grid.
+pub fn spans(grid: &str, sets: &[&[&str]]) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+    let rows: Vec<Vec<&str>> =
+        grid.lines().filter(|line| line.starts_with("  ")).map(|line| line.split_whitespace().collect()).collect();
+    let cells = |set: &&[&str]| {
+        let set = set.to_vec();
+        let named = move |(_, name): &(usize, &&str)| set.contains(*name);
+        let cells = rows.iter().enumerate().flat_map(move |(y, row)| {
+            let found: Vec<_> = row.iter().enumerate().filter(&named).map(|(x, _)| (x, y)).collect();
+            found
+        });
+        cells.collect::<Vec<_>>()
+    };
+    let span = |values: Vec<usize>| *values.iter().min().unwrap()..values.iter().max().unwrap() + 1;
+    let along = |pick: fn(&(usize, usize)) -> usize| {
+        sets.iter().map(|set| span(cells(set).iter().map(pick).collect())).collect::<Vec<_>>()
+    };
+    (along(|cell| cell.1), along(|cell| cell.0))
+}
+
+pub fn in_order(spans: &[Range<usize>]) -> bool {
+    spans.windows(2).all(|pair| pair[0].end <= pair[1].start)
 }

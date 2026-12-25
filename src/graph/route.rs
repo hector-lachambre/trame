@@ -23,6 +23,8 @@ const SIDEWAYS_EXIT: u32 = 34;
 const AWAY_EXIT: u32 = 90;
 const SHARED_SIDE: u32 = 6;
 const SHARED_VERTEX: u32 = 900;
+/// Two links between a decision and one step read as one round trip.
+const ROUND_TRIP: u32 = 120;
 const TITLE_STRIP: u32 = 60;
 const OFF_AXIS: u32 = 60;
 const UNMATCHED: u32 = 50;
@@ -169,7 +171,7 @@ fn distance(a: Area, b: Area) -> usize {
     gap(a.x, b.x) + gap(a.y, b.y)
 }
 
-/// For both ends of a link: the links already on each side, and the side its parallel branch uses there.
+/// For both ends of a link: the cost of the links already on each side, and the side its parallel branch uses there.
 type TakenSides = [([u32; 4], Option<Side>); 2];
 
 impl<'a> Router<'a> {
@@ -306,16 +308,17 @@ impl<'a> Router<'a> {
         }
     }
 
-    /// How many other links already hold each side of both ends.
+    /// What the other links that hold each side of both ends cost.
     fn taken_sides(&self, edges: &[&crate::model::Edge], routes: &[Option<Route>], current: usize) -> TakenSides {
         let mut taken = [([0; 4], None); 2];
         let others = |&(e, _): &(usize, &Option<Route>)| e != current && !self.trunks.join(e, current);
         for (e, route) in routes.iter().enumerate().filter(others) {
             let Some(route) = route else { continue };
+            let is_round_trip = edges[e].from == edges[current].to && edges[e].to == edges[current].from;
             for (endpoint, side) in [(edges[e].from, route.exit()), (edges[e].to, route.entry())] {
                 for (slot, own) in [edges[current].from, edges[current].to].into_iter().enumerate() {
                     if own == endpoint {
-                        taken[slot].0[side as usize] += 1;
+                        taken[slot].0[side as usize] += self.share_cost(own, is_round_trip);
                         if self.branches.contains(&(e.min(current), e.max(current))) {
                             taken[slot].1 = Some(side);
                         }
@@ -324,6 +327,20 @@ impl<'a> Router<'a> {
             }
         }
         taken
+    }
+
+    /// The cost of a side of an element that another link already holds.
+    fn share_cost(&self, endpoint: Endpoint, is_round_trip: bool) -> u32 {
+        match endpoint {
+            Endpoint::Node(node) if is_pointed(self.diagram.nodes[node].role) => {
+                if is_round_trip {
+                    ROUND_TRIP
+                } else {
+                    SHARED_VERTEX
+                }
+            }
+            _ => SHARED_SIDE,
+        }
     }
 
     /// `inner` holds the elements inside both ends that the link should be in line with, when they are groups.
@@ -530,12 +547,10 @@ impl<'a> Router<'a> {
             (_, true) => AWAY_EXIT,
             _ => SIDEWAYS_EXIT,
         };
-        let pointed = matches!(endpoint, Endpoint::Node(n) if is_pointed(self.diagram.nodes[n].role));
-        let share = if pointed { SHARED_VERTEX } else { SHARED_SIDE };
         // Parallel branches meet an element on the same side, or face each other.
         let is_matched = taken.1.is_none_or(|branch| branch.is_horizontal() == side.is_horizontal());
         let unmatched = if is_matched { 0 } else { UNMATCHED };
-        direction + unmatched + share * taken.0[side as usize] + self.off_axis(endpoint, own, other, side)
+        direction + unmatched + taken.0[side as usize] + self.off_axis(endpoint, own, other, side)
     }
 
     /// The neighbours of a hub at its corners go above or below it, and those beside it use its sides.
