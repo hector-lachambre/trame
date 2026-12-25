@@ -85,6 +85,8 @@ pub struct Needs {
     pub nodes: Vec<Size>,
     /// Whether a node keeps its own size inside its cell. The others share the size of their row and column.
     pub own_size: Vec<bool>,
+    /// The empty part of each node, above what it shows.
+    pub headrooms: Vec<f64>,
     pub labels: Vec<Option<Size>>,
     /// The same labels on two lines, for the ones that can stand so beside an upright link.
     pub narrow_labels: Vec<Option<Size>>,
@@ -206,6 +208,8 @@ pub struct Dimensioner<'a> {
     /// Preferred size of each channel that no frame goes through.
     gaps_x: Vec<f64>,
     gaps_y: Vec<f64>,
+    /// Whether the rows lose what is empty at their top.
+    is_closed: bool,
 }
 
 impl<'a> Dimensioner<'a> {
@@ -239,9 +243,16 @@ impl<'a> Dimensioner<'a> {
             hubs: hubs(diagram),
             gaps_x,
             gaps_y,
+            is_closed: false,
         };
         dimensioner.initial_order();
         dimensioner
+    }
+
+    /// Removes what is empty at the top of the rows, if anything is. A finishing touch: compositions are compared without it.
+    pub fn close_rows(&mut self) -> bool {
+        self.is_closed = self.needs.headrooms.iter().any(|&headroom| headroom > 0.0);
+        self.is_closed
     }
 
     /// Sorts the links of each track so that they cross as little as possible.
@@ -628,11 +639,29 @@ impl<'a> Dimensioner<'a> {
             .enumerate()
             .map(|(track, size)| {
                 let size = if axis.is_cell(track) { snap(size, 2.0 * GRID) } else { snap(size, GRID) };
+                if self.is_closed && !horizontal {
+                    start -= self.empty_top(track, size, offsets);
+                }
                 let placed = Placed { start, size, boxes: boxes[track] };
                 start += size;
                 placed
             })
             .collect()
+    }
+
+    /// What a row can lose at its top, where nothing is drawn, without moving its middle, where its links go.
+    fn empty_top(&self, row: usize, height: f64, offsets: &[f64]) -> f64 {
+        let nodes = self.grid.nodes.iter().enumerate().filter(|(_, area)| (area.y.first..=area.y.last).contains(&row));
+        let above_node = |(node, area): (usize, &Area)| match self.needs.headrooms[node] {
+            headroom if headroom > 0.0 && area.y.first == area.y.last => {
+                (height - self.needs.nodes[node].height) / 2.0 + headroom
+            }
+            _ => 0.0,
+        };
+        let Some(above_nodes) = nodes.map(above_node).reduce(f64::min) else { return 0.0 };
+        let above_link = |&link: &usize| height / 2.0 + offsets[link] - LINK_GAP / 2.0;
+        let least = self.rows[row].iter().map(above_link).fold(above_nodes, f64::min);
+        (least / GRID).floor().max(0.0) * GRID
     }
 
     /// First column of a group when links enter it from above, and the offset of the leftmost one.

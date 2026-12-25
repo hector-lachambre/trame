@@ -61,3 +61,22 @@ fn an_unreadable_drawing_is_noticed() {
     assert!(problems(&format!("{word}{}", word.replace("50", "56")), false)[0].contains("touches"));
     assert!(problems(&word.replace("#15253B", "#9AA5B1"), false)[0].contains("contrast"));
 }
+
+/// The text of an icon goes under it, and moves nothing above.
+#[test]
+fn a_frame_starts_close_to_its_icons() {
+    let top_of_the_icon = |description: &str| {
+        let service = format!("service orders [icon: aws/lambda{description}]");
+        let source =
+            format!("aws \"T\"\nprivate-subnet app {{\n{service}\n}}\nservice files [icon: aws/s3]\norders -> files");
+        let svg = compile(&source, Path::new("."), &Options::default()).unwrap().svg;
+        let y = |start: &str| -> f64 {
+            let (_, rest) = svg.split_once(start).unwrap();
+            rest.split_once("y=\"").unwrap().1.split_once('"').unwrap().0.parse().unwrap()
+        };
+        y("<svg x=") - y("<rect x=")
+    };
+    let alone = top_of_the_icon("");
+    assert!((40.0..=72.0).contains(&alone), "{alone}");
+    assert_eq!(top_of_the_icon(", description: \"checks the stock, then writes the order\""), alone);
+}
