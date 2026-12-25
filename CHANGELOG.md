@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0](https://github.com/hector-lachambre/trame/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+### Features
+
+* write a first source for any kind with `trame new` ([26bdd7b](https://github.com/hector-lachambre/trame/commit/26bdd7bd049474d682b0abb254cb9d5eddbba22b))
+
 ## [0.7.0](https://github.com/hector-lachambre/trame/compare/v0.6.0...v0.7.0) (2026-12-25)
 
 ### Features
