@@ -841,7 +841,7 @@ impl Options {
                 let error = Diagnostic::at(*span, format!("`{name}` is not an option of {owner}"));
                 return Err(match closest(name, choices.iter().map(|choice| choice.name)) {
                     Some(close) => error.help(format!("did you mean `{close}`?")),
-                    None if choices.is_empty() => error.help("it has none"),
+                    None if choices.is_empty() => error.help(format!("{owner} takes no option")),
                     None => {
                         let names: Vec<_> = choices.iter().map(|choice| format!("`{}`", choice.name)).collect();
                         error.help(format!("its options are {}", names.join(", ")))
