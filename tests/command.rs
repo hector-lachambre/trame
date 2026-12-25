@@ -1,7 +1,8 @@
 //! The command line: what it writes, what it prints, and how it ends.
 
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const SOURCE: &str = "architecture \"Shop\"\nservice api\nstore orders\napi -> orders\n";
 
@@ -93,4 +94,59 @@ fn a_scale_that_gives_no_picture_is_refused() {
         let (succeeded, _, errors) = folder.run(&["build", "shop.trame", "--png", &format!("--scale={scale}")]);
         assert!(!succeeded && errors.starts_with("error:") && !folder.holds("shop.png"), "{scale}: {errors}");
     }
+}
+
+#[test]
+fn a_save_compiles_again() {
+    let folder = Folder::new("watch");
+    folder.write("shop.trame", SOURCE);
+    folder.write("other.trame", SOURCE);
+    let mut watcher = Command::new(env!("CARGO_BIN_EXE_trame"));
+    watcher.current_dir(&folder.0).args(["watch", "shop.trame"]).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut watcher = watcher.spawn().unwrap();
+    let start = Instant::now();
+    let mut wait = |title: &str| {
+        let drawing = folder.0.join("shop.svg");
+        while !std::fs::read_to_string(&drawing).is_ok_and(|svg| svg.contains(&format!(">{title}</text>"))) {
+            let is_running = watcher.try_wait().unwrap().is_none();
+            if !is_running || start.elapsed() > Duration::from_secs(60) {
+                watcher.kill().unwrap();
+                panic!("`{title}` was never drawn");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait("Shop");
+    folder.write("shop.trame", &SOURCE.replace("Shop", "Market"));
+    wait("Market");
+    // An editor writes another file, then gives it the name of the source. A mistake on the way stops nothing.
+    folder.write("shop.trame", "architecture");
+    folder.write("shop.trame.new", &SOURCE.replace("Shop", "Store"));
+    std::fs::rename(folder.0.join("shop.trame.new"), folder.0.join("shop.trame")).unwrap();
+    wait("Store");
+    assert!(!folder.holds("other.svg"));
+    watcher.kill().unwrap();
+    watcher.wait().unwrap();
+}
+
+#[test]
+fn a_warning_does_not_fail() {
+    let folder = Folder::new("warning");
+    let source = "sankey \"T\"\nnode a\nnode b\nnode c\na -> b 5\nb -> c 4\n";
+    folder.write("flows.trame", source);
+    for command in ["build", "check"] {
+        let (succeeded, _, errors) = folder.run(&[command, "flows.trame"]);
+        assert!(succeeded && errors.starts_with("warning: `b` receives 5 and sends 4"), "{errors}");
+    }
+}
+
+#[test]
+fn a_mistake_is_shown_in_the_version_that_has_it() {
+    let folder = Folder::new("versions");
+    folder.write("v1.trame", SOURCE);
+    folder.write("v2.trame", "architecture \"Shop\"\nservise api");
+    let (succeeded, _, errors) = folder.run(&["diff", "v1.trame", "v2.trame"]);
+    assert!(!succeeded && errors.contains("v2.trame:2:1"), "{errors}");
+    let (succeeded, _, errors) = folder.run(&["diff", "v2.trame", "v1.trame"]);
+    assert!(!succeeded && errors.contains("v2.trame:2:1"), "{errors}");
 }
