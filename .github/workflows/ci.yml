@@ -26,18 +26,23 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # Its download can hang: the build then starts without it.
+        timeout-minutes: 5
+        continue-on-error: true
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
 
   editor:
     name: VS Code extension
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: editors/vscode
@@ -55,12 +60,16 @@ jobs:
   test-build:
     name: Build the tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # Its download can hang: the build then starts without it.
+        timeout-minutes: 5
+        continue-on-error: true
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest
@@ -75,6 +84,7 @@ jobs:
     name: Test ${{ matrix.part }}/8
     needs: test-build
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +104,7 @@ jobs:
   version:
     name: Next version
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       # semantic-release checks that it could push, even when it only computes the version.
       contents: write
@@ -118,6 +129,7 @@ jobs:
     name: Build for ${{ matrix.target }}
     needs: version
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     strategy:
       matrix:
         include:
@@ -137,6 +149,9 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # Its download can hang: the build then starts without it.
+        timeout-minutes: 5
+        continue-on-error: true
       - if: needs.version.outputs.version
         run: .github/set-version.sh ${{ needs.version.outputs.version }}
       - run: cargo build --locked --release --target ${{ matrix.target }}
@@ -179,6 +194,7 @@ jobs:
     needs: [lint, editor, test, version, build]
     if: needs.version.outputs.version
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
