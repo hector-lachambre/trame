@@ -260,6 +260,15 @@ mod tests {
     }
 
     #[test]
+    fn a_date_lasts_as_long_as_what_it_names() {
+        let next = [("2026", "2027"), ("2026-12", "2027-01"), ("2026-12-31", "2027-01-01")];
+        for (word, after) in next {
+            assert_eq!(date(word).end, date(after).start, "{word}");
+        }
+        assert_eq!(date("2026-12-31T23:59").end, date("2026-12-31T23:59").start);
+    }
+
+    #[test]
     fn a_duration_says_when_it_is_rounded() {
         let between = |from: &str, to: &str| duration(date(from).start, date(to).start);
         assert_eq!(between("2019", "2026"), "7 years");
