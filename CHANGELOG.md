@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.0](https://github.com/hector-lachambre/trame/compare/v0.9.2...v0.10.0) (2026-12-25)
+
+### Features
+
+* **language:** write the dates, the headers and the legends in French with `language: fr` ([67bc6fa](https://github.com/hector-lachambre/trame/commit/67bc6fa28ad326c79845a099b7c184dd40d674e2))
+
+### Bug Fixes
+
+* **timeline:** draw a short period as a square, not as the mark of an event ([2ac9162](https://github.com/hector-lachambre/trame/commit/2ac9162517f2b0baafcb94776df88820a7f10925))
+
 ## [0.9.2](https://github.com/hector-lachambre/trame/compare/v0.9.1...v0.9.2) (2026-12-25)
 
 ### Bug Fixes
