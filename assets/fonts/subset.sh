@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuilds the embedded subsets from the full Inter fonts (https://rsms.me/inter, SIL OFL 1.1).
-# Usage: subset.sh <folder that holds Inter-Regular.ttf, Inter-Medium.ttf and Inter-SemiBold.ttf>
+# Usage: subset.sh <folder that holds the Inter-*.ttf of the faces below>
 set -eu
 source=$1
 target=$(dirname "$0")
@@ -13,7 +13,7 @@ subset() {
     --layout-features=kern,mark,mkmk,ccmp,locl --name-IDs='*' --no-hinting ${3:+"$3"}
 }
 
-for weight in Regular Medium SemiBold; do
-  subset "$weight" ttf
-  subset "$weight" woff2 --flavor=woff2
+for face in Regular Medium SemiBold MediumItalic SemiBoldItalic; do
+  subset "$face" ttf
+  subset "$face" woff2 --flavor=woff2
 done

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::families::{Families, node_links};
 use super::profile::{Flow, Profile};
+use super::trunks::{Hierarchy, is_branch};
 use crate::geometry::{Point, Rect};
 use crate::model::{Cells, Diagram, Endpoint, GroupId, Node, NodeId, Role};
 use crate::shapes::keeps_own_size;
@@ -23,6 +24,10 @@ const SHAPES: i32 = 5;
 const MISSHAPEN: f64 = 30.0;
 /// How much worse than its origin the estimate of a neighbour can be: a real drawing may prove it wrong.
 const NEARBY: f64 = 45.0;
+/// Cost of a child that does not stand under its parent.
+const INVERTED: f64 = 400.0;
+/// Cost of two elements under the same one that do not read in the order of the source.
+const DISORDER: f64 = 1.0;
 /// Cost of a way through a disc that the eye would not follow.
 const MISREAD: f64 = 36.0;
 
@@ -207,13 +212,19 @@ pub struct Problem<'a> {
     opening: Vec<usize>,
     /// How many cells a node can cover in a row.
     spans: Vec<i32>,
+    /// The elements that stand under another one, and move with it.
+    hierarchy: Hierarchy,
+    /// Each child with the element it has to stand under.
+    inherited: Vec<(NodeId, NodeId)>,
     length: i32,
     breadth: i32,
 }
 
 pub fn compose(problem: &Problem) -> Vec<Candidate> {
     let run = |restart: usize| {
-        let flow = if restart.is_multiple_of(2) { Flow::Rightward } else { Flow::Downward };
+        // A hierarchy only reads down.
+        let is_rightward = restart.is_multiple_of(2) && problem.hierarchy.is_flat();
+        let flow = if is_rightward { Flow::Rightward } else { Flow::Downward };
         // Some of them start from a folded path, which is hard to find by chance.
         let folded = restart.is_multiple_of(4).then(|| problem.folded(4 + restart as i32 / 4 % 4)).flatten();
         // Others are held to a number of columns: left alone, they would all settle on the same shape.
@@ -319,6 +330,14 @@ impl<'a> Problem<'a> {
         let spans = diagram.nodes.iter().enumerate();
         let spans = spans.map(|(n, node)| if keeps_own_size(node) { 1 } else { widest(degree(n), profile.span) });
         let returning = returning(&links, &backward);
+        let hierarchy = Hierarchy::new(diagram);
+        let branches = links.iter().copied().zip(diagram.edges()).filter(|(_, edge)| is_branch(diagram, edge));
+        // A family has to fit in the search, whatever the number of the other elements.
+        let widest = |size: fn(&super::trunks::Arrangement) -> i32| {
+            let families = (0..count).filter(|&node| hierarchy.parents[node].is_none());
+            families.map(|root| size(&hierarchy.arrange(root, &hierarchy.children))).max().unwrap_or(0)
+        };
+        let extent = if hierarchy.is_flat() { 0 } else { 2 + widest(|family| family.width).max(widest(|f| f.height)) };
         Self {
             diagram,
             profile,
@@ -344,8 +363,10 @@ impl<'a> Problem<'a> {
             opening,
             spans: spans.collect(),
             // Past 20 elements, a page needs more lines, and the search some room to move them.
-            length: count.min(if count > 20 { 12 } else { 9 }) as i32,
-            breadth: count.min(if count > 20 { 8 } else { 7 }) as i32,
+            length: extent.max(count.min(if count > 20 { 12 } else { 9 }) as i32),
+            breadth: extent.max(count.min(if count > 20 { 8 } else { 7 }) as i32),
+            inherited: branches.map(|(link, _)| link).collect(),
+            hierarchy,
             links,
             backward,
         }
@@ -367,6 +388,98 @@ impl<'a> Problem<'a> {
         match flow {
             Flow::Rightward => (self.length, self.breadth),
             Flow::Downward => (self.breadth, self.length),
+        }
+    }
+
+    /// Starting point of a diagram with families: each one where it finds room, in declaration order.
+    fn packed(&self, columns: i32) -> Vec<Spot> {
+        let mut spots: Vec<Option<Spot>> = vec![None; self.spans.len()];
+        for root in (0..spots.len()).filter(|&node| self.hierarchy.parents[node].is_none()) {
+            let family = self.hierarchy.arrange(root, &self.hierarchy.children);
+            let room = (columns - family.width).max(0);
+            let anchors = (0..).flat_map(|y| (0..=room).map(move |x| (x, y)));
+            let spot = |x: i32, y: i32| {
+                let place = move |&(node, columns, row): &(NodeId, (i32, i32), i32)| {
+                    (node, Spot { x: (columns.0 + x, columns.1 + x), y: (row + y, row + y) })
+                };
+                family.places.iter().map(place).collect::<Vec<_>>()
+            };
+            let is_free = |places: &Vec<(NodeId, Spot)>| {
+                places.iter().all(|(_, own)| spots.iter().flatten().all(|other| !own.overlaps(*other)))
+            };
+            let found = anchors.map(|(x, y)| spot(x, y)).find(is_free).expect("there is room below");
+            found.into_iter().for_each(|(node, spot)| spots[node] = Some(spot));
+        }
+        spots.into_iter().map(|spot| spot.expect("every element has a family")).collect()
+    }
+
+    /// Tries one random change that keeps every family together.
+    fn mutate_families(&self, spots: &mut [Spot], flow: Flow, random: &mut Random) {
+        const AROUND: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        let (columns, rows) = self.bounds(flow);
+        let fits = |spot: &Spot| spot.x.0 >= 0 && spot.y.0 >= 0 && spot.x.1 < columns && spot.y.1 < rows;
+        let family = |node: NodeId| {
+            let root = self.hierarchy.root(node);
+            (0..spots.len()).filter(|&other| self.hierarchy.root(other) == root).collect::<Vec<_>>()
+        };
+        let node = random.below(spots.len());
+        let mut next = spots.to_vec();
+        let shift = |next: &mut [Spot], members: &[NodeId], (dx, dy): (i32, i32)| {
+            members.iter().for_each(|&member| next[member] = next[member].moved(dx, dy));
+        };
+        let around = AROUND[random.below(4)];
+        match random.below(10) {
+            0..=4 => {
+                let by = |target: Spot| (target.x.0 - spots[node].x.0, target.y.0 - spots[node].y.0);
+                let linked = &self.neighbours[node];
+                let step = match random.below(5) {
+                    0 => by(Spot::single(random.below(columns as usize) as i32, random.below(rows as usize) as i32)),
+                    1 | 2 if !linked.is_empty() => {
+                        by(spots[node].beside(spots[linked[random.below(linked.len())]], around))
+                    }
+                    _ => around,
+                };
+                shift(&mut next, &family(node), step);
+            }
+            // Trade places with another family.
+            5..=6 => {
+                let other = random.below(spots.len());
+                let (own, others) = (family(node), family(other));
+                if own.contains(&other) {
+                    return;
+                }
+                let (dx, dy) = (spots[other].x.0 - spots[node].x.0, spots[other].y.0 - spots[node].y.0);
+                shift(&mut next, &own, (dx, dy));
+                shift(&mut next, &others, (-dx, -dy));
+            }
+            7 if !self.diagram.groups.is_empty() => {
+                let group = random.below(self.diagram.groups.len());
+                let members: Vec<NodeId> = (0..spots.len()).filter(|&node| self.holds(group, node)).collect();
+                shift(&mut next, &members, around);
+            }
+            // Exchange two elements under the same one.
+            _ => {
+                let Some(parent) = self.hierarchy.parents[node] else { return };
+                let mut children = self.hierarchy.children.clone();
+                for siblings in &mut children {
+                    siblings.sort_by_key(|&child| (spots[child].y, spots[child].x));
+                }
+                let siblings = &mut children[parent];
+                let place = siblings.iter().position(|&child| child == node).expect("one of its children");
+                let other = random.below(siblings.len());
+                siblings.swap(place, other);
+                let root = self.hierarchy.root(node);
+                let members = family(node);
+                let left = members.iter().map(|&member| spots[member].x.0).min().unwrap_or(0);
+                for (member, (first, last), row) in self.hierarchy.arrange(root, &children).places {
+                    let row = row + spots[root].y.0;
+                    next[member] = Spot { x: (first + left, last + left), y: (row, row) };
+                }
+            }
+        }
+        let is_apart = |a: usize| next[a + 1..].iter().all(|other| !next[a].overlaps(*other));
+        if next.iter().all(fits) && (0..next.len()).all(is_apart) {
+            spots.copy_from_slice(&next);
         }
     }
 
@@ -445,8 +558,10 @@ impl<'a> Problem<'a> {
         let mut pool = Vec::new();
         let heat = if start.is_some() { 5.0 } else { 14.0 };
         let is_given = start.is_some();
-        let mut current = start.unwrap_or_else(|| self.layered());
-        if flow == Flow::Downward && !is_given {
+        let is_flat = self.hierarchy.is_flat();
+        let packed = || self.packed(columns.unwrap_or(self.length));
+        let mut current = start.unwrap_or_else(|| if is_flat { self.layered() } else { packed() });
+        if flow == Flow::Downward && !is_given && is_flat {
             current.iter_mut().for_each(|spot| *spot = spot.turned());
         }
         let mut cost = self.cost(&current, flow) + penalty(&current);
@@ -484,6 +599,9 @@ impl<'a> Problem<'a> {
     /// Tries one random change. A change that does not fit leaves the composition as it was.
     fn mutate(&self, spots: &mut Vec<Spot>, flow: Flow, random: &mut Random) {
         const AROUND: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        if !self.hierarchy.is_flat() {
+            return self.mutate_families(spots, flow, random);
+        }
         let (columns, rows) = self.bounds(flow);
         let fits = |spot: Spot| spot.x.0 >= 0 && spot.y.0 >= 0 && spot.x.1 < columns && spot.y.1 < rows;
         let node = random.below(spots.len());
@@ -595,6 +713,18 @@ impl<'a> Problem<'a> {
         self.profile.vacancy * (occupancy.void_within(None) - 1.0 / 6.0).max(0.0)
     }
 
+    /// Pairs of elements under the same one that are not in the order of the source.
+    fn disorder(&self, spots: &[Spot]) -> usize {
+        let place = |node: NodeId| (spots[node].y, spots[node].x);
+        let swapped = |siblings: &Vec<NodeId>| {
+            let after = |(at, &node): (usize, &NodeId)| {
+                siblings[at + 1..].iter().filter(|&&other| place(other) < place(node)).count()
+            };
+            siblings.iter().enumerate().map(after).sum::<usize>()
+        };
+        self.hierarchy.children.iter().map(swapped).sum()
+    }
+
     /// Same for the groups.
     fn group_vacancy(&self, spots: &[Spot]) -> f64 {
         let occupancy = Occupancy::new(spots);
@@ -652,6 +782,9 @@ impl<'a> Problem<'a> {
             + self.proportions(spots)
             + width_cost(spots)
             + self.widened(spots);
+        let is_inverted = |&&(child, parent): &&(NodeId, NodeId)| spots[parent].y.0 >= spots[child].y.0;
+        cost += INVERTED * self.inherited.iter().filter(is_inverted).count() as f64;
+        cost += DISORDER * self.disorder(spots) as f64;
         let joints = Joints::new(&self.links, read);
         let occupancy = Occupancy::new(read);
         // The terms that take the longest come last.
@@ -855,7 +988,9 @@ impl<'a> Problem<'a> {
             };
             2.5 * f64::from(spot.extra()) + 80.0 * f64::from(idle) + 12.0 * f64::from(aside(true) + aside(false))
         };
-        spots.iter().enumerate().filter(|(_, spot)| spot.extra() > 0).map(cost).sum()
+        // An element that keeps its own size does not grow with its cells.
+        let is_wide = |&(node, spot): &(NodeId, &Spot)| spot.extra() > 0 && !keeps_own_size(&self.diagram.nodes[node]);
+        spots.iter().enumerate().filter(is_wide).map(cost).sum()
     }
 
     /// A hub stands in the middle of the page.
@@ -1126,7 +1261,9 @@ pub fn hubs(diagram: &Diagram) -> Vec<NodeId> {
     }
     let links = node_links(diagram);
     let count = diagram.nodes.len();
-    let degree = |node: NodeId| links.iter().filter(|&&(from, to)| from == node || to == node).count();
+    // The branches of a trunk are a single line.
+    let links: Vec<_> = links.into_iter().zip(diagram.edges()).filter(|(_, edge)| !is_branch(diagram, edge)).collect();
+    let degree = |node: NodeId| links.iter().filter(|((from, to), _)| *from == node || *to == node).count();
     (0..count).filter(|&node| degree(node) > HUB as usize && degree(node) * 3 > 2 * count).collect()
 }
 

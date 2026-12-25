@@ -1,0 +1,44 @@
+classes "Payment methods"
+
+class Payment [highlight] {
+  - id: UUID
+  - amount: Money
+  - status: PaymentStatus
+  + capture()
+}
+
+class PaymentLine {
+  - quantity: Integer
+  - unitPrice: Money
+}
+
+enumeration PaymentStatus {
+  pending
+  authorized
+  captured
+  refunded
+}
+
+interface PaymentMethod {
+  + authorize(amount: Money): Authorization
+  + refund(payment: Payment): Refund
+}
+
+class Wallet [implements: PaymentMethod] {
+  - balance: Money
+  + topUp(amount: Money)
+}
+
+class Card [implements: PaymentMethod] {
+  - number: String
+  - expiry: YearMonth
+  + authorize(amount: Money): Authorization
+}
+
+class BankTransfer [implements: PaymentMethod] {
+  - iban: String
+}
+
+Payment 1 -- 1..* PaymentLine "lines" [composition]
+Payment 0..* -- 1 PaymentStatus
+Payment ..> PaymentMethod

@@ -5,16 +5,23 @@
 
 use std::collections::HashMap;
 
+use super::bands::Bands;
+use super::ends::Ends;
 use super::families::{Families, Kinship, weighted_median};
 use super::labels::BESIDE;
 use super::place::hubs;
 use super::profile::Flow;
 use super::route::Route;
 use super::tracks::{Area, Axis, Range, Track, TrackGrid};
+use super::trunks::{Hierarchy, Trunks};
 use crate::geometry::{Point, Rect, Side, Size, crossing};
 use crate::model::{Diagram, Endpoint, NodeId, Role};
 use crate::shapes;
 
+/// Between two rows of a hierarchy, when a trunk or the texts of a link stand there, when a link goes through, or nothing.
+const TRUNK_GAP: f64 = 128.0;
+const UPRIGHT_GAP: f64 = 72.0;
+const ROW_GAP: f64 = 48.0;
 /// Cost of a crossing while the links of a track are sorted.
 const CROSSED: f64 = 1_000.0;
 
@@ -121,6 +128,10 @@ pub struct Needs {
     pub between_labels: Size,
     /// Whether two links between the same elements have their labels on both sides of the pair, even in a narrow group.
     pub outer_labels: bool,
+    pub trunks: Trunks,
+    pub hierarchy: Hierarchy,
+    /// The texts at both ends of the links.
+    pub ends: Ends,
 }
 
 impl Needs {
@@ -185,6 +196,8 @@ pub struct Layout {
     /// Corners of each link, from its source to its target.
     pub links: Vec<Vec<Point>>,
     pub segments: Vec<Segment>,
+    /// Distance of each segment from the middle of its track.
+    pub offsets: Vec<f64>,
     pub crossings: usize,
     /// Where the cells of each phase start and end, along the process.
     pub phases: Vec<(f64, f64)>,
@@ -201,6 +214,10 @@ pub struct Dimensioner<'a> {
     segments: Vec<Segment>,
     /// Segments of each link, in travel order.
     chains: Vec<Vec<usize>>,
+    /// The segment that each one follows: itself, or the first one of its trunk in the same track.
+    leaders: Vec<usize>,
+    /// The elements that each segment touches, with the ones that follow it.
+    touched: Vec<Vec<Endpoint>>,
     /// Order of the segments that share a track, per orientation.
     rows: Vec<Vec<usize>>,
     columns: Vec<Vec<usize>>,
@@ -225,11 +242,22 @@ impl<'a> Dimensioner<'a> {
         }
         let mut rows = vec![Vec::new(); grid.y.tracks.len()];
         let mut columns = vec![Vec::new(); grid.x.tracks.len()];
-        for (index, segment) in segments.iter().enumerate() {
+        let leads = |index: usize, other: usize| {
+            let (own, other): (&Segment, &Segment) = (&segments[index], &segments[other]);
+            needs.trunks.join(own.link, other.link) && (own.horizontal, own.track) == (other.horizontal, other.track)
+        };
+        let leader = |index: usize| (0..index).find(|&other| leads(index, other)).unwrap_or(index);
+        let leaders: Vec<usize> = (0..segments.len()).map(leader).collect();
+        for (index, segment) in segments.iter().enumerate().filter(|&(index, _)| leaders[index] == index) {
             let tracks = if segment.horizontal { &mut rows } else { &mut columns };
             tracks[segment.track].push(index);
         }
-        let ends = diagram.edges().map(|edge| (edge.from, edge.to)).collect();
+        let ends: Vec<(Endpoint, Endpoint)> = diagram.edges().map(|edge| (edge.from, edge.to)).collect();
+        let mut touched = vec![Vec::new(); segments.len()];
+        for (segment, &leader) in segments.iter().zip(&leaders) {
+            let (from, to) = ends[segment.link];
+            touched[leader].extend([segment.first.then_some(from), segment.last.then_some(to)].into_iter().flatten());
+        }
         let (gaps_x, gaps_y) = (gaps(diagram, grid, needs, true), gaps(diagram, grid, needs, false));
         let mut dimensioner = Self {
             diagram,
@@ -239,9 +267,11 @@ impl<'a> Dimensioner<'a> {
             ends,
             segments,
             chains,
+            leaders,
+            touched,
             rows,
             columns,
-            ports: ports(diagram, routes),
+            ports: ports(diagram, routes, &needs.trunks),
             hubs: hubs(diagram),
             gaps_x,
             gaps_y,
@@ -259,7 +289,7 @@ impl<'a> Dimensioner<'a> {
 
     /// Sorts the links of each track so that they cross as little as possible.
     pub fn untangle(&mut self, slack: &Slack) {
-        let mut best = Self::tangle(&self.layout(slack));
+        let mut best = self.tangle(&self.aligned(slack));
         for _ in 0..6 {
             let mut improved = false;
             for horizontal in [true, false] {
@@ -271,7 +301,7 @@ impl<'a> Dimensioner<'a> {
                             continue;
                         }
                         self.track(horizontal, track).swap(i, j);
-                        let tangle = Self::tangle(&self.layout(slack));
+                        let tangle = self.tangle(&self.aligned(slack));
                         if tangle < best - 1e-6 {
                             best = tangle;
                             improved = true;
@@ -294,7 +324,7 @@ impl<'a> Dimensioner<'a> {
     /// as the ones that gather parallel steps.
     fn exchange_links(&mut self, slack: &Slack, best: &mut f64) -> bool {
         let mut improved = false;
-        let links = self.layout(slack).links;
+        let links = self.aligned(slack).links;
         let crossed = |a: usize, b: usize| count_crossings(&[links[a].clone(), links[b].clone()]) > 0;
         let pairs = (0..links.len()).flat_map(|a| (a + 1..links.len()).map(move |b| (a, b)));
         for (a, b) in pairs.filter(|&(a, b)| crossed(a, b)) {
@@ -307,7 +337,7 @@ impl<'a> Dimensioner<'a> {
                     shared += 1;
                 }
             }
-            let tangle = if shared > 1 { Self::tangle(&self.layout(slack)) } else { f64::INFINITY };
+            let tangle = if shared > 1 { self.tangle(&self.aligned(slack)) } else { f64::INFINITY };
             if tangle < *best - 1e-6 {
                 *best = tangle;
                 improved = true;
@@ -330,9 +360,11 @@ impl<'a> Dimensioner<'a> {
         if horizontal { &mut self.rows[track] } else { &mut self.columns[track] }
     }
 
-    fn tangle(layout: &Layout) -> f64 {
+    fn tangle(&self, layout: &Layout) -> f64 {
         let length: f64 = layout.links.iter().map(|link| crate::geometry::length(link)).sum();
-        CROSSED * layout.crossings as f64 + 5_000.0 * collinear(&layout.links) as f64 + length / 100.0
+        CROSSED * layout.crossings as f64
+            + 5_000.0 * collinear(&layout.links, &self.needs.trunks) as f64
+            + length / 100.0
     }
 
     /// Links that come from above start above, and so on.
@@ -360,9 +392,25 @@ impl<'a> Dimensioner<'a> {
     }
 
     pub fn layout(&self, slack: &Slack) -> Layout {
+        let layout = self.aligned(slack);
+        if !self.has_bands() {
+            return layout;
+        }
+        let Self { diagram, grid, needs, routes, .. } = *self;
+        Bands::new(diagram, grid, needs, routes, slack).lay_out(layout)
+    }
+
+    /// Whether each row of the drawing has its own columns.
+    fn has_bands(&self) -> bool {
+        self.diagram.kind.traits.trunk.is_some()
+    }
+
+    /// Everything on the tracks of the grid.
+    fn aligned(&self, slack: &Slack) -> Layout {
         // First pass: two segments conflict as soon as they share a track. Later passes: only when
         // they really overlap, which lets links that merely follow each other line up.
         let mut extents: Vec<(f64, f64)> = self.segments.iter().map(Segment::extent).collect();
+        self.gather(&mut extents);
         let mut layout = self.layout_with(slack, &extents, 0.0);
         for _ in 0..2 {
             for (link, chain) in self.chains.iter().enumerate() {
@@ -372,13 +420,23 @@ impl<'a> Dimensioner<'a> {
                     extents[index] = (from.min(to), from.max(to));
                 }
             }
+            self.gather(&mut extents);
             let refined = self.layout_with(slack, &extents, LINK_GAP / 2.0);
-            if refined.crossings > layout.crossings || collinear(&refined.links) > collinear(&layout.links) {
+            let collinear = |layout: &Layout| collinear(&layout.links, &self.needs.trunks);
+            if refined.crossings > layout.crossings || collinear(&refined) > collinear(&layout) {
                 break;
             }
             layout = refined;
         }
         layout
+    }
+
+    /// The segments of a trunk that share a track take as much of it as all of them.
+    fn gather(&self, extents: &mut [(f64, f64)]) {
+        for (index, &leader) in self.leaders.iter().enumerate().filter(|&(index, &leader)| index != leader) {
+            let (own, other) = (extents[index], extents[leader]);
+            extents[leader] = (own.0.min(other.0), own.1.max(other.1));
+        }
     }
 
     fn layout_with(&self, slack: &Slack, extents: &[(f64, f64)], margin: f64) -> Layout {
@@ -458,13 +516,14 @@ impl<'a> Dimensioner<'a> {
         let along = if self.grid.flow == Some(Flow::Downward) { &y } else { &x };
         let phase = |range: &Range| (along[range.first].start, along[range.last].start + along[range.last].size);
         let end = |tracks: &[Placed]| tracks.last().map_or(0.0, |track| track.start + track.size);
-        let crossings = count_crossings(&links);
+        let crossings = crossings(&links, &self.needs.trunks);
         Layout {
             size: Size { width: end(&x), height: end(&y) },
             nodes,
             groups,
             links,
             segments: self.segments.clone(),
+            offsets,
             crossings,
             phases: self.grid.phases.iter().map(phase).collect(),
             flow: self.grid.flow,
@@ -493,12 +552,15 @@ impl<'a> Dimensioner<'a> {
                 }
             }
         }
-        offsets
+        (0..offsets.len()).map(|index| offsets[self.leaders[index]]).collect()
     }
 
     fn gap(&self, slack: &Slack, a: usize, b: usize) -> f64 {
-        let apart = slack.apart[self.segments[a].link].max(slack.apart[self.segments[b].link]);
-        self.shared_end(a, b).map_or(apart, |end| apart.max(self.port_gap(end, self.segments[a].horizontal)))
+        let (first, second) = (&self.segments[a], &self.segments[b]);
+        let apart = slack.apart[first.link].max(slack.apart[second.link]);
+        let Some(end) = self.shared_end(a, b) else { return apart };
+        let texts = self.needs.ends.between(first.link, second.link, first.horizontal);
+        apart.max(self.port_gap(end, first.horizontal)).max(texts)
     }
 
     /// The links of a side are spread along it, as far as the element is wide enough.
@@ -520,13 +582,7 @@ impl<'a> Dimensioner<'a> {
 
     /// The element that two parallel segments touch, if any.
     fn shared_end(&self, a: usize, b: usize) -> Option<Endpoint> {
-        let ends = |index: usize| {
-            let segment = &self.segments[index];
-            let (from, to) = self.ends[segment.link];
-            [segment.first.then_some(from), segment.last.then_some(to)]
-        };
-        let (a, b) = (ends(a), ends(b));
-        a.into_iter().flatten().find(|end| b.contains(&Some(*end)))
+        self.touched[a].iter().copied().find(|end| self.touched[b].contains(end))
     }
 
     /// A link without any turn holds the middle harder than the others, and one that touches a disc never leaves it.
@@ -534,15 +590,22 @@ impl<'a> Dimensioner<'a> {
         let segment = &self.segments[index];
         let (from, to) = self.ends[segment.link];
         let is_disc = |end| matches!(end, Endpoint::Node(node) if self.diagram.nodes[node].role.is_disc());
-        if (segment.first && is_disc(from)) || (segment.last && is_disc(to)) {
+        let is_branch = self.needs.trunks.of(segment.link).is_some() && !segment.horizontal;
+        let is_straight = segment.first && segment.last;
+        let is_held = is_straight && self.has_bands();
+        if is_held || (segment.first && is_disc(from)) || (segment.last && is_disc(to)) {
             return ON_A_DISC;
+        }
+        // Beside a straight link, a branch leaves it the middle: it has a turn anyway.
+        if is_branch {
+            return 1_000.0;
         }
         let on_vertex = |is_end: bool, end| is_end && shapes::is_decision(self.diagram, end);
         // In a swimlane, a decision has a single link on each vertex, which goes right to its tip.
         if self.grid.flow.is_some() && (on_vertex(segment.first, from) || on_vertex(segment.last, to)) {
             return 1_000.0;
         }
-        if segment.first && segment.last { 3.0 } else { 1.0 }
+        if is_straight { 3.0 } else { 1.0 }
     }
 
     fn place(
@@ -640,7 +703,12 @@ impl<'a> Dimensioner<'a> {
             .into_iter()
             .enumerate()
             .map(|(track, size)| {
-                let size = if axis.is_cell(track) { snap(size, 2.0 * GRID) } else { snap(size, GRID) };
+                let is_exact = self.has_bands() && !horizontal;
+                let size = if axis.is_cell(track) {
+                    snap(size, if is_exact { 1.0 } else { 2.0 * GRID })
+                } else {
+                    snap(size, GRID)
+                };
                 if self.is_closed && !horizontal {
                     start -= self.empty_top(track, size, offsets);
                 }
@@ -777,6 +845,23 @@ impl Dimensioner<'_> {
             (None, Some(height)) => {
                 (FRAME_MARGIN * self.needs.spacing).max(frames.padding(0)) + frames.step(height + 1)
             }
+            (None, None) if self.has_bands() && !horizontal => {
+                let crosses = |segment: &&Segment| {
+                    !segment.horizontal
+                        && segment.from.min(segment.to) <= track
+                        && track <= segment.from.max(segment.to)
+                };
+                let mut crossing = self.segments.iter().filter(crosses).peekable();
+                if self.rows[track].iter().any(|&segment| self.needs.trunks.of(self.segments[segment].link).is_some()) {
+                    TRUNK_GAP
+                } else if crossing.peek().is_none() {
+                    ROW_GAP
+                } else if crossing.any(|segment| self.needs.ends.has_texts(segment.link)) {
+                    TRUNK_GAP
+                } else {
+                    UPRIGHT_GAP
+                }
+            }
             (None, None) => {
                 let gaps = if horizontal { &self.gaps_x } else { &self.gaps_y };
                 let is_crossed = |segment: &Segment| {
@@ -841,11 +926,15 @@ fn lane_position(
     (start + edge - low).round()
 }
 
-fn ports(diagram: &Diagram, routes: &[Route]) -> HashMap<Endpoint, [usize; 2]> {
+fn ports(diagram: &Diagram, routes: &[Route], trunks: &Trunks) -> HashMap<Endpoint, [usize; 2]> {
     let mut sides: HashMap<(Endpoint, Side), usize> = HashMap::new();
     let mut busiest: HashMap<Endpoint, [usize; 2]> = HashMap::new();
-    for (edge, route) in diagram.edges().zip(routes) {
-        for (end, side) in [(edge.from, route.exit()), (edge.to, route.entry())] {
+    for (link, (edge, route)) in diagram.edges().zip(routes).enumerate() {
+        // A trunk is a single link on its element.
+        let is_counted = trunks.of(link).is_none_or(|first| first == link);
+        for (end, side) in
+            [(edge.from, route.exit()), (edge.to, route.entry())].into_iter().take(1 + usize::from(is_counted))
+        {
             let count = sides.entry((end, side)).or_default();
             *count += 1;
             let most = &mut busiest.entry(end).or_default()[usize::from(side.is_horizontal())];
@@ -909,22 +998,31 @@ fn spread(ranks: &[f64], weights: &[f64]) -> Vec<f64> {
     values.zip(ranks).map(|(value, rank)| value + rank).collect()
 }
 
-fn pairs(links: &[Vec<Point>]) -> impl Iterator<Item = ((Point, Point), (Point, Point))> + '_ {
+type Run = (Point, Point);
+
+/// The pieces of every two links, without the branches of a same trunk.
+fn pairs<'a>(links: &'a [Vec<Point>], trunks: Option<&'a Trunks>) -> impl Iterator<Item = (Run, Run)> + 'a {
     links.iter().enumerate().flat_map(move |(i, a)| {
-        links[i + 1..]
-            .iter()
+        let others = links.iter().enumerate().skip(i + 1);
+        others
+            .filter(move |&(j, _)| !trunks.is_some_and(|trunks| trunks.join(i, j)))
+            .map(|(_, link)| link)
             .flat_map(move |b| a.windows(2).flat_map(move |s| b.windows(2).map(move |t| ((s[0], s[1]), (t[0], t[1])))))
     })
 }
 
 pub fn count_crossings(links: &[Vec<Point>]) -> usize {
-    pairs(links).filter(|(a, b)| crossing(*a, *b).is_some()).count()
+    pairs(links, None).filter(|(a, b)| crossing(*a, *b).is_some()).count()
+}
+
+pub fn crossings(links: &[Vec<Point>], trunks: &Trunks) -> usize {
+    pairs(links, Some(trunks)).filter(|(a, b)| crossing(*a, *b).is_some()).count()
 }
 
 /// Pairs of parallel segments that run on top of each other.
-fn collinear(links: &[Vec<Point>]) -> usize {
+fn collinear(links: &[Vec<Point>], trunks: &Trunks) -> usize {
     let overlap = |a: (f64, f64), b: (f64, f64)| a.0.max(a.1).min(b.0.max(b.1)) - a.0.min(a.1).max(b.0.min(b.1)) > 0.5;
-    pairs(links)
+    pairs(links, Some(trunks))
         .filter(|((a, b), (c, d))| {
             let flat = (a.y - b.y).abs() < 0.5 && (c.y - d.y).abs() < 0.5 && (a.y - c.y).abs() < 10.0;
             let upright = (a.x - b.x).abs() < 0.5 && (c.x - d.x).abs() < 0.5 && (a.x - c.x).abs() < 10.0;

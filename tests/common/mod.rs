@@ -41,7 +41,7 @@ impl Text {
 fn read(svg: &str) -> Tree {
     let fonts = FontdbResolver::new(|| {
         let mut fonts = Database::new();
-        for weight in ["Regular", "Medium", "SemiBold"] {
+        for weight in ["Regular", "Medium", "SemiBold", "MediumItalic", "SemiBoldItalic"] {
             fonts.load_font_file(format!("assets/fonts/Inter-{weight}.ttf")).unwrap();
         }
         fonts

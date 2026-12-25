@@ -4,7 +4,7 @@ use super::labels::LABEL_CLEARANCE;
 use super::layout::Frames;
 use super::place::hubs;
 use crate::geometry::Size;
-use crate::model::{Diagram, Node};
+use crate::model::{Diagram, Node, Tip};
 
 /// The way a diagram is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +46,9 @@ pub struct Traits {
     pub outer_labels: bool,
     /// Length of the symbol at both ends of a link, 0 for a plain arrow.
     pub symbol: f64,
+    /// The symbol under which the links that reach the same element merge into a single line. What it points at stands
+    /// above what it comes from.
+    pub trunk: Option<Tip>,
 }
 
 impl Traits {
@@ -62,6 +65,7 @@ impl Traits {
         between_labels: LABEL_CLEARANCE,
         outer_labels: false,
         symbol: 0.0,
+        trunk: None,
     };
 }
 

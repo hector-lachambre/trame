@@ -4,6 +4,7 @@
 //! owns everything that is measured: sizes, spacing, routes, labels. The same source always gives the
 //! same bytes. A composition can be kept in a lock, so that it outlives a change of wording.
 
+mod classifier;
 mod delta;
 pub mod diagnostic;
 mod diff;
@@ -141,6 +142,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         diagram.nodes.iter().map(|node| shapes::measure(node, tightness, text_limit, fonts)).collect();
     shapes::match_decisions(diagram, &mut contents);
     table::settle(diagram, &mut contents, fonts);
+    classifier::settle(diagram, &mut contents, fonts);
     delta::settle(diagram, &mut contents);
     let lane_titles: Vec<Size> =
         diagram.groups.iter().filter(|_| traits.lanes).map(|lane| pool::measure_title(lane, fonts)).collect();
@@ -204,10 +206,18 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
         spacing: 1.0 - 0.35 * tightness,
         between_labels: traits.between_labels,
         outer_labels: traits.outer_labels,
+        trunks: graph::Trunks::new(diagram),
+        hierarchy: graph::Hierarchy::new(diagram),
+        ends: graph::Ends::new(diagram, fonts),
         symbol: traits.symbol,
         shortest_link: if is_delta { delta::SHORTEST_LINK } else { 0.0 },
         // A sign or a number stands on a corner of the elements.
-        corner: if is_delta || diagram.nodes.iter().any(|node| node.number.is_some()) { delta::CORNER } else { 28.0 },
+        corner: match is_delta || diagram.nodes.iter().any(|node| node.number.is_some()) {
+            true => delta::CORNER,
+            // A classifier takes links up to its rounded corners.
+            false if traits.trunk.is_some() => 16.0,
+            false => 28.0,
+        },
     };
     let drawing = graph::draw(diagram, &needs)?;
     Ok((contents, drawing))

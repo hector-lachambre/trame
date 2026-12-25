@@ -1,8 +1,10 @@
 //! Paints a laid out graph.
 
-use super::{BEND_RADIUS, Drawing, Path, lanes, outline};
+use super::ends::{self, Ends, Joined};
+use super::{BEND_RADIUS, Drawing, Path, Trunks, lanes, outline};
+use crate::classifier;
 use crate::delta;
-use crate::geometry::{Point, Rect, Size, crossing};
+use crate::geometry::{Point, Rect, Size, crossing, length};
 use crate::label;
 use crate::loops;
 use crate::model::{Change, Diagram, Edge, Endpoint, Node, Role};
@@ -22,7 +24,7 @@ pub const FRAME_ICON: f64 = 36.0;
 /// Opening of a frame where a link goes through.
 const DOORWAY: f64 = 24.0;
 /// Space left on each side of a link that passes over another.
-const BRIDGE: f64 = 8.0;
+pub const BRIDGE: f64 = 8.0;
 /// Height of a capital letter of a name.
 const CAP_HEIGHT: f64 = 16.0;
 /// Space between the bottom of an icon and the baseline of the name.
@@ -78,11 +80,12 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
     open_doorways(&mut canvas, &drawing, &backdrop);
 
     // The straightest links are painted last and pass over the others.
-    let mut order: Vec<usize> = (0..edges.len()).collect();
+    let has_trunks = diagram.kind.traits.trunk.is_some();
+    let mut order: Vec<usize> = (0..edges.len()).filter(|_| !has_trunks).collect();
     order.sort_by_key(|&link| (std::cmp::Reverse(winding(&drawing.links[link])), std::cmp::Reverse(link)));
     for (rank, &link) in order.iter().enumerate() {
         for &under in &order[..rank] {
-            bridge(&mut canvas, &drawing.links[link], &drawing.links[under], &backdrop);
+            bridge(&mut canvas, drawing.links[link].points(), drawing.links[under].points(), &backdrop);
         }
         let edge = edges[link];
         let (color, line) = stroke(edge);
@@ -100,6 +103,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         }
     }
 
+    if has_trunks {
+        paint_joined(&mut canvas, diagram, &drawing, &backdrop);
+    }
+
     for (id, (node, (rect, content))) in diagram.nodes.iter().zip(drawing.nodes.iter().zip(contents)).enumerate() {
         let rect = &rect.inflate(-table::halo(node));
         let behind = backdrop(Point::new(rect.right(), rect.y));
@@ -115,6 +122,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         if table::is_table(node) {
             table::draw(&mut canvas, diagram, node, *rect);
             delta::draw_badge(&mut canvas, node, *rect, None, behind);
+            continue;
+        }
+        if let Some(class) = &node.class {
+            classifier::draw(&mut canvas, node, class, *rect, content);
             continue;
         }
         let paint = if is_delta { delta::paint(node, theme) } else { Paint::of(node, theme) };
@@ -152,6 +163,10 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
             Some(change) => delta::draw_title(&mut canvas, &group.title, change, at, GROUP_TITLE),
             None => canvas.text(&group.title, at, GROUP_TITLE, &theme.ink, Anchor::Start),
         }
+    }
+    let texts = Ends::new(diagram, fonts);
+    for (link, (edge, path)) in edges.iter().zip(&drawing.links).enumerate() {
+        ends::write(&mut canvas, &texts, link, edge, path.points());
     }
     let upstream: Vec<bool> = (0..edges.len()).map(|link| reads_upstream(&drawing, link)).collect();
     let style = if is_delta { text::label(diagram.crowding()) } else { LABEL };
@@ -231,7 +246,7 @@ fn reads_upstream(drawing: &Drawing, link: usize) -> bool {
 fn winding(path: &Path) -> i64 {
     let points = path.points();
     let direct = points[0].distance(points[points.len() - 1]);
-    (crate::geometry::length(points) - direct).round() as i64
+    (length(points) - direct).round() as i64
 }
 
 fn meetings<'a>(a: &'a [Point], b: &'a [Point]) -> impl Iterator<Item = (Point, Point)> + 'a {
@@ -262,9 +277,43 @@ fn open_doorways<'t>(canvas: &mut Canvas, drawing: &Drawing, backdrop: &impl Fn(
     }
 }
 
+/// Draws the links that can merge. A trunk is painted at once and never interrupted by a single link.
+fn paint_joined<'t>(canvas: &mut Canvas, diagram: &Diagram, drawing: &Drawing, backdrop: &impl Fn(Point) -> &'t str) {
+    let trunks = Trunks::new(diagram);
+    let edges: Vec<&Edge> = diagram.edges().collect();
+    let first = |link: usize| trunks.of(link).unwrap_or(link);
+    let mut order: Vec<usize> = (0..edges.len()).filter(|&link| first(link) == link).collect();
+    order.sort_by_key(|&link| {
+        (trunks.of(link).is_some(), !edges[link].dashed, std::cmp::Reverse(winding(&drawing.links[link])))
+    });
+    let stroke = (canvas.theme.link.as_str(), LINK_WIDTH);
+    let joined: Vec<Joined> = order
+        .into_iter()
+        .map(|link| {
+            let branches = (0..edges.len()).filter(|&other| first(other) == link);
+            Joined::new(branches.map(|branch| (edges[branch], drawing.links[branch].points())))
+        })
+        .collect();
+    let lines: Vec<Vec<Vec<Point>>> = joined.iter().map(Joined::drawn).collect();
+    for (at, own) in joined.iter().enumerate() {
+        let over: Vec<&Vec<Point>> = lines[at + 1..].iter().flatten().collect();
+        // Where each piece goes under another link, from its start.
+        let crossed = |under: &Vec<Point>| -> Vec<f64> {
+            let distance = |(run, over): (usize, &Vec<Point>)| {
+                let points = meetings(&under[run..run + 2], over).map(|(point, _)| point);
+                points.map(|point| length(&under[..=run]) + under[run].distance(point)).collect::<Vec<_>>()
+            };
+            let runs = (0..under.len() - 1).flat_map(|run| over.iter().map(move |over| (run, *over)));
+            runs.flat_map(distance).collect()
+        };
+        let cuts = lines[at].iter().map(crossed).collect();
+        own.draw(canvas, cuts, backdrop, stroke);
+    }
+}
+
 /// Interrupts the link underneath on both sides of a crossing.
-fn bridge<'t>(canvas: &mut Canvas, over: &Path, under: &Path, backdrop: &impl Fn(Point) -> &'t str) {
-    for (point, direction) in meetings(over.points(), under.points()) {
+fn bridge<'t>(canvas: &mut Canvas, over: &[Point], under: &[Point], backdrop: &impl Fn(Point) -> &'t str) {
+    for (point, direction) in meetings(over, under) {
         let along = |distance: f64| Point::new(point.x + direction.x * distance, point.y + direction.y * distance);
         canvas.gap(along(-4.0), along(4.0), backdrop(point), LINK_WIDTH + 2.0 * BRIDGE);
     }

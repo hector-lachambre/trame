@@ -6,6 +6,7 @@
 
 mod architecture;
 mod aws;
+mod classes;
 mod entities;
 mod flowchart;
 pub mod git_graph;
@@ -27,12 +28,13 @@ use crate::model::Diagram;
 use crate::text::Fonts;
 use crate::theme::Theme;
 
-pub static ALL: [&Kind; 14] = [
+pub static ALL: [&Kind; 15] = [
     &architecture::KIND,
     &flowchart::KIND,
     &aws::KIND,
     &sequence::KIND,
     &entities::KIND,
+    &classes::KIND,
     &timeline::KIND,
     &git_graph::KIND,
     &states::KIND,

@@ -1,6 +1,7 @@
 //! What an engine of plain links does not have: the discs where a path starts and ends, and the links that lead from an
 //! element to itself.
 
+use crate::classifier::Body;
 use crate::geometry::{Point, Rect, Side, Size};
 use crate::graph::outline;
 use crate::model::{Diagram, Edge, Node, NodeId, Role};
@@ -34,7 +35,13 @@ const GROWTH: f64 = 24.0;
 pub fn measure_disc(role: Role) -> Content {
     let side = if role == Role::Start { START } else { END };
     let size = Size { width: side, height: side };
-    Content { name: Vec::new(), description: Vec::new(), description_style: text::DESCRIPTION, size }
+    Content {
+        name: Vec::new(),
+        description: Vec::new(),
+        description_style: text::DESCRIPTION,
+        body: Body::default(),
+        size,
+    }
 }
 
 /// Distance between the bounding box of a disc and its edge.

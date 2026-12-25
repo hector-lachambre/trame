@@ -22,7 +22,8 @@ level of nested groups also has more air than the groups it holds, inside and ar
    of placements against an estimate of the final quality, with the weights of the kind of diagram.
 2. **Routing** (`graph/route.rs`): each link takes the cheapest path through the lanes between cells. Nothing has a size yet.
 3. **Dimensions** (`graph/layout.rs`, `graph/families.rs`, `graph/labels.rs`): gaps follow the families, lanes get the room
-   their links need, and grow until every label fits.
+   their links need, and grow until every label fits. In a hierarchy of classes, each row then takes its own columns
+   (`graph/bands.rs`), with every parent in the middle of its children.
 4. **Choice** (`graph/mod.rs`): the drawings are scored on crossings, bends, parallel links, links through foreign groups,
    length, proportions, width and empty areas. The best ones are then modified and drawn again, as long as the score improves.
 5. **Relaxation** (`graph/relax.rs`): curved links become elastic ropes, pushed away by elements and by each other.

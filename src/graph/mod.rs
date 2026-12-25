@@ -1,6 +1,8 @@
 //! Graphs: generate compositions, draw each one, keep the best, relax its links.
 
 mod audit;
+mod bands;
+mod ends;
 mod families;
 mod labels;
 mod lanes;
@@ -11,7 +13,9 @@ mod relax;
 mod render;
 mod route;
 mod tracks;
+mod trunks;
 
+pub use ends::Ends;
 pub use families::Families;
 use families::Kinship;
 pub use labels::outline;
@@ -20,6 +24,7 @@ pub use layout::{Frames, Needs};
 pub use place::{Random, alike_groups};
 pub use profile::{Flow, Numbered, Profile, Traits};
 pub use render::{FRAME_ICON, render};
+pub use trunks::{Hierarchy, Trunks};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -162,7 +167,8 @@ impl Drawing {
 
 /// A link with right angles.
 fn angular(diagram: &Diagram, corners: Vec<Point>) -> Path {
-    if diagram.kind.traits.symbol > 0.0 { Path::Relation(corners) } else { Path::Angular(corners) }
+    let Traits { symbol, trunk, .. } = diagram.kind.traits;
+    if symbol > 0.0 || trunk.is_some() { Path::Relation(corners) } else { Path::Angular(corners) }
 }
 
 /// Finds compositions, from nothing or around one that looks good.
@@ -357,11 +363,11 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
         + EXCURSION * excursions(diagram, layout) as f64
         + hugging(layout)
         + lanes::cost(layout, &needs.foreign_groups)
-        + congestion(layout)
+        + congestion(needs, layout)
         + 14.0 * bent_resources(diagram, routes) as f64
         + main_path_bends(diagram, routes)
         + widths(diagram, cells)
-        + 20.0 * crowded_sides(diagram, cells, routes) as f64
+        + 20.0 * crowded_sides(diagram, needs, cells, routes) as f64
         + 6.0 * confusions(diagram, needs, layout) as f64
 }
 
@@ -434,11 +440,13 @@ pub fn foreign_groups(diagram: &Diagram) -> Vec<Vec<GroupId>> {
 }
 
 /// Links past the third one on the same side of an element, for each cell it covers.
-fn crowded_sides(diagram: &Diagram, cells: &[Cells], routes: &[Route]) -> usize {
+fn crowded_sides(diagram: &Diagram, needs: &Needs, cells: &[Cells], routes: &[Route]) -> usize {
     let mut sides: HashMap<(Endpoint, Side), usize> = HashMap::new();
-    for (edge, route) in diagram.edges().zip(routes) {
+    for (link, (edge, route)) in diagram.edges().zip(routes).enumerate() {
         *sides.entry((edge.from, route.exit())).or_default() += 1;
-        *sides.entry((edge.to, route.entry())).or_default() += 1;
+        // The branches of a trunk reach their element together.
+        let is_counted = needs.trunks.of(link).is_none_or(|first| first == link);
+        *sides.entry((edge.to, route.entry())).or_default() += usize::from(is_counted);
     }
     let room = |(end, side): &(Endpoint, Side)| match end {
         Endpoint::Node(_) if side.is_horizontal() => diagram.kind.traits.links_beside,
@@ -449,7 +457,7 @@ fn crowded_sides(diagram: &Diagram, cells: &[Cells], routes: &[Route]) -> usize 
 }
 
 /// Pairs of links that run side by side closely enough to be taken for one another.
-fn congestion(layout: &Layout) -> f64 {
+fn congestion(needs: &Needs, layout: &Layout) -> f64 {
     const CLOSE: f64 = 40.0;
     const TOGETHER: f64 = 64.0;
     let runs = |link: &Vec<Point>| -> Vec<Rect> {
@@ -469,7 +477,8 @@ fn congestion(layout: &Layout) -> f64 {
         let along = if upright { along.max(shared((a.y, a.height), (b.y, b.height))) } else { along };
         if along > TOGETHER { (4.0 + along / 40.0).min(18.0) } else { 0.0 }
     };
-    let pairs = runs.iter().enumerate().flat_map(|(i, a)| runs[i + 1..].iter().map(move |b| (a, b)));
+    let pairs = (0..runs.len()).flat_map(|i| (i + 1..runs.len()).map(move |j| (i, j)));
+    let pairs = pairs.filter(|&(i, j)| !needs.trunks.join(i, j)).map(|(i, j)| (&runs[i], &runs[j]));
     pairs.map(|(a, b)| a.iter().flat_map(|x| b.iter().map(move |y| (x, y))).map(|(x, y)| cost(x, y)).sum::<f64>()).sum()
 }
 
@@ -634,6 +643,7 @@ fn place_labels(
     };
     let mut symbols: Vec<Rect> =
         if needs.symbol > 0.0 { links.iter().flat_map(|link| symbols(link)).collect() } else { Vec::new() };
+    symbols.extend(links.iter().enumerate().flat_map(|(link, line)| needs.ends.areas(link, line)));
     symbols.extend(loops.iter().flat_map(Loop::areas).map(|area| area.inflate(LOOP_CLEARANCE)));
     let obstacles = labels::Obstacles {
         labels: &loops.iter().map(|own| own.label).collect::<Vec<_>>(),

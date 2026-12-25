@@ -7,22 +7,30 @@ use crate::diagnostic::{Diagnostic, Result};
 
 pub const FONT_FAMILY: &str = "Inter";
 
+/// A face of the font: its weight, upright or italic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Weight {
     Regular,
     Medium,
     SemiBold,
+    MediumItalic,
+    SemiBoldItalic,
 }
 
 impl Weight {
-    pub const ALL: [Weight; 3] = [Weight::Regular, Weight::Medium, Weight::SemiBold];
+    pub const ALL: [Weight; 5] =
+        [Weight::Regular, Weight::Medium, Weight::SemiBold, Weight::MediumItalic, Weight::SemiBoldItalic];
 
     pub fn css(self) -> u16 {
         match self {
             Weight::Regular => 400,
-            Weight::Medium => 500,
-            Weight::SemiBold => 600,
+            Weight::Medium | Weight::MediumItalic => 500,
+            Weight::SemiBold | Weight::SemiBoldItalic => 600,
         }
+    }
+
+    pub fn is_italic(self) -> bool {
+        matches!(self, Weight::MediumItalic | Weight::SemiBoldItalic)
     }
 
     pub fn ttf(self) -> &'static [u8] {
@@ -30,6 +38,8 @@ impl Weight {
             Weight::Regular => include_bytes!("../assets/fonts/Inter-Regular.ttf"),
             Weight::Medium => include_bytes!("../assets/fonts/Inter-Medium.ttf"),
             Weight::SemiBold => include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+            Weight::MediumItalic => include_bytes!("../assets/fonts/Inter-MediumItalic.ttf"),
+            Weight::SemiBoldItalic => include_bytes!("../assets/fonts/Inter-SemiBoldItalic.ttf"),
         }
     }
 
@@ -38,6 +48,8 @@ impl Weight {
             Weight::Regular => include_bytes!("../assets/fonts/Inter-Regular.woff2"),
             Weight::Medium => include_bytes!("../assets/fonts/Inter-Medium.woff2"),
             Weight::SemiBold => include_bytes!("../assets/fonts/Inter-SemiBold.woff2"),
+            Weight::MediumItalic => include_bytes!("../assets/fonts/Inter-MediumItalic.woff2"),
+            Weight::SemiBoldItalic => include_bytes!("../assets/fonts/Inter-SemiBoldItalic.woff2"),
         }
     }
 }
@@ -74,7 +86,7 @@ pub fn label_height(lines: usize) -> f64 {
 }
 
 pub struct Fonts {
-    faces: [Face<'static>; 3],
+    faces: [Face<'static>; 5],
 }
 
 impl Default for Fonts {
