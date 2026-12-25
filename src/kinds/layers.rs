@@ -142,6 +142,11 @@ impl<'a> Part<'a> {
         Room { least: column.least, wished: columns * column.wished }
     }
 
+    /// The accent stops at the name, so that the components keep their colours.
+    fn is_highlighted_by_its_name(&self) -> bool {
+        self.group.highlighted && !self.components.is_empty()
+    }
+
     /// The room of a layer that stands beside the others.
     fn track(&self, fonts: &Fonts) -> Room {
         let widths = self.text_widths(&LAYER, fonts).max(self.component_widths(fonts));
@@ -160,7 +165,7 @@ impl<'a> Part<'a> {
     /// The colours of its text and of its fill, which is `usual` for a layer that stays the same.
     fn paint<'t>(&self, usual: &'t str, theme: &'t Theme) -> Paint<'t> {
         if self.group.highlighted {
-            return Paint { seam: &theme.section_rule, ..Paint::highlighted(theme) };
+            return Paint::highlighted(theme);
         }
         let fill = match self.group.change {
             Some(Change::Added) => &theme.added_fill,
@@ -335,13 +340,21 @@ impl<'a> Stack<'a> {
     fn draw(&self, canvas: &mut Canvas, is_delta: bool) {
         let theme = canvas.theme;
         self.fill(canvas, self.area, None, &theme.surface);
-        for Crossing { part, area, .. } in &self.crossings {
-            self.fill(canvas, *area, None, part.paint(theme.group(0), theme).fill);
+        for Crossing { part, area, title, .. } in &self.crossings {
+            let paint = part.paint(theme.group(0), theme);
+            if part.is_highlighted_by_its_name() {
+                self.fill(canvas, *area, None, theme.group(0));
+                self.fill(canvas, Rect { height: *title, ..*area }, None, paint.fill);
+            } else {
+                self.fill(canvas, *area, None, paint.fill);
+            }
         }
         // From the lowest one, so that each edge covers the layer under it.
         for (index, layer) in self.layers.iter().enumerate().rev() {
-            let is_whole = layer.part.group.highlighted || layer.rows.is_empty();
-            let width = if is_whole { layer.area.width } else { self.header };
+            if layer.part.is_highlighted_by_its_name() {
+                self.fill(canvas, layer.area, None, theme.group(0));
+            }
+            let width = if layer.rows.is_empty() { layer.area.width } else { self.header };
             let dip = (index + 1 < self.layers.len()).then(|| self.dip(layer));
             let paint = layer.part.paint(self.tint(index, theme), theme);
             self.fill(canvas, Rect { width, ..layer.area }, dip, paint.fill);
@@ -394,31 +407,31 @@ impl<'a> Stack<'a> {
         Dip { center: Point::new(layer.area.x + width / 2.0, layer.area.bottom()), shape }
     }
 
-    /// The lines between the layers. A change of fill is enough around the highlighted one.
+    /// The lines between the layers. A change of fill is enough around what is in the accent.
     fn draw_rules(&self, canvas: &mut Canvas) {
         let theme = canvas.theme;
         let is_highlighted = |part: &Part| part.group.highlighted;
+        let is_accent = |part: &Part| part.group.highlighted && part.components.is_empty();
         let mut rules = String::new();
         for pair in self.layers.windows(2) {
+            let area = pair[0].area;
             if !pair.iter().any(|layer| is_highlighted(&layer.part)) {
-                let area = pair[0].area;
                 let dip = self.dip(&pair[0]);
                 rules += &format!("M{} {}{}H{}", num(area.x), num(area.bottom()), dip.data(), num(area.right()));
+            } else if !pair.iter().any(|layer| is_accent(&layer.part)) {
+                rules += &format!("M{} {}H{}", num(area.x + self.header), num(area.bottom()), num(area.right()));
             }
         }
         for Layer { part, area, rows, .. } in &self.layers {
-            let edge = format!("M{} {}V{}", num(area.x + self.header), num(area.y), num(area.bottom()));
-            if is_highlighted(part) && !rows.is_empty() {
-                canvas.path(&edge, "none", Some((&theme.section_rule, RULE)));
-            } else if !rows.is_empty() {
-                rules += &edge;
+            if !rows.is_empty() && !is_highlighted(part) {
+                rules += &format!("M{} {}V{}", num(area.x + self.header), num(area.y), num(area.bottom()));
             }
-            if !is_highlighted(part) && self.crossings.first().is_some_and(|crossing| !is_highlighted(&crossing.part)) {
+            if !is_accent(part) && self.crossings.first().is_some_and(|crossing| !is_accent(&crossing.part)) {
                 rules += &format!("M{} {}V{}", num(area.right()), num(area.y), num(area.bottom()));
             }
         }
         for pair in self.crossings.windows(2) {
-            if !pair.iter().any(|crossing| is_highlighted(&crossing.part)) {
+            if !pair.iter().any(|crossing| is_accent(&crossing.part)) {
                 let area = pair[1].area;
                 rules += &format!("M{} {}V{}", num(area.x), num(area.y), num(area.bottom()));
             }
@@ -448,8 +461,8 @@ impl<'a> Stack<'a> {
             (false, false) => (area.x + self.header / 2.0, Anchor::Middle),
         };
         text.draw_centered(canvas, Point::new(x, middle), anchor, &paint);
-        let colors = |node: &Node| colors(part, node, is_delta, theme);
-        rows::draw(canvas, rows, Point::new(area.x + self.header, area.center().y), paint.seam, colors);
+        let colors = |node: &Node| colors(node, is_delta, theme);
+        rows::draw(canvas, rows, Point::new(area.x + self.header, area.center().y), &theme.frame, colors);
     }
 }
 
@@ -494,23 +507,18 @@ impl<'a> Crossing<'a> {
         let middle = if self.slots.is_empty() { area.center().y } else { area.y + title / 2.0 + SLOTS_INSET };
         let at = Point::new(area.center().x, middle);
         self.text.draw_centered(canvas, at, Anchor::Middle, &paint);
-        if !self.slots.is_empty() {
+        if !self.slots.is_empty() && !part.group.highlighted {
             let rule = format!("M{} {}H{}", num(area.x + INSET), num(area.y + title), num(area.right() - INSET));
-            canvas.path(&rule, "none", Some((paint.seam, RULE)));
+            canvas.path(&rule, "none", Some((&theme.frame, RULE)));
         }
         for (row, middle) in &self.slots {
-            row.draw(canvas, Point::new(area.x, *middle), paint.seam, |node| colors(part, node, is_delta, theme));
+            row.draw(canvas, Point::new(area.x, *middle), &theme.frame, |node| colors(node, is_delta, theme));
         }
     }
 }
 
-/// The colours of a component, on the fill of its layer.
-fn colors<'t>(part: &Part, node: &Node, is_delta: bool, theme: &'t Theme) -> Paint<'t> {
-    match is_delta {
-        _ if part.group.highlighted => Paint::highlighted(theme),
-        true => delta::paint(node, theme),
-        false => Paint::of(node, theme),
-    }
+fn colors<'t>(node: &Node, is_delta: bool, theme: &'t Theme) -> Paint<'t> {
+    if is_delta { delta::paint(node, theme) } else { Paint::of(node, theme) }
 }
 
 /// The lower edge of a layer, where it goes down into the next one.
