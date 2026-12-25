@@ -37,3 +37,8 @@ layer shared "Shared services" [highlight] {
 }
 layer runtime { component kubernetes  component mesh "Service mesh" }
 across observability
+stage teams "Teams" {
+  node data [highlight]
+}
+data -> storage 12.5
+data -> compute 46

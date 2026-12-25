@@ -112,6 +112,7 @@ impl Builder {
             title,
             subtitle: options.text(grammar::SUBTITLE.name),
             theme: options.text(grammar::THEME.name),
+            unit: options.text(grammar::UNIT.name),
             links: options.value(grammar::LINKS.name).map_or(Ok(LinkStyle::default()), link_style)?,
             nodes: Vec::new(),
             groups: Vec::new(),
@@ -660,6 +661,7 @@ impl Builder {
         for edge in diagram.edges() {
             self.validate_edge(edge)?;
         }
+        (self.grammar.check)(diagram)?;
         if diagram.delta { delta::check(diagram, self.header) } else { Ok(()) }
     }
 

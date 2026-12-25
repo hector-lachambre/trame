@@ -22,6 +22,7 @@ mod parser;
 mod phases;
 mod png;
 mod pool;
+mod quantity;
 mod shapes;
 mod source;
 mod svg;

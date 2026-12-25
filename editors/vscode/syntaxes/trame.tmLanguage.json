@@ -56,6 +56,7 @@
         { "include": "#arrow" },
         { "include": "#count" },
         { "name": "punctuation.section.block.trame", "match": "[{}]" },
+        { "name": "constant.numeric.trame", "match": "(?<=\\s)\\d+(\\.\\d+)?(?=\\s*(#|$))" },
         { "name": "constant.numeric.date.trame", "match": "\\b\\d[\\d:T-]*(\\.\\.\\d[\\d:T-]*)?" },
         { "name": "variable.other.trame", "match": "[A-Za-z_][A-Za-z0-9_/-]*" }
       ]

@@ -4,6 +4,7 @@ use crate::diagnostic::Span;
 use crate::kinds::Kind;
 use crate::kinds::git_graph::History;
 use crate::kinds::timeline::calendar::Dates;
+use crate::quantity::Quantity;
 
 pub type NodeId = usize;
 pub type GroupId = usize;
@@ -209,6 +210,8 @@ pub struct Edge {
     /// A message whose sender does not wait for an answer.
     pub asynchronous: bool,
     pub relation: Option<Relation>,
+    /// How much goes through it.
+    pub quantity: Option<Quantity>,
     pub change: Option<Change>,
     /// The same as for an element, in a kind that numbers its links.
     pub number: Option<usize>,
@@ -226,6 +229,7 @@ impl Edge {
             both_ways: false,
             asynchronous: false,
             relation: None,
+            quantity: None,
             change: None,
             number: None,
             span,
@@ -319,6 +323,8 @@ pub struct Diagram {
     pub title: String,
     pub subtitle: Option<String>,
     pub theme: Option<String>,
+    /// The unit of its quantities, written after each of them.
+    pub unit: Option<String>,
     pub links: LinkStyle,
     pub nodes: Vec<Node>,
     pub groups: Vec<Group>,

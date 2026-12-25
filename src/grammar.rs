@@ -13,6 +13,8 @@ pub const REF: Choice = Choice::name("ref", "customer");
 
 pub const SUBTITLE: Choice = Choice::text("subtitle");
 pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };
+/// What the quantities of the links count.
+pub const UNIT: Choice = Choice::text("unit");
 pub const LINKS: Choice = Choice::word("links", "curved");
 pub const LEGEND_DASHED: Choice = Choice::text("legend-dashed");
 pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight");
@@ -46,7 +48,9 @@ pub struct Grammar {
     pub check_place: fn(&str, &str, Option<&Group>, Span) -> Result<()>,
     pub check_link: fn(&Diagram, &Edge) -> Result<()>,
     pub check_grid: fn(&Diagram, Span) -> Result<()>,
-    /// Checks what can only be known at the end of the source.
+    /// Checks the whole diagram, once each of its links is right.
+    pub check: fn(&Diagram) -> Result<()>,
+    /// Completes the diagram at the end of the source, before its links are looked up.
     pub finish: fn(&mut Builder) -> Result<()>,
 }
 
@@ -146,6 +150,7 @@ impl Grammar {
         check_place: |_, _, _, _| Ok(()),
         check_link: |_, _| Ok(()),
         check_grid: |_, _| Ok(()),
+        check: |_| Ok(()),
         finish: |_| Ok(()),
     };
 
