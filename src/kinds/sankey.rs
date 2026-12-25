@@ -9,16 +9,19 @@ mod network;
 mod order;
 mod ribbon;
 mod stack;
+mod value;
 
 use super::Kind;
 use crate::diagnostic::Result;
 use crate::geometry::{Point, Size};
 use crate::model::Diagram;
 use crate::svg::{Anchor, Canvas, MARGIN, num};
-use crate::text::{Fonts, GROUP_TITLE, NAME, Style, Weight};
+use crate::text::{Fonts, GROUP_TITLE, LABEL, NAME, Style, Weight};
 use crate::theme::Theme;
 use layout::{Layout, RISE};
 use network::Network;
+use ribbon::Ribbon;
+use value::Value;
 
 pub static KIND: Kind = Kind {
     name: "sankey",
@@ -74,7 +77,9 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let (width, top) = canvas.header(diagram, layout.width());
     let body = draw_headings(&mut canvas, &layout, width, top);
     layout.tops.iter_mut().for_each(|top| *top += body);
-    draw_flows(&mut canvas, diagram, &layout);
+    let (ribbons, seams) = layout.ribbons();
+    draw_flows(&mut canvas, diagram, &ribbons, &seams);
+    draw_values(&mut canvas, &layout, &ribbons);
     for (stage, items) in network.stages.iter().enumerate() {
         for &node in items.iter().filter(|&&item| network.is_node(item)) {
             let fill = if diagram.nodes[node].highlighted { &theme.accent } else { &theme.symbol };
@@ -104,9 +109,8 @@ fn draw_headings(canvas: &mut Canvas, layout: &Layout, width: f64, top: f64) -> 
 }
 
 /// Draws the ribbons, the thinnest ones last, then the lines between those that run side by side.
-fn draw_flows(canvas: &mut Canvas, diagram: &Diagram, layout: &Layout) {
+fn draw_flows(canvas: &mut Canvas, diagram: &Diagram, ribbons: &[Ribbon], seams: &[(String, f64)]) {
     let theme = canvas.theme;
-    let (ribbons, seams) = layout.ribbons();
     let mut order: Vec<_> = diagram.edges().zip(ribbons).collect();
     let joins_highlight = |edge: &crate::model::Edge| {
         let (from, to) = network::ends(edge);
@@ -136,7 +140,25 @@ fn draw_flows(canvas: &mut Canvas, diagram: &Diagram, layout: &Layout) {
         }
     }
     for (line, width) in seams {
-        canvas.path(&line, "none", Some((&theme.canvas, width)));
+        canvas.path(line, "none", Some((&theme.canvas, *width)));
+    }
+}
+
+/// Writes the quantity of each flow, unless the total beside its start already says it. One that finds no free place keeps
+/// it in its title only: over another ribbon, it would be read as the quantity of this one.
+fn draw_values(canvas: &mut Canvas, layout: &Layout, ribbons: &[Ribbon]) {
+    let theme = canvas.theme;
+    let mut taken = layout.taken();
+    for flow in layout.network.parts() {
+        let text = &layout.values[flow];
+        let Some(Value { area, baseline, is_over }) = value::place(text, flow, ribbons, &taken, canvas.fonts) else {
+            continue;
+        };
+        if is_over {
+            canvas.rect(area, 0.0, &theme.canvas, None);
+        }
+        canvas.text(text, baseline, LABEL, &theme.ink, Anchor::Start);
+        taken.push(area);
     }
 }
 

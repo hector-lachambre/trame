@@ -3,6 +3,7 @@
 use super::network::{FlowId, Network};
 use super::ribbon::{Ribbon, Run, level_seam, seam};
 use super::stack::{Extent, ports, stack};
+use super::value;
 use super::{BAR, HEADING_LIMIT, NAME_STEP, TEXT_GAP, TOTAL, TOTAL_GAP, scale};
 use crate::geometry::{Point, Rect, Side};
 use crate::model::{Diagram, NodeId};
@@ -46,6 +47,12 @@ const NOTICED: f64 = 64.0;
 
 fn usual_or((usual, narrow): (f64, f64), network: &Network) -> f64 {
     if network.stages.len() > USUAL_STAGES { narrow } else { usual }
+}
+
+/// A quantity with its unit.
+fn written(diagram: &Diagram, quantity: Quantity) -> String {
+    let number = quantity.write(diagram.language.words());
+    diagram.unit.as_ref().map_or(number.clone(), |unit| format!("{number}\u{A0}{unit}"))
 }
 
 /// The name of a node and its total.
@@ -102,6 +109,8 @@ pub struct Layout<'a> {
     pub titles: Vec<Vec<String>>,
     /// One for each node.
     pub labels: Vec<Label>,
+    /// What is written on each flow.
+    pub values: Vec<String>,
     /// The top of each item, and its height.
     pub tops: Vec<f64>,
     pub heights: Vec<f64>,
@@ -137,8 +146,7 @@ impl<'a> Layout<'a> {
         let last = network.stages.len() - 1;
         let is_outer = |node: NodeId| [0, last].contains(&stages[node]);
         let label = |(id, node): (NodeId, &crate::model::Node)| {
-            let total = network.quantities[id].write(diagram.language.words());
-            let total = diagram.unit.as_ref().map_or(total.clone(), |unit| format!("{total}\u{A0}{unit}"));
+            let total = written(diagram, network.quantities[id]);
             if is_outer(id) {
                 Label::beside(&node.title, total, fonts)
             } else {
@@ -160,6 +168,7 @@ impl<'a> Layout<'a> {
             network,
             titles: diagram.groups.iter().map(|stage| fonts.wrap(&stage.title, GROUP_TITLE, HEADING_LIMIT)).collect(),
             labels,
+            values: network.flows.iter().map(|flow| written(diagram, flow.quantity)).collect(),
             tops,
             heights,
             height,
@@ -206,6 +215,12 @@ impl<'a> Layout<'a> {
         for stage in (1..count - 1).filter(|&stage| labels[stage] > NARROW_LABEL) {
             self.levels[stage] = ceil8(labels[stage] / 2.0 - 64.0);
         }
+        for flow in self.network.parts() {
+            let stage = self.stages[self.network.flows[flow].way[0]];
+            if let Some(level) = value::level(&self.values[flow], self.thicknesses[flow], fonts) {
+                self.levels[stage] = self.levels[stage].max(ceil8(level));
+            }
+        }
         let reach = |stage: usize| if self.is_outer(stage) { BAR / 2.0 } else { labels[stage] / 2.0 };
         let reaches: Vec<f64> = (0..count).map(reach).collect();
         loop {
@@ -249,6 +264,15 @@ impl<'a> Layout<'a> {
         let height = ASCENT + label.extra() + label.descent;
         let left = self.middle(stage) - label.width / 2.0;
         Some(Rect::new(left, baseline + label.descent - height, label.width, height))
+    }
+
+    /// What the bars and the texts above them take.
+    pub fn taken(&self) -> Vec<Rect> {
+        let own = |node: NodeId| {
+            let stage = self.stages[node];
+            [Some(self.bar(node, stage)), self.text_above(node, stage).map(|text| text.inflate(CLEARANCE))]
+        };
+        (0..self.network.node_count).flat_map(own).flatten().collect()
     }
 
     /// The ribbon of each flow. One that skips stages goes through the room left for it, or in a single curve when nothing

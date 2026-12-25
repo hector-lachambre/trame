@@ -70,6 +70,11 @@ impl Network {
         face.into_iter().map(|(_, id)| id).collect()
     }
 
+    /// The flows whose quantity is not the total of their source, written beside their start.
+    pub fn parts(&self) -> impl Iterator<Item = FlowId> {
+        (0..self.flows.len()).filter(|&flow| self.quantities[self.flows[flow].way[0]] != self.flows[flow].quantity)
+    }
+
     pub fn is_node(&self, item: ItemId) -> bool {
         item < self.node_count
     }

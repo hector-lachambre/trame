@@ -6,7 +6,7 @@ use crate::geometry::{Point, Rect};
 use crate::svg::num;
 
 /// Between two places where a ribbon is compared with something else.
-const STRIDE: f64 = 8.0;
+pub const STRIDE: f64 = 8.0;
 /// How much of a curve the seam between two ribbons follows.
 const SEAM: f64 = 0.125;
 
@@ -37,6 +37,14 @@ impl Ribbon {
         Self { runs: merged, height }
     }
 
+    pub fn start(&self) -> f64 {
+        self.runs[0].from
+    }
+
+    pub fn end(&self) -> f64 {
+        self.runs[self.runs.len() - 1].to
+    }
+
     /// The ordinate of its top edge.
     pub fn top(&self, x: f64) -> f64 {
         let next = self.runs.iter().position(|run| x <= run.to).unwrap_or(self.runs.len() - 1);
@@ -58,8 +66,8 @@ impl Ribbon {
     }
 
     pub fn touches(&self, area: Rect) -> bool {
-        let from = area.x.max(self.runs[0].from);
-        let to = area.right().min(self.runs[self.runs.len() - 1].to);
+        let from = area.x.max(self.start());
+        let to = area.right().min(self.end());
         let steps = ((to - from) / STRIDE).ceil();
         from <= to
             && self.reaches(area.y, area.bottom())
@@ -69,10 +77,15 @@ impl Ribbon {
             })
     }
 
+    /// Whether an area is inside, away from both edges. They only go up or down along a text.
+    pub fn holds(&self, area: Rect) -> bool {
+        [area.x, area.right()].iter().all(|&x| self.top(x) <= area.y && self.bottom(x) >= area.bottom())
+    }
+
     /// The surface that two ribbons share.
     pub fn overlap(&self, other: &Ribbon) -> f64 {
-        let from = self.runs[0].from.max(other.runs[0].from);
-        let to = self.runs[self.runs.len() - 1].to.min(other.runs[other.runs.len() - 1].to);
+        let from = self.start().max(other.start());
+        let to = self.end().min(other.end());
         let is_near = other.runs.iter().any(|run| self.reaches(run.y, run.y + other.height));
         let steps = if is_near { ((to - from) / STRIDE).max(0.0) as usize } else { 0 };
         let shared = |step: usize| {

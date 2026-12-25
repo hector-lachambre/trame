@@ -32,13 +32,18 @@ data    -> storage  16
 | `stage services "Services" { … }` | A column of nodes, under its title. The columns follow the order of the source |
 | `product -> compute 46` | A flow and its quantity, a number above zero such as `46` or `12.5` |
 
-A flow goes to a later stage, and can skip some. It has one source, one target and no text, and two nodes have one flow between
+A flow goes to a later stage, and can skip some. It has one source, one target and no other text than its quantity, and two nodes have one flow between
 them at most.
 
 The stages are optional, but they hold every node or none. [Without them](../../examples/household-waste.svg), each node stands after
 the last one that leads to it.
 
 Each node shows its total, which the compiler adds up without rounding. `unit: "k€"` on the first line writes a unit after it.
+
+Each flow shows its quantity near its start, in the same format, unless it makes the whole total of its source, written beside it.
+A quantity interrupts a flow too thin to hold it, at the first place where nothing else is near. When a crowded drawing has no such
+place, a browser still shows the quantity under the pointer, as for every flow.
+
 When a node receives more than it sends, or the opposite, its bar takes the larger of the two and a warning gives the
 difference. A first or a last node only has one side, so it never gets this warning.
 

@@ -10,19 +10,36 @@
 <text x="984" y="180" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Distribution</text>
 <text x="1352" y="180" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">End use</text>
 <path d="M48 200H1552" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
-<path d="M256 232C432 232 432 272 608 272V352C432 352 432 312 256 312Z" fill="#91A5BA" opacity="0.52"><title>Solar PV → Inverter: 80</title></path>
+<path d="M256 232H304C432 232 432 272 560 272H608V352H560C432 352 432 312 304 312H256Z" fill="#91A5BA" opacity="0.52"><title>Solar PV → Inverter: 80</title></path>
 <path d="M256 980H608V1100H256Z" fill="#91A5BA" opacity="0.52"><title>Natural gas → Gas boiler: 120</title></path>
 <path d="M624 272H976V352H624Z" fill="#91A5BA" opacity="0.52"><title>Inverter → Main panel: 80</title></path>
-<path d="M624 744C800 744 800 706 976 706V866C800 866 800 904 624 904Z" fill="#91A5BA" opacity="0.52"><title>Electric boiler → Heating loop: 160</title></path>
-<path d="M624 980C800 980 800 866 976 866V966C800 966 800 1080 624 1080Z" fill="#91A5BA" opacity="0.52"><title>Gas boiler → Heating loop: 100</title></path>
+<path d="M624 744H672C800 744 800 706 928 706H976V866H928C800 866 800 904 672 904H624Z" fill="#91A5BA" opacity="0.52"><title>Electric boiler → Heating loop: 160</title></path>
+<path d="M624 980H672C800 980 800 866 928 866H976V966H928C800 966 800 1080 672 1080H624Z" fill="#91A5BA" opacity="0.52"><title>Gas boiler → Heating loop: 100</title></path>
 <path d="M624 1080H976V1100H624Z" fill="#91A5BA" opacity="0.52"><title>Gas boiler → Flue loss: 20</title></path>
-<path d="M992 272C1168 272 1168 232 1344 232V422C1168 422 1168 462 992 462Z" fill="#91A5BA" opacity="0.52"><title>Main panel → Equipment: 190</title></path>
-<path d="M992 462C1168 462 1168 494 1344 494V623C1168 623 1168 591 992 591Z" fill="#91A5BA" opacity="0.52"><title>Main panel → Lighting: 129</title></path>
-<path d="M992 706C1168 706 1168 768 1344 768V968C1168 968 1168 906 992 906Z" fill="#91A5BA" opacity="0.52"><title>Heating loop → Space heating: 200</title></path>
-<path d="M992 906C1168 906 1168 1040 1344 1040V1100C1168 1100 1168 966 992 966Z" fill="#91A5BA" opacity="0.52"><title>Heating loop → Hot water: 60</title></path>
-<path d="M256 446C616 446 616 352 976 352V592C616 592 616 686 256 686Z" fill="#244EDD" opacity="0.3"><title>Grid power → Main panel: 240</title></path>
-<path d="M256 686C432 686 432 744 608 744V904C432 904 432 846 256 846Z" fill="#244EDD" opacity="0.3"><title>Grid power → Electric boiler: 160</title></path>
-<path d="M992 591.5C1168 591.5 1168 695.5 1344 695.5" fill="none" stroke="#3E536B" stroke-width="1" opacity="1"><title>Main panel → Controls: 1</title></path>
+<path d="M992 272H1040C1192 272 1192 232 1344 232V422C1192 422 1192 462 1040 462H992Z" fill="#91A5BA" opacity="0.52"><title>Main panel → Equipment: 190</title></path>
+<path d="M992 462H1040C1192 462 1192 494 1344 494V623C1192 623 1192 591 1040 591H992Z" fill="#91A5BA" opacity="0.52"><title>Main panel → Lighting: 129</title></path>
+<path d="M992 706H1040C1192 706 1192 768 1344 768V968C1192 968 1192 906 1040 906H992Z" fill="#91A5BA" opacity="0.52"><title>Heating loop → Space heating: 200</title></path>
+<path d="M992 906H1040C1192 906 1192 1040 1344 1040V1100C1192 1100 1192 966 1040 966H992Z" fill="#91A5BA" opacity="0.52"><title>Heating loop → Hot water: 60</title></path>
+<path d="M256 446H304C616 446 616 352 928 352H976V592H928C616 592 616 686 304 686H256Z" fill="#244EDD" opacity="0.3"><title>Grid power → Main panel: 240</title></path>
+<path d="M256 686H304C432 686 432 744 560 744H608V904H560C432 904 432 846 304 846H256Z" fill="#244EDD" opacity="0.3"><title>Grid power → Electric boiler: 160</title></path>
+<path d="M992 591.5H1040C1192 591.5 1192 695.5 1344 695.5" fill="none" stroke="#3E536B" stroke-width="1" opacity="1"><title>Main panel → Controls: 1</title></path>
+<path d="M256 686H304" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M624 1080H672C688 1080 702 1079.11 714.5 1077.55" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M976 352H928" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M992 462H1040C1059 462 1075.63 461.94 1090.47 461.83" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M992 591H1040C1059 591 1075.63 592.06 1090.47 593.92" fill="none" stroke="#FFFFFF" stroke-width="0.25"/>
+<path d="M976 866H928C912 866 898 867.19 885.5 869.27" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M992 906H1040C1059 906 1075.63 907.53 1090.47 910.21" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="268" y="572.55" font-size="18" font-weight="500" fill="#15253B">240</text>
+<text x="268" y="772.55" font-size="18" font-weight="500" fill="#15253B">160</text>
+<text x="636" y="1036.55" font-size="18" font-weight="500" fill="#15253B">100</text>
+<text x="636" y="1096.55" font-size="18" font-weight="500" fill="#15253B">20</text>
+<text x="1004" y="373.56" font-size="18" font-weight="500" fill="#15253B">190</text>
+<text x="1004" y="533.06" font-size="18" font-weight="500" fill="#15253B">129</text>
+<rect x="1118" y="598.19" width="19.47" height="17.1" rx="0" fill="#FFFFFF"/>
+<text x="1124" y="613.28" font-size="18" font-weight="500" fill="#15253B">1</text>
+<text x="1004" y="812.55" font-size="18" font-weight="500" fill="#15253B">200</text>
+<text x="1004" y="942.55" font-size="18" font-weight="500" fill="#15253B">60</text>
 <rect x="240" y="232" width="16" height="80" rx="0" fill="#304961"/>
 <rect x="240" y="446" width="16" height="400" rx="0" fill="#244EDD"/>
 <rect x="240" y="980" width="16" height="120" rx="0" fill="#304961"/>
