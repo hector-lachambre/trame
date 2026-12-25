@@ -63,7 +63,8 @@ fn a_change_is_an_option() {
     assert_error(&line("service c added"), (4, 11), "nothing is expected here", "between brackets");
     assert_error(&line("service c [remove]"), (4, 12), "`remove` is not an option of `service`", "`removed`");
     assert_error(&line("a -> b \"REST\" [addded]"), (4, 16), "`addded` is not an option of a link", "`added`");
-    assert_error(&line("a -> b [new]"), (4, 9), "not an option of a link", "`added`, `removed`, `changed`");
+    assert_error(&line("a -> b [new]"), (4, 9), "not an option of a link", "did you mean `added`?");
+    assert_error(&line("a -> b [bold]"), (4, 9), "not an option of a link", "`added`, `removed`, `changed`");
     assert_error(&line("group g [added: yes] {\nservice c\n}"), (4, 17), "`added` has no value", "`[added]`");
 }
 
