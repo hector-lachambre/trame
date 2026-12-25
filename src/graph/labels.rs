@@ -19,7 +19,8 @@ const STRANGER_CLEARANCE: f64 = 16.0;
 pub const BESIDE: f64 = SIDE_GAP + STRANGER_CLEARANCE + 1.0;
 /// Distance between two positions tried for a label.
 const SAMPLING: f64 = 4.0;
-const CONDITION_REACH: f64 = 64.0;
+/// From a decision to its outcome, along the branch: the reader knows it before following the arrow.
+const OUTCOME: f64 = 16.0;
 /// Space that two labels always need.
 pub const LABEL_CLEARANCE: Size = Size { width: 6.0, height: 6.0 };
 /// Room kept free of labels at both ends of a link.
@@ -245,16 +246,27 @@ impl<'a> Space<'a> {
             let astray = if strays { 45.0 } else { 0.0 };
             // A label outside makes the whole drawing larger.
             let outside = if inside(obstacles.bounds, rect) { 0.0 } else { 40.0 };
-            // The outcome of a decision is written where the link leaves it.
-            let travelled = anchor as f64 * SAMPLING;
-            let away = if is_condition {
-                (travelled - CONDITION_REACH).max(0.0) / 4.0 + 10.0 * (t - 0.5).abs()
-            } else {
-                60.0 * (t - 0.5).abs()
-            };
+            let away = if is_condition { self.strays_from_start(rect) } else { 60.0 * (t - 0.5).abs() };
             away + penalty + cramped + ambiguous + astray + entered + outside + 1.5 * detachment.max(0.0)
         };
         self.positions(strict).map(|position| (cost(&position), position.rect)).collect()
+    }
+
+    /// How far a label is from the place of an outcome: along the first run of the link, and away from this run.
+    fn strays_from_start(&self, rect: Rect) -> f64 {
+        let (start, next) = (self.sampled[0], self.sampled[1]);
+        let is_flat = (next.x - start.x).abs() > (next.y - start.y).abs();
+        let lead = match is_flat {
+            true if next.x > start.x => rect.x - start.x,
+            true => start.x - rect.right(),
+            false if next.y > start.y => rect.y - start.y,
+            false => start.y - rect.bottom(),
+        };
+        let aside = match is_flat {
+            true => (rect.y - start.y).max(start.y - rect.bottom()),
+            false => (rect.x - start.x).max(start.x - rect.right()),
+        };
+        (lead - OUTCOME).abs() + (aside - SIDE_GAP).max(0.0)
     }
 
     fn is_free(&self, rect: Rect) -> bool {
@@ -346,4 +358,43 @@ pub fn outline(rect: Rect) -> [Point; 5] {
         Point::new(left, bottom),
         Point::new(left, top),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_outcome_starts_at_the_same_distance_from_its_decision_on_every_side() {
+        let obstacles = Obstacles {
+            nodes: &[],
+            titles: &[],
+            frames: &[],
+            labels: &[],
+            symbols: &[],
+            bare_signs: &[false],
+            foreign: &[Vec::new()],
+            entered: &[Vec::new()],
+            bounds: Rect::new(-600.0, -600.0, 1200.0, 1200.0),
+            between_labels: LABEL_CLEARANCE,
+        };
+        for length in [120.0, 500.0] {
+            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                // The branch turns at half of its length.
+                let turn = Point::new(dx * length / 2.0, dy * length / 2.0);
+                let end = Point::new(turn.x + dy * length / 2.0, turn.y + dx * length / 2.0);
+                let link = vec![Point::new(0.0, 0.0), turn, end];
+                let size = Some(Size { width: 26.0, height: 16.0 });
+                let placed = place(&[link], [&[size], &[None]], &[true], &obstacles, true).unwrap();
+                let rect = placed[0].expect("the outcome has a place");
+                let lead = match (dx, dy) {
+                    (1.0, _) => rect.x,
+                    (-1.0, _) => -rect.right(),
+                    (_, 1.0) => rect.y,
+                    _ => -rect.bottom(),
+                };
+                assert!((lead - OUTCOME).abs() <= SAMPLING / 2.0, "{lead} from the decision towards {dx}, {dy}");
+            }
+        }
+    }
 }
