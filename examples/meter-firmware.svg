@@ -21,14 +21,12 @@
 <text x="786" y="221" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Display</text>
 <text x="998" y="208" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Leak and</text>
 <text x="998" y="234" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">fraud alarms</text>
-<path d="M468 185V243M680 185V243M892 185V243" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="362" y="284" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Remote</text>
 <text x="362" y="310" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">disconnection</text>
 <text x="574" y="297" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Load profile</text>
 <text x="786" y="297" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Billing snapshots</text>
 <text x="998" y="284" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Clock</text>
 <text x="998" y="310" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">synchronisation</text>
-<path d="M468 261V319M680 261V319M892 261V319" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="152" y="412" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Middleware</text>
 <text x="397.33" y="395" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">DLMS/COSEM</text>
 <text x="397.33" y="420" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">data model</text>
@@ -36,7 +34,6 @@
 <text x="680" y="420" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">wear levelling</text>
 <text x="962.67" y="395" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Message bus</text>
 <text x="962.67" y="420" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">publish and subscribe</text>
-<path d="M538.67 372V428M821.33 372V428" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="576" y="503" font-size="22" font-weight="600" fill="#FFFFFF" text-anchor="middle">Real-time operating system</text>
 <text x="576" y="530" font-size="18" font-weight="400" fill="#F3F6FF" text-anchor="middle">Preemptive scheduler, 12 tasks, no dynamic allocation</text>
 <text x="152" y="616" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Drivers</text>
@@ -45,7 +42,6 @@
 <text x="680" y="615" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Flash</text>
 <text x="849.6" y="615" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">LCD</text>
 <text x="1019.2" y="615" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Relay</text>
-<path d="M425.6 592V624M595.2 592V624M764.8 592V624M934.4 592V624" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="152" y="724" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Board</text>
 <text x="397.33" y="707" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Microcontroller</text>
 <text x="397.33" y="732" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">Cortex-M4, 512 KB</text>
@@ -53,14 +49,13 @@
 <text x="680" y="732" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">3 phases, 24 bits</text>
 <text x="962.67" y="707" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Radio modem</text>
 <text x="962.67" y="732" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">868 MHz</text>
-<path d="M538.67 684V740M821.33 684V740" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="1216" y="224" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Security</text>
 <path d="M1136 256H1296" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
-<text x="1216" y="353.67" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Secure boot</text>
-<text x="1216" y="519" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Key storage</text>
-<text x="1216" y="684.33" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Signed updates</text>
+<text x="1216" y="303" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Secure boot</text>
+<text x="1216" y="367" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Key storage</text>
+<text x="1216" y="431" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Signed updates</text>
 <text x="1440" y="224" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Diagnostics</text>
 <path d="M1360 256H1520" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
-<text x="1440" y="395" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Event log</text>
-<text x="1440" y="643" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Watchdog</text>
+<text x="1440" y="303" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Event log</text>
+<text x="1440" y="367" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Watchdog</text>
 </svg>

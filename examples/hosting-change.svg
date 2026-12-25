@@ -84,12 +84,12 @@
 <text x="850" y="758" font-size="20" font-weight="500" fill="#394E64" text-anchor="middle">Network</text>
 <text x="1112" y="224" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Observability</text>
 <path d="M1032 256H1192" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
-<g transform="translate(1096 314.67) scale(1.33)" fill="none" stroke="#6F8399" stroke-width="1.75"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
-<text x="1112" y="380.67" font-size="20" font-weight="500" fill="#394E64" text-anchor="middle">Metrics</text>
-<g transform="translate(1096 488) scale(1.33)" fill="none" stroke="#6F8399" stroke-width="1.75"><path d="M13.5 2H7a2.5 2.5 0 0 0-2.5 2.5v15A2.5 2.5 0 0 0 7 22h10a2.5 2.5 0 0 0 2.5-2.5V8ZM13.5 2v4A2 2 0 0 0 15.5 8h4M8.5 13h7M8.5 17H13"/></g>
-<text x="1112" y="554" font-size="20" font-weight="500" fill="#394E64" text-anchor="middle">Logs</text>
-<g transform="translate(1096 661.33) scale(1.33)" fill="none" stroke="#12703F" stroke-width="1.75"><path d="M2 4h20M5 9.33h7M8 14.67h9M12 20h10" stroke-width="2.5"/></g>
-<rect x="1066" y="710.13" width="20" height="20" rx="10" fill="#12703F"/>
-<path d="M1071 720.13L1081 720.13M1076 715.13L1076 725.13" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<text x="1125.5" y="727.33" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Traces</text>
+<g transform="translate(1096 280) scale(1.33)" fill="none" stroke="#6F8399" stroke-width="1.75"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
+<text x="1112" y="346" font-size="20" font-weight="500" fill="#394E64" text-anchor="middle">Metrics</text>
+<g transform="translate(1096 384) scale(1.33)" fill="none" stroke="#6F8399" stroke-width="1.75"><path d="M13.5 2H7a2.5 2.5 0 0 0-2.5 2.5v15A2.5 2.5 0 0 0 7 22h10a2.5 2.5 0 0 0 2.5-2.5V8ZM13.5 2v4A2 2 0 0 0 15.5 8h4M8.5 13h7M8.5 17H13"/></g>
+<text x="1112" y="450" font-size="20" font-weight="500" fill="#394E64" text-anchor="middle">Logs</text>
+<g transform="translate(1096 488) scale(1.33)" fill="none" stroke="#12703F" stroke-width="1.75"><path d="M2 4h20M5 9.33h7M8 14.67h9M12 20h10" stroke-width="2.5"/></g>
+<rect x="1066" y="536.8" width="20" height="20" rx="10" fill="#12703F"/>
+<path d="M1071 546.8L1081 546.8M1076 541.8L1076 551.8" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<text x="1125.5" y="554" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Traces</text>
 </svg>

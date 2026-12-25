@@ -20,45 +20,38 @@
 <text x="757" y="183" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">DNS</text>
 <text x="915" y="183" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">SMTP</text>
 <text x="1073" y="183" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">SSH</text>
-<path d="M678 160V192M836 160V192M994 160V192" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="92" y="289" font-size="38" font-weight="600" fill="#304961" text-anchor="middle">6</text>
 <text x="136" y="267" font-size="22" font-weight="600" fill="#15253B">Presentation</text>
 <text x="136" y="294" font-size="18" font-weight="400" fill="#394E64">Negotiates how data is encoded</text>
 <text x="678" y="279" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">X.226</text>
 <text x="994" y="279" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">X.236</text>
-<path d="M836 256V288" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="92" y="385" font-size="38" font-weight="600" fill="#304961" text-anchor="middle">5</text>
 <text x="136" y="363" font-size="22" font-weight="600" fill="#15253B">Session</text>
 <text x="136" y="390" font-size="18" font-weight="400" fill="#394E64">Coordinates dialogue between hosts</text>
 <text x="678" y="375" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">X.225</text>
 <text x="994" y="375" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">X.235</text>
-<path d="M836 352V384" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="92" y="481" font-size="38" font-weight="600" fill="#304961" text-anchor="middle">4</text>
 <text x="136" y="459" font-size="22" font-weight="600" fill="#15253B">Transport</text>
 <text x="136" y="486" font-size="18" font-weight="400" fill="#394E64">Delivers data between processes</text>
 <text x="625.33" y="471" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">TCP</text>
 <text x="836" y="471" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">UDP</text>
 <text x="1046.67" y="471" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">SCTP</text>
-<path d="M730.67 448V480M941.33 448V480" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="92" y="577" font-size="38" font-weight="600" fill="#304961" text-anchor="middle">3</text>
 <text x="136" y="555" font-size="22" font-weight="600" fill="#15253B">Network</text>
 <text x="136" y="582" font-size="18" font-weight="400" fill="#394E64">Routes packets across networks</text>
 <text x="625.33" y="567" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">IPv4</text>
 <text x="836" y="567" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">IPv6</text>
 <text x="1046.67" y="567" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">ICMP</text>
-<path d="M730.67 544V576M941.33 544V576" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="92" y="673" font-size="38" font-weight="600" fill="#304961" text-anchor="middle">2</text>
 <text x="136" y="651" font-size="22" font-weight="600" fill="#15253B">Data link</text>
 <text x="136" y="678" font-size="18" font-weight="400" fill="#394E64">Transfers frames over a local link</text>
 <text x="625.33" y="663" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Ethernet</text>
 <text x="836" y="663" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">PPP</text>
 <text x="1046.67" y="663" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">HDLC</text>
-<path d="M730.67 640V672M941.33 640V672" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="92" y="769" font-size="38" font-weight="600" fill="#304961" text-anchor="middle">1</text>
 <text x="136" y="747" font-size="22" font-weight="600" fill="#15253B">Physical</text>
 <text x="136" y="774" font-size="18" font-weight="400" fill="#394E64">Transmits bits as physical signals</text>
 <text x="625.33" y="759" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">100BASE-TX</text>
 <text x="836" y="759" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">1000BASE-T</text>
 <text x="1046.67" y="759" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">10GBASE-SR</text>
-<path d="M730.67 736V768M941.33 736V768" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 </svg>
