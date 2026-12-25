@@ -5,7 +5,7 @@ computes the dates, the critical path and the slack.
 
 | Kind | Elements | Composition |
 |---|---|---|
-| `gantt` | `task`, `milestone` | One row for each task, in the order of the source, on a scale proportional to time |
+| `gantt` | `task`, `milestone` | One row for each task, in the order of the source, on a scale proportional to its working days |
 
 ![Schedule of a website redesign](../../examples/website-redesign.svg)
 
@@ -34,17 +34,19 @@ lease -> furniture -> move
 | Option | Meaning |
 |---|---|
 | `start: 2027-03-01`, on the first line | The first day of the schedule |
-| `language: fr`, on the first line | The dates, the headers and the legend are in French |
+| `language: fr`, on the first line | The dates and the legend are in French |
 | `duration: 2w`, on a task | How long it takes. Every task has one |
 | `start: 2027-04-12`, on a task | It starts on this date, and not before |
 | `date: 2027-04-19`, on a milestone | It is reached on this date |
 | `description: "…"` | A second line under the name |
+| `legend-highlight: "…"`, on the first line | Why a row is highlighted, written under its name |
 | `highlight` | The one row the reader should see first |
 
 ## Dates
 
 A schedule counts working days, from Monday to Friday. `1w` is five of them, so a task of one week that starts on a Wednesday
-finishes on the next Tuesday. A bar that goes over a weekend covers it, and the weekends are shaded when the scale shows each day.
+finishes on the next Tuesday. The scale has no weekends either: two tasks of one week have bars of the same length, wherever they
+start.
 Public holidays are not known: make the task longer, or give a `start` to the one that follows.
 
 A task without any dependency starts on the first day. The others start on the working day after the last task they depend on. A
@@ -53,16 +55,19 @@ milestone is reached at the end of that last day, and what depends on it starts 
 A date written on a task or on a milestone is imposed. The compiler refuses it when what comes before is not finished by then, and
 gives the first date that is possible.
 
+Each row has the name of the task, its dates and the tasks it waits for, beside the bar or around it. The day when everything is
+finished stands at the top on the right, over the name of what finishes last.
+
 Without a `start` on the first line, the schedule has no date at all: its days are counted, `Days 4 to 8`, or its weeks when every
 task takes whole ones. This suits a plan whose first day is not decided.
 
 ## Critical path and slack
 
 The critical path is made of the tasks that cannot be late without moving the end of the schedule, or a date that is imposed. They
-are dark, and so are the dependencies between them. There can be more than one path.
+have full bars. There can be more than one path.
 
-The slack of another task is how long it can be late without any effect on these. It is the thin line after its bar, which stops at
-the latest day when the task can finish. An imposed date holds what comes before it: a task that must be finished for a milestone
+The slack of another task is how long it can be late without any effect on these. It is written after its dates, and its bar is only
+outlined. An imposed date holds what comes before it: a task that must be finished for a milestone
 of 19 April has a slack that stops there, even if the project goes on until July.
 
 The compiler refuses tasks that wait for each other, and names them.
@@ -70,7 +75,8 @@ The compiler refuses tasks that wait for each other, and names them.
 ## Limits
 
 A dependency always goes from the end of a task to the start of another one, and has no label. The progress of the tasks and the
-people who do them are not drawn: a `description` can say who.
+people who do them are not drawn: a `description` can say who. The dependencies are written and not drawn, because lines between
+the rows of a long schedule cannot be followed.
 
 The dates decide where everything goes: a schedule has no groups and no `grid`. The rows keep the order of the source, so tasks
-written in the order of their dependencies give the shortest links.
+written in the order of their dependencies read from the top left to the bottom right.

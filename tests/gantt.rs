@@ -6,7 +6,7 @@ mod common;
 use std::fmt::Write;
 use std::path::Path;
 
-use common::{Random, Text, drawn, texts};
+use common::{Random, drawn, texts};
 use trame::editor::{Position, complete, occurrences, symbols};
 use trame::{Options, compile, grid};
 
@@ -108,99 +108,73 @@ fn a_schedule_has_only_tasks_milestones_and_sections() {
     assert!(grid(&format!("gantt \"T\"\n{task}"), &Options::default()).unwrap_err().message.contains("no grid"));
 }
 
-const CRITICAL: &str = "#3E536B";
-const ORDINARY: &str = "#E6EEF6";
-
-/// A bar or a diamond.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Shape {
+/// A bar or a diamond, and what is written about it.
+#[derive(Debug, Clone, PartialEq)]
+struct Row {
     left: f64,
-    top: f64,
     right: f64,
-    bottom: f64,
     is_critical: bool,
+    texts: Vec<String>,
 }
 
-fn value(line: &str, name: &str) -> f64 {
-    let rest = line.split(&format!(" {name}=\"")).nth(1).unwrap_or_else(|| panic!("no `{name}` in {line}"));
-    rest.split('"').next().unwrap().parse().unwrap()
-}
-
-/// The points of a path made of straight lines, whose bends are arcs.
-fn points(data: &str) -> Vec<(f64, f64)> {
-    let mut points = Vec::new();
-    for part in data.split(['M', 'L', 'A', 'Z']).filter(|part| !part.is_empty()) {
-        let numbers: Vec<f64> = part.split(' ').map(|number| number.parse().unwrap()).collect();
-        points.push((numbers[numbers.len() - 2], numbers[numbers.len() - 1]));
+impl Row {
+    fn middle(&self) -> f64 {
+        f64::midpoint(self.left, self.right)
     }
-    points
+
+    /// The names of the tasks it waits for.
+    fn before(&self) -> String {
+        let word = self.texts.iter().position(|text| text == "After");
+        word.map_or_else(String::new, |word| self.texts[word + 1..].join(" "))
+    }
 }
 
-/// The shapes of the rows, from top to bottom.
-fn shapes(svg: &str) -> Vec<Shape> {
-    let axis =
-        texts(svg).1.iter().find(|text| text.content == "Task").map_or(0.0, |text| f64::from(text.area.bottom()));
-    let mut shapes = Vec::new();
+/// The rows from top to bottom: a shape comes just before its texts.
+fn rows(svg: &str) -> Vec<Row> {
+    let value = |line: &str, name: &str| -> f64 {
+        let rest = line.split(&format!(" {name}=\"")).nth(1).unwrap_or_else(|| panic!("no `{name}` in {line}"));
+        rest.split('"').next().unwrap().parse().unwrap()
+    };
+    let shape = |line: &str| -> Option<(f64, f64)> {
+        if line.starts_with("<rect x=") && line.contains(" rx=\"3\"") {
+            // The outline of a bar with some slack is drawn inside it.
+            let outline = if line.contains("stroke-width") { 0.625 } else { 0.0 };
+            let (left, width) = (value(line, "x"), value(line, "width"));
+            return Some((left - outline, left + width + outline));
+        }
+        let (start, half) = line.strip_prefix("<path d=\"M")?.split_once('l').filter(|_| line.contains("Z\""))?;
+        let x: f64 = start.split(' ').next()?.parse().ok()?;
+        let half: f64 = half.split(' ').next()?.parse().ok()?;
+        Some((x - half, x + half))
+    };
+    let mut rows: Vec<Row> = Vec::new();
     for line in svg.lines() {
-        let fill = [CRITICAL, ORDINARY].into_iter().find(|fill| line.contains(&format!("fill=\"{fill}\"")));
-        let Some(fill) = fill else { continue };
-        let is_critical = fill == CRITICAL;
-        // The outline of an ordinary shape is drawn inside it.
-        let outline = if is_critical { 0.0 } else { 0.75 };
-        let (left, top, right, bottom) = if line.starts_with("<rect x=") {
-            let [x, y, width, height] = ["x", "y", "width", "height"].map(|name| value(line, name));
-            (x, y, x + width, y + height)
-        } else if line.starts_with("<path d=\"M") && line.contains("Z\"") {
-            let points = points(line.split('"').nth(1).unwrap());
-            // An arrowhead has three.
-            let [left, top, right, bottom] = points[..] else { continue };
-            (left.0, top.1, right.0, bottom.1)
-        } else {
-            continue;
-        };
-        if top > axis {
-            shapes.push(Shape {
-                left: left - outline,
-                top: top - outline,
-                right: right + outline,
-                bottom: bottom + outline,
-                is_critical,
-            });
+        if let Some((left, right)) = shape(line) {
+            rows.push(Row { left, right, is_critical: line.contains("fill=\"#244EDD\""), texts: Vec::new() });
+        } else if let (Some(text), Some(row)) = (line.strip_prefix("<text"), rows.last_mut()) {
+            row.texts.push(text.split_once('>').unwrap().1.trim_end_matches("</text>").replace("&amp;", "&"));
         }
     }
-    shapes.sort_by(|a, b| a.top.total_cmp(&b.top));
-    shapes
+    rows.retain(|row| !["Critical path", "With slack"].contains(&row.texts[0].as_str()));
+    rows
 }
 
-/// The corners of every dependency, and whether it is on the critical path. All the lines of a kind are in one path.
-fn links(svg: &str) -> Vec<(Vec<(f64, f64)>, bool)> {
-    let is_links =
-        |line: &&str| line.starts_with("<path d=\"M") && line.contains("fill=\"none\"") && line.contains('L');
-    let lines = |path: &str| -> Vec<Vec<(f64, f64)>> {
-        path.split('"').nth(1).unwrap().split('M').skip(1).map(points).collect()
-    };
-    svg.lines()
-        .filter(is_links)
-        .flat_map(|path| lines(path).into_iter().map(|line| (line, path.contains("stroke-width=\"2.5\""))))
-        .collect()
-}
-
-/// The dates written on the row of each shape.
+/// The dates of each row, which follow a name written on one line.
 fn dates(svg: &str) -> Vec<String> {
-    let texts = texts(svg).1;
-    let right = texts.iter().find(|text| text.content == "Dates").unwrap().area.right();
-    let is_on_the_row = |text: &&Text, shape: &Shape| {
-        let middle = f64::midpoint(shape.top, shape.bottom);
-        (text.area.right() - right).abs() < 3.0
-            && f64::from(text.area.top()) < middle
-            && middle < f64::from(text.area.bottom())
-    };
-    let written = |shape: &Shape| texts.iter().find(|text| is_on_the_row(text, shape)).unwrap().content.clone();
-    shapes(svg).iter().map(written).collect()
+    rows(svg).into_iter().map(|row| row.texts[1].clone()).collect()
 }
 
 fn critical(svg: &str) -> Vec<bool> {
-    shapes(svg).iter().map(|shape| shape.is_critical).collect()
+    rows(svg).iter().map(|row| row.is_critical).collect()
+}
+
+/// What stands on the right of the title: when everything is finished, and what finishes last.
+fn end(svg: &str) -> (String, String) {
+    let texts = texts(svg).1;
+    let right = texts.iter().map(|text| text.area.right()).fold(0.0, f32::max);
+    let top = texts.iter().filter(|text| text.area.right() > right - 4.0 && text.area.top() < 120.0);
+    let [value, meaning] = top.map(|text| text.content.clone()).collect::<Vec<_>>().try_into().unwrap();
+    (value, meaning)
 }
 
 #[test]
@@ -209,10 +183,12 @@ fn each_task_starts_when_the_last_one_before_it_is_finished() {
                    task lease [duration: 1w]\ntask works [duration: 4w]\ntask network [duration: 2w]\n\
                    task move [duration: 3d]\nmilestone opening\n\
                    lease -> works -> move -> opening\nlease -> network -> move");
-    assert_eq!(dates(&svg), ["1 to 5 Mar", "8 Mar to 2 Apr", "8 to 19 Mar", "5 to 7 Apr", "7 Apr"]);
+    let network = "8 to 19 Mar, 10 days of slack";
+    assert_eq!(dates(&svg), ["1 to 5 Mar", "8 Mar to 2 Apr", network, "5 to 7 Apr", "7 Apr"]);
     assert_eq!(critical(&svg), [true, true, false, true, true]);
-    assert_eq!(links(&svg).iter().filter(|link| link.1).count(), 3, "one link of the critical path for each step");
-    assert_eq!(links(&svg).len(), 5);
+    let before: Vec<String> = rows(&svg).iter().map(Row::before).collect();
+    assert_eq!(before, ["", "Lease", "Lease", "Works, Network", "Move"]);
+    assert_eq!(end(&svg), ("7 Apr 2027".to_owned(), "Opening".to_owned()));
 }
 
 /// The example of every course on the critical path method: A 3, B 4, C 2, D 5, E 1, F 2, where the end is at 14.
@@ -222,26 +198,17 @@ fn the_critical_path_is_the_longest_one() {
                    task a [duration: 3d]\ntask b [duration: 4d]\ntask c [duration: 2d]\n\
                    task d [duration: 5d]\ntask e [duration: 1d]\ntask f [duration: 2d]\n\
                    a -> b, c\nb -> d\nc -> e\nd, e -> f");
-    assert_eq!(dates(&svg), ["Days 1 to 3", "Days 4 to 7", "Days 4 to 5", "Days 8 to 12", "Day 6", "Days 13 to 14"]);
+    let expected = [
+        "Days 1 to 3",
+        "Days 4 to 7",
+        "Days 4 to 5, 6 days of slack",
+        "Days 8 to 12",
+        "Day 6, 6 days of slack",
+        "Days 13 to 14",
+    ];
+    assert_eq!(dates(&svg), expected);
     assert_eq!(critical(&svg), [true, true, false, true, false, true]);
-    // C can wait for 6 days, and E too: both slacks stop where D does.
-    let ends: Vec<f64> = slacks(&svg);
-    let stop = shapes(&svg)[3].right;
-    assert!(ends.iter().all(|end| (end - stop).abs() < 0.02 || (end - (stop - day(&svg))).abs() < 0.02), "{ends:?}");
-    assert_eq!(ends.len(), 2);
-}
-
-/// Where each slack stops.
-fn slacks(svg: &str) -> Vec<f64> {
-    let is_slack = |line: &&str| line.starts_with("<path d=\"M") && line.contains("v8\"");
-    let ends = svg.lines().filter(is_slack).skip(1);
-    ends.map(|line| line.split('H').nth(1).unwrap().split('M').next().unwrap().parse().unwrap()).collect()
-}
-
-/// The width of a day, from the first bar of the example above.
-fn day(svg: &str) -> f64 {
-    let first = shapes(svg)[0];
-    (first.right - first.left) / 3.0
+    assert_eq!(end(&svg), ("14 days".to_owned(), "F".to_owned()));
 }
 
 #[test]
@@ -249,7 +216,7 @@ fn two_paths_can_be_critical() {
     let svg = svg("gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 5d]\ntask c [duration: 4d]\n\
                    milestone end\na, b, c -> end");
     assert_eq!(critical(&svg), [true, true, false, true]);
-    assert_eq!(links(&svg).iter().filter(|link| link.1).count(), 2);
+    assert_eq!(dates(&svg)[2], "Days 1 to 4, 1 day of slack");
 }
 
 #[test]
@@ -257,10 +224,9 @@ fn an_imposed_date_holds_what_comes_before_and_after() {
     let svg = svg("gantt \"T\" [start: 2027-03-01]\n\
                    task a [duration: 1w]\ntask audit [duration: 2d, start: 2027-03-16]\ntask b [duration: 1w]\n\
                    a -> audit -> b");
-    assert_eq!(dates(&svg), ["1 to 5 Mar", "16 to 17 Mar", "18 to 24 Mar"]);
     // The first task can be late until the audit, which does not move.
+    assert_eq!(dates(&svg), ["1 to 5 Mar, 6 days of slack", "16 to 17 Mar", "18 to 24 Mar"]);
     assert_eq!(critical(&svg), [false, true, true]);
-    assert_eq!(slacks(&svg).len(), 1);
 }
 
 /// Working days across weekends, the end of February, of a leap February, and of a year.
@@ -287,48 +253,93 @@ fn a_milestone_takes_no_time() {
                    milestone kickoff\ntask a [duration: 1w]\nmilestone done\ntask b [duration: 1d]\n\
                    milestone board [date: 2027-03-10]\ntask c [duration: 1d]\n\
                    kickoff -> a -> done -> b -> board -> c");
-    assert_eq!(dates(&svg), ["1 Mar", "1 to 5 Mar", "5 Mar", "8 Mar", "10 Mar", "11 Mar"]);
+    let slack = ", 2 days of slack";
+    let before = ["1 Mar", "1 to 5 Mar", "5 Mar", "8 Mar"].map(|date| format!("{date}{slack}"));
+    assert_eq!(dates(&svg)[..4], before);
+    assert_eq!(dates(&svg)[4..], ["10 Mar", "11 Mar"]);
 }
 
-/// It stands at the end of the day, before a weekend too, right under the end of the task that it waits for.
+/// It stands at the end of the day, before a weekend too: right at the end of the task that it waits for.
 #[test]
-fn a_milestone_is_reached_straight_on_its_point() {
+fn a_milestone_stands_where_the_last_task_stops() {
     let svg = svg("gantt \"T\" [start: 2027-03-01]\ntask a [duration: 1w]\nmilestone done\na -> done");
-    let [bar, diamond] = shapes(&svg)[..] else { panic!("a bar and a diamond") };
-    let point = f64::midpoint(diamond.left, diamond.right);
-    assert!((point - bar.right).abs() < 0.02, "{point} {}", bar.right);
-    let (line, _) = &links(&svg)[0];
-    assert!(line.len() == 2 && line.iter().all(|(x, _)| (x - point).abs() < 0.02), "{line:?}");
+    let [bar, diamond] = &rows(&svg)[..] else { panic!("a bar and a diamond") };
+    assert!((diamond.middle() - bar.right).abs() < 0.02, "{diamond:?} {bar:?}");
 }
 
 #[test]
 fn weeks_are_counted_when_every_task_lasts_whole_ones() {
-    let weeks = svg("gantt \"T\"\ntask a [duration: 10d]\ntask b [duration: 1w]\nmilestone end\na -> b -> end");
-    assert_eq!(dates(&weeks), ["Weeks 1 to 2", "Week 3", "Week 3"]);
+    let weeks =
+        svg("gantt \"T\"\ntask a [duration: 10d]\ntask b [duration: 1w]\ntask c [duration: 1w]\nmilestone end\n\
+                     a -> b -> end\nc -> end");
+    assert_eq!(dates(&weeks), ["Weeks 1 to 2", "Week 3", "Week 1, 2 weeks of slack", "Week 3"]);
+    assert_eq!(end(&weeks), ("3 weeks".to_owned(), "End".to_owned()));
     let days = svg("gantt \"T\"\ntask a [duration: 2w]\ntask b [duration: 6d]\na -> b");
     assert_eq!(dates(&days), ["Days 1 to 10", "Days 11 to 16"]);
 }
 
+/// A week of work has the same length wherever it starts: the weekends take no room.
 #[test]
-fn positions_are_proportional_to_time() {
-    let svg = svg(
-        "gantt \"T\" [start: 2027-03-01]\ntask a [duration: 1w]\ntask b [duration: 2w]\ntask c [duration: 1d]\na -> b -> c",
-    );
-    let shapes = shapes(&svg);
-    let width = |shape: Shape| shape.right - shape.left;
-    // 5 days of work, then 12 days with the weekend in the middle, then 1.
-    assert!((width(shapes[0]) / 5.0 - width(shapes[1]) / 12.0).abs() < 0.05, "{shapes:?}");
-    assert!((width(shapes[0]) / 5.0 - width(shapes[2])).abs() < 0.05, "{shapes:?}");
-    // Without a date there is no weekend.
-    let undated = self::shapes(&self::svg("gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 2w]\na -> b"));
-    assert!((2.0 * width(undated[0]) - width(undated[1])).abs() < 0.05, "{undated:?}");
-    assert!((undated[0].right - undated[1].left).abs() < 0.05, "{undated:?}");
+fn positions_are_proportional_to_working_days() {
+    for start in ["", " [start: 2027-03-03]"] {
+        let svg = svg(&format!(
+            "gantt \"T\"{start}\ntask a [duration: 1w]\ntask b [duration: 2w]\ntask c [duration: 1d]\na -> b -> c"
+        ));
+        let rows = rows(&svg);
+        let day = (rows[0].right - rows[0].left) / 5.0;
+        for (row, (from, to)) in rows.iter().zip([(0.0, 5.0), (5.0, 15.0), (15.0, 16.0)]) {
+            let expected = (rows[0].left + from * day, rows[0].left + to * day);
+            assert!((row.left - expected.0).abs() < 0.05 && (row.right - expected.1).abs() < 0.05, "{rows:?}");
+        }
+    }
 }
 
 #[test]
-fn a_repeated_dependency_is_drawn_once() {
+fn a_repeated_dependency_is_written_once() {
     let tasks = "gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 1w]\ntask c [duration: 1w]\n";
     assert_eq!(svg(&format!("{tasks}a -> b -> c")), svg(&format!("{tasks}a -> b -> c\na -> b\nb -> c")));
+}
+
+/// Two tasks of the same name are told apart by their sections where another one waits for them.
+#[test]
+fn a_shared_name_comes_with_its_section() {
+    let svg = svg("gantt \"T\"\nsection \"One\" {\ntask a \"Tests\" [duration: 1w]\n}\n\
+                   section \"Two\" {\ntask b \"Tests\" [duration: 1w]\ntask c \"Pilot\" [duration: 1w]\ntask d [duration: 1w]\n}\n\
+                   a, b -> c -> d");
+    let rows = rows(&svg);
+    assert_eq!(rows[2].before(), "Tests (One), Tests (Two)");
+    assert_eq!(rows[3].before(), "Pilot");
+}
+
+#[test]
+fn a_section_says_when_it_starts_and_stops() {
+    let svg =
+        svg("gantt \"T\" [start: 2027-03-01]\nsection \"One\" {\ntask b [duration: 1w]\ntask a [duration: 1w]\n}\n\
+                   section \"Two\" {\ntask c [duration: 2d]\n}\na -> b -> c");
+    let texts: Vec<String> = texts(&svg).1.into_iter().map(|text| text.content).collect();
+    let after = |title: &str| &texts[texts.iter().position(|text| text == title).unwrap() + 1];
+    assert_eq!((after("One").as_str(), after("Two").as_str()), ("1 to 12 Mar", "15 to 16 Mar"));
+}
+
+/// The end is what the reader should see first, then a milestone, then the only task that finishes last.
+#[test]
+fn the_end_has_a_name() {
+    let meaning = |tasks: &str| end(&svg(&format!("gantt \"T\"\n{tasks}"))).1;
+    let (a, b) = ("task a [duration: 1w]\n", "task b [duration: 1w]\n");
+    assert_eq!(meaning(&format!("{a}task b [duration: 2w]")), "B");
+    assert_eq!(meaning(&format!("{a}{b}")), "End of the project");
+    assert_eq!(meaning(&format!("{a}{b}milestone done\na -> done")), "Done");
+    assert_eq!(meaning(&format!("{a}task b [duration: 1w, highlight]\nmilestone done\na -> done")), "B");
+}
+
+#[test]
+fn the_highlight_is_explained_on_its_row() {
+    let svg = svg(
+        "gantt \"T\" [legend-highlight: \"What we wait for\"]\ntask a [duration: 1w, highlight]\ntask b [duration: 1w]",
+    );
+    let rows = rows(&svg);
+    let is_explained = |row: &Row| row.texts.iter().any(|text| text == "What we wait for");
+    assert!(is_explained(&rows[0]) && !is_explained(&rows[1]), "{rows:?}");
 }
 
 #[test]
@@ -397,47 +408,36 @@ fn random_schedule(seed: u64) -> String {
     source
 }
 
+/// Every task has its row, in the order of the source, and names all those it waits for.
 fn check(seed: u64) -> Result<(), String> {
     let source = random_schedule(seed);
-    let svg = drawn(&source)?;
+    let rows = rows(&drawn(&source)?);
     let fail = |what: String| Err(format!("{what}\n{source}"));
-    let shapes = shapes(&svg);
-    let count = source.lines().filter(|line| line.starts_with("task") || line.starts_with("milestone")).count();
-    if shapes.len() != count {
-        return fail(format!("{} shapes for {count} tasks", shapes.len()));
+    let tasks: Vec<(&str, &str)> = (source.lines())
+        .filter(|line| line.starts_with("task") || line.starts_with("milestone"))
+        .map(|line| (line.split(' ').nth(1).unwrap(), line.split('"').nth(1).unwrap()))
+        .collect();
+    if rows.len() != tasks.len() {
+        return fail(format!("{} rows for {} tasks", rows.len(), tasks.len()));
     }
-    let mut written: Vec<&str> = source.lines().filter(|line| line.contains(" -> ")).collect();
-    written.sort_unstable();
-    written.dedup();
-    let links = links(&svg);
-    if links.len() != written.len() {
-        return fail(format!("{} links for {} dependencies", links.len(), written.len()));
+    let rank = |name: &str| tasks.iter().position(|task| task.0 == name).unwrap();
+    for (row, (_, title)) in rows.iter().zip(&tasks) {
+        if !row.texts.join(" ").starts_with(title) {
+            return fail(format!("`{title}` is not on the row of {:?}", row.texts));
+        }
     }
-    let texts = texts(&svg).1;
-    for (line, _) in &links {
-        for pair in line.windows(2) {
-            let ((x1, x2), (y1, y2)) = (
-                (pair[0].0.min(pair[1].0), pair[0].0.max(pair[1].0)),
-                (pair[0].1.min(pair[1].1), pair[0].1.max(pair[1].1)),
-            );
-            let enters =
-                |left: f64, top: f64, right: f64, bottom: f64| x1 < right && left < x2 && y1 < bottom && top < y2;
-            if shapes.iter().any(|s| {
-                let is_diamond = (s.right - s.left - s.bottom + s.top).abs() < 0.1;
-                // A link touches the sides of a diamond, inside the box around it.
-                let inset = if is_diamond { 7.0 } else { 0.1 };
-                enters(s.left + inset, s.top + inset, s.right - inset, s.bottom - inset)
-            }) {
-                return fail(format!("a link goes through a shape: {pair:?}"));
-            }
-            let is_over = |text: &Text| {
-                let [left, top, right, bottom] =
-                    [text.area.left(), text.area.top(), text.area.right(), text.area.bottom()].map(f64::from);
-                enters(left, top, right, bottom)
-            };
-            if let Some(text) = texts.iter().find(|text| is_over(text)) {
-                return fail(format!("a link goes over `{}`", text.content));
-            }
+    for (from, to) in source.lines().filter_map(|line| line.split_once(" -> ")) {
+        let (before, title) = (rows[rank(to)].before(), tasks[rank(from)].1);
+        if !before.contains(title) {
+            return fail(format!("`{to}` waits for `{title}`, and says `{before}`"));
+        }
+        // The place of a milestone is the middle of its diamond.
+        let is_milestone = |name: &str| source.contains(&format!("milestone {name} "));
+        let [from_row, to_row] = [from, to].map(|name| &rows[rank(name)]);
+        let end = if is_milestone(from) { from_row.middle() } else { from_row.right };
+        let start = if is_milestone(to) { to_row.middle() } else { to_row.left };
+        if end > start + 0.05 {
+            return fail(format!("`{to}` starts before `{from}` is finished"));
         }
     }
     Ok(())
@@ -459,7 +459,7 @@ fn a_large_schedule_is_clean() {
         let _ = writeln!(source, "t{}, t{} -> t{task}", task - 3, task * 5 / 7);
     }
     let svg = drawn(&source).unwrap_or_else(|problem| panic!("{problem}"));
-    assert_eq!(shapes(&svg).len(), 60);
+    assert_eq!(rows(&svg).len(), 60);
 }
 
 #[test]

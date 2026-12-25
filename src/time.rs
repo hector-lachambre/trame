@@ -2,4 +2,5 @@
 
 pub mod axis;
 pub mod calendar;
+pub mod label;
 pub mod scale;

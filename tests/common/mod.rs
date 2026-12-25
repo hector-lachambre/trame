@@ -121,7 +121,8 @@ pub fn unreadable(svg: &str, is_comparison: bool) -> Vec<String> {
         let (left, right) = (area.left().ceil() as u32, area.right().floor() as u32);
         let (top, bottom) = (area.top().ceil() as u32, area.bottom().floor() as u32);
         let behind = at(left, top);
-        let differs = |a: Color| (0..3).any(|i| a[i].abs_diff(behind[i]) > 2);
+        // The shades of the columns of a schedule are so pale that a text can go over their sides.
+        let differs = |a: Color| contrast(a, behind) > 1.15;
         let is_stained = |y: &u32| (left..right).any(|x| differs(at(x, *y)));
         let stained: Vec<u32> = (top..bottom).filter(is_stained).collect();
         let is_struck =

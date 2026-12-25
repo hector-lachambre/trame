@@ -102,8 +102,11 @@ fn areas(svg: &str) -> Vec<[f64; 4]> {
     let area = |line: &str| {
         let [x, y, width, height] = ["x", "y", "width", "height"].map(|name| value(line, name));
         let (x, y, width, height) = (x?, y?, width?, height?);
-        // Nothing else is this thin.
-        [10.0, 14.0].contains(&height).then_some([x, y, x + width, y + height])
+        // The heads of the pins are round, the space between two bars has the colour of the page.
+        (4.0..=10.0)
+            .contains(&height)
+            .then_some([x, y, x + width, y + height])
+            .filter(|_| line.contains(" rx=\"0\"") && !line.contains("#FFFFFF"))
     };
     svg.lines().filter(|line| line.starts_with("<rect x=")).filter_map(area).collect()
 }
@@ -116,16 +119,57 @@ fn bars(svg: &str) -> Vec<(f64, f64)> {
 fn a_period_includes_its_last_month() {
     let bars = bars(&svg("timeline \"T\"\nperiod 2026-01..2026-03 \"a\"\nperiod 2026-04..2026-04 \"b\"\n\
                           period 2026-04-01..2026-04-30 \"c\"\nperiod 2026-04-01T00:00..2026-05-01T00:00 \"d\""));
-    let [a, b, c, d] = bars[..] else { panic!("{bars:?}") };
-    assert!((b.0 - a.1 - 4.0).abs() < 0.02, "the first one stops where the second one starts: {bars:?}");
-    assert!((b, c) == (c, d), "three ways to write April: {bars:?}");
+    let same = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 0.02 && (a.1 - b.1).abs() < 0.02;
+    let april: Vec<_> = bars.iter().filter(|bar| bar.0 > bars[0].0 + 1.0 && bar.1 - bar.0 > 20.0).collect();
+    assert_eq!(april.len(), 3, "{bars:?}");
+    assert!((april[0].0 - bars[0].1).abs() < 0.02, "the first one stops where the second one starts: {bars:?}");
+    assert!(april.iter().all(|bar| same(**bar, *april[0])), "three ways to write April: {bars:?}");
 }
 
+/// Whatever its length, a period covers exactly its days: the graduations of January are 31 days apart.
 #[test]
-fn positions_are_proportional_to_time() {
-    let bars = bars(&svg("timeline \"T\"\nperiod 2026-01-01..2026-01-10 \"a\"\nperiod 2026-01-11..2026-01-30 \"b\""));
-    let width = |bar: (f64, f64)| bar.1 - bar.0 + 4.0;
-    assert!((2.0 * width(bars[0]) - width(bars[1])).abs() < 0.05, "{bars:?}");
+fn a_bar_covers_exactly_its_period() {
+    let svg = svg("timeline \"T\"\nevent 2026-01-01 \"a\"\nperiod 2026-03-01..2026-05-31 \"b\"\n\
+                   period 2026-07-02..2026-07-04 \"c\"\nevent 2026-12-31 \"d\"");
+    let day = (1200.0 - 2.0 * 48.0) / 365.0;
+    let expected = [(59.0, 151.0), (182.0, 185.0)].map(|(from, to)| (48.0 + from * day, 48.0 + to * day));
+    for (bar, expected) in bars(&svg).iter().zip(expected) {
+        assert!((bar.0 - expected.0).abs() < 0.02 && (bar.1 - expected.1).abs() < 0.02, "{bar:?} {expected:?}");
+    }
+    assert_eq!(bars(&svg).len(), 2);
+    // Too short to show how long it lasts: its text says it, and a stem goes to this text.
+    assert!(svg.contains(">2 to 4 Jul, 3 days<") && svg.contains(">1 Mar to 31 May<"), "{svg}");
+}
+
+/// Only periods that overlap are on different lines.
+#[test]
+fn a_line_is_added_only_for_what_happens_at_the_same_time() {
+    let lines = |periods: &str| {
+        let mut tops: Vec<i64> =
+            areas(&svg(&format!("timeline \"T\"\n{periods}"))).iter().map(|area| area[1] as i64).collect();
+        tops.sort_unstable();
+        tops.dedup();
+        tops.len()
+    };
+    let long = "with a text that is much longer than the bar over it";
+    assert_eq!(
+        lines(&format!(
+            "period 2026-01..2026-01 \"A {long}\"\nperiod 2026-02..2026-02 \"B {long}\"\nperiod 2026-03..2026-12 \"C\""
+        )),
+        1
+    );
+    assert_eq!(lines("period 2026-01..2026-03 \"A\"\nperiod 2026-03..2026-05 \"B\"\nperiod 2026-04..2026-06 \"C\""), 2);
+    assert_eq!(lines("period 2026-01..2026-03 \"A\"\nperiod 2026-02..2026-05 \"B\"\nperiod 2026-03..2026-06 \"C\""), 3);
+}
+
+/// An hour on the scale of ten years cannot be drawn: a stem alone says where it is.
+#[test]
+fn a_period_that_cannot_be_seen_has_no_bar() {
+    let svg = svg(
+        "timeline \"T\"\nevent 2020 \"a\"\nperiod 2024-03-14T10:00..2024-03-14T11:00 \"Maintenance\"\nevent 2030 \"b\"",
+    );
+    assert!(areas(&svg).is_empty(), "{svg}");
+    assert!(svg.contains(">14 Mar 2024, 10:00 to 11:00<"), "{svg}");
 }
 
 #[test]
@@ -145,7 +189,9 @@ fn every_period_has_its_text_under_its_bar() {
     for (title, bar) in ["Long", "A much longer text"].iter().zip(areas(&svg)) {
         let (_, texts) = boxes(&svg);
         let text = texts.iter().find(|(text, _)| text == title).unwrap().1;
-        assert!((f64::from(text.left()) - bar[0]).abs() < 4.0 && f64::from(text.top()) > bar[3], "{title}");
+        let middle = f64::midpoint(bar[0], bar[2]);
+        let covers = f64::from(text.left()) < middle && middle < f64::from(text.right());
+        assert!(covers && f64::from(text.top()) > bar[3], "{title}");
     }
 }
 
@@ -158,26 +204,17 @@ fn a_year_is_not_repeated_after_the_title() {
     assert_eq!((years("Roadmap"), years("Roadmap 2026")), (1, 0));
 }
 
+/// Events that have room are all on one level, and a crowd takes no more levels than it has events.
 #[test]
-fn a_crowd_of_events_puts_its_dates_beside_the_titles() {
-    let height = |svg: &str| boxes(svg).0.height();
-    let events = |count: usize, minutes: usize| {
+fn texts_go_up_only_when_they_have_no_room() {
+    let height = |count: usize, minutes: usize| {
         let event = |i: usize| format!("event 14:{:02} \"Storage node {i} down\"\n", minutes * i);
-        format!("timeline \"T\"\n{}event 14:40 \"last\"", (0..count).map(event).collect::<String>())
+        let events: String = (0..count).map(event).collect();
+        boxes(&svg(&format!("timeline \"T\"\n{events}event 14:50 \"last\""))).0.height()
     };
-    let baselines = |count: usize, minutes: usize| {
-        let svg = svg(&events(count, minutes));
-        let baseline = |text: &str| {
-            let line = svg.lines().find(|line| line.contains(text)).unwrap();
-            line.split(" y=\"").nth(1).unwrap().split('"').next().unwrap().to_owned()
-        };
-        (baseline(&format!(">14:{minutes:02}<")), baseline(">Storage node 1 down<"))
-    };
-    let (date, title) = baselines(2, 15);
-    assert_ne!(date, title);
-    let (date, title) = baselines(9, 2);
-    assert_eq!(date, title);
-    assert!(height(&svg(&events(9, 2))) < 2.0 * height(&svg(&events(4, 2))));
+    assert_eq!(height(4, 12), height(1, 12));
+    assert!(height(4, 3) > height(4, 12));
+    assert!(height(12, 2) < 12.0 * 60.0 + height(1, 12));
 }
 
 const TITLES: [&str; 7] = [
@@ -301,11 +338,12 @@ fn assert_clean(source: &str) {
             assert!(!crossed, "a line at {x} crosses `{text}`\n{source}");
         }
     }
+    // The one that starts when another one stops touches it, and coordinates have two decimals.
     for (index, a) in bars.iter().enumerate() {
-        let overlap = |b: &[f64; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        let overlap = |b: &[f64; 4]| a[0] + 0.02 < b[2] && b[0] + 0.02 < a[2] && a[1] < b[3] && b[1] < a[3];
         assert!(!bars[..index].iter().any(overlap), "two bars overlap\n{source}");
     }
-    let smallest = 17.0 * 1200.0 / f64::from(size.width());
+    let smallest = 16.0 * 1200.0 / f64::from(size.width());
     assert!(smallest >= 11.0, "the texts are {smallest} pixels high on a page of 1200\n{source}");
 }
 
@@ -317,21 +355,4 @@ fn random_timelines_are_clean() {
 #[test]
 fn the_same_source_gives_the_same_bytes() {
     (0..10).for_each(|seed| assert_eq!(svg(&random_timeline(seed)), svg(&random_timeline(seed))));
-}
-
-/// Three days on the scale of a year: the bar is centred on them, and never higher than wide.
-#[test]
-fn a_short_period_is_not_drawn_as_an_event() {
-    for options in ["", " [highlight]"] {
-        let source = format!(
-            "timeline \"T\"\nevent 2026-01-01 \"A\"\nperiod 2026-07-02..2026-07-04 \"B\"{options}\nevent 2026-12-31 \"C\""
-        );
-        let svg = compile(&source, Path::new("."), &Options::default()).unwrap().svg;
-        let size = |line: &str, name: &str| -> Option<f64> {
-            line.split_once(&format!(" {name}=\""))?.1.split_once('"')?.0.parse().ok()
-        };
-        let bars = svg.lines().filter(|line| line.starts_with("<rect") && line.contains("rx=\"3\""));
-        let sizes: Vec<_> = bars.filter_map(|bar| Some((size(bar, "width")?, size(bar, "height")?))).collect();
-        assert_eq!(sizes, [if options.is_empty() { (10.0, 10.0) } else { (14.0, 14.0) }], "{svg}");
-    }
 }

@@ -1,5 +1,7 @@
 //! Tasks with a duration, milestones, and the dependencies that decide when each one starts.
 
+use std::ops::Range;
+
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::*;
 use crate::model::{Diagram, Edge, NodeId, Role};
@@ -44,6 +46,15 @@ pub struct Plan {
     pub tasks: Vec<Task>,
     /// The title of each section, with the rank of its first task.
     pub sections: Vec<(String, usize)>,
+}
+
+impl Plan {
+    /// The section that starts with this task: its title and the ranks of its tasks.
+    pub fn section_at(&self, task: usize) -> Option<(&str, Range<usize>)> {
+        let at = self.sections.iter().position(|(_, first)| *first == task)?;
+        let end = self.sections.get(at + 1).map_or(self.tasks.len(), |(_, first)| *first);
+        Some((&self.sections[at].0, task..end))
+    }
 }
 
 /// A task or a milestone.
