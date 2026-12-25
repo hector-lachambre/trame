@@ -14,16 +14,16 @@ entity address [added] {
 entity order {
   id uuid [key]
   customer_id uuid [ref: customer, label: "places"]
-  address_id uuid [added, ref: address, label: "ships to"]
+  address_id uuid [added, ref: address, label: "receives"]
   total "integer to numeric" [changed]
   paid_at timestamp [null, removed]
 }
 entity payment [added] {
   id uuid [key]
-  order_id uuid [ref: order, label: "settles"]
+  order_id uuid [ref: order, label: "is paid by"]
   amount numeric
 }
 entity voucher [removed] {
   code text [key]
-  order_id uuid [ref: order, label: "reduces"]
+  order_id uuid [ref: order, label: "is reduced by"]
 }
