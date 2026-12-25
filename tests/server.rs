@@ -157,3 +157,55 @@ fn a_source_can_be_wrong_at_every_key() {
     }
     editor.stop();
 }
+
+#[test]
+fn a_name_and_an_outline_can_be_looked_up() {
+    let mut editor = Editor::start();
+    editor.open("architecture \"Shop\"\ngroup back \"Back office\" {\n  service api\n}\nservice web\nweb -> api\n");
+    let mut references = at(5, 8);
+    references["context"] = json!({ "includeDeclaration": false });
+    let used = editor.ask("textDocument/references", references.clone());
+    assert_eq!(used.as_array().unwrap().len(), 1, "{used}");
+    assert_eq!(used[0]["range"]["start"], json!({ "line": 5, "character": 7 }));
+    references["context"] = json!({ "includeDeclaration": true });
+    assert_eq!(editor.ask("textDocument/references", references).as_array().unwrap().len(), 2);
+    let outline = editor.ask("textDocument/documentSymbol", json!({ "textDocument": { "uri": URI } }));
+    let names = |symbols: &Value| -> Vec<String> {
+        symbols.as_array().unwrap().iter().map(|symbol| symbol["name"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(&outline), ["Back office", "web"]);
+    assert_eq!(names(&outline[0]["children"]), ["api"]);
+    assert_eq!((&outline[0]["range"]["start"]["line"], &outline[0]["range"]["end"]["line"]), (&json!(1), &json!(3)));
+    editor.stop();
+}
+
+#[test]
+fn a_closed_source_has_no_mistake_left() {
+    let mut editor = Editor::start();
+    editor.open("sankey \"T\"\nnode a\nnode b\nnode c\na -> b 5\nb -> c 4");
+    let warnings = editor.hear("textDocument/publishDiagnostics")["diagnostics"].take();
+    assert_eq!(warnings[0]["severity"], 2, "{warnings}");
+    editor.tell("textDocument/didClose", json!({ "textDocument": { "uri": URI } }));
+    assert_eq!(editor.hear("textDocument/publishDiagnostics")["diagnostics"], json!([]));
+    editor.stop();
+}
+
+#[test]
+fn a_file_that_changes_refreshes_the_preview() {
+    let mut editor = Editor::start();
+    editor.open(SOURCE);
+    editor.tell("trame/preview", json!({ "uri": URI, "open": true }));
+    let drawing = editor.hear("trame/drawing");
+    editor.tell("workspace/didChangeWatchedFiles", json!({ "changes": [] }));
+    assert_eq!(editor.hear("trame/drawing"), drawing);
+    editor.stop();
+}
+
+#[test]
+fn a_request_without_its_parameters_is_refused() {
+    let mut editor = Editor::start();
+    editor.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "textDocument/definition", "params": {} }));
+    let answer = editor.wait(|message| message.get("id").is_some());
+    assert_eq!(answer["error"]["code"], -32602, "{answer}");
+    editor.stop();
+}

@@ -298,3 +298,59 @@ fn a_text_that_the_font_cannot_draw_is_refused_where_it_is() {
     let compared = trame::diff("architecture \"T\"\nservice a", "architecture \"T\"\nservice a \"漢\"");
     assert_eq!(compared.expect_err("the font has no such letter").1.span.map(|span| span.line), Some(2));
 }
+
+#[test]
+fn what_is_in_the_wrong_place_is_explained() {
+    assert_error("architecture \"T\" {\nservice a\n}", 1, "has no braces", "on the lines that follow");
+    assert_error(
+        "architecture \"T\"\nsubtitle \"S\"",
+        2,
+        "`subtitle` is not",
+        "first line: `architecture \"…\" [subtitle: …]`",
+    );
+    assert_error("architecture \"T\" [links: wavy]\nservice a", 1, "links cannot be `wavy`", "`curved`");
+    assert_error("architecture \"T\"\nservice a\ngrid", 3, "expected `{` and the rows of the grid", "");
+    let inside = "architecture \"T\"\ngroup g {\nservice a\nservice b\n}\nservice c\ngrid {\na c b\n}";
+    assert_error(inside, 2, "`c` sits inside the frame of `g`", "a block of cells of their own");
+    let relation = "entities \"T\"\nentity employee\nemployee 1 -- * employee \"manages\"";
+    assert_error(relation, 3, "a relation of an entity with itself has no label", "[ref: employee]");
+    assert_error("git-graph \"T\"\nbranch 1.2", 2, "not a valid name", "");
+    assert_error("timeline \"T\"\nevent 0000 \"a\"", 2, "`0000` does not exist", "0001 to 9999");
+}
+
+#[test]
+fn a_text_can_hold_quotes_and_backslashes() {
+    let svg = compile(
+        r#"architecture "T"
+service a "C:\\ and \"x\"""#,
+        Path::new("."),
+        &Options::default(),
+    )
+    .unwrap()
+    .svg;
+    assert!(svg.contains(r"C:\ and &quot;x&quot;") || svg.contains(r#"C:\ and "x""#), "{svg}");
+    assert_error(
+        r#"architecture "T"
+service a "C:\temp""#,
+        2,
+        "escapes nothing",
+        r"`\\`",
+    );
+}
+
+#[test]
+fn a_theme_needs_a_file_and_a_colour_for_its_groups() {
+    let error = |theme: &str| {
+        let options = Options { theme: Some(theme.to_owned()), ..Options::default() };
+        compile("architecture \"T\"\nservice a", Path::new(env!("CARGO_TARGET_TMPDIR")), &options).unwrap_err()
+    };
+    let missing = error("missing.toml");
+    assert!(missing.message.contains("cannot read the theme `missing.toml`"), "{missing:?}");
+    let light = std::fs::read_to_string("themes/light.toml").unwrap();
+    let start = light.find("groups = [").unwrap();
+    let end = start + light[start..].find(']').unwrap() + 1;
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-groups.toml");
+    std::fs::write(path, light.replace(&light[start..end], "groups = []")).unwrap();
+    let empty = error("no-groups.toml");
+    assert!(empty.message.contains("has no group colour"), "{empty:?}");
+}
