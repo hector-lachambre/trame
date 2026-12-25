@@ -34,8 +34,8 @@ pub const SYMBOL: f64 = 32.0;
 pub const SYMBOL_INK: (f64, f64) = (28.0, 18.0);
 
 /// Side of the triangle that says which way a label reads, and the width it takes with its gap.
-const TRIANGLE: f64 = 10.0;
-pub const READING_MARK: f64 = TRIANGLE + 6.0;
+const TRIANGLE: f64 = 11.0;
+pub const READING_MARK: f64 = TRIANGLE + 5.0;
 
 /// Whether an element is drawn as a table. Without any field, an entity is a plain box.
 pub fn is_table(node: &Node) -> bool {
@@ -211,22 +211,19 @@ pub fn draw_label(
     let theme = canvas.theme;
     let baseline = area.bottom() - 5.0;
     let is_flat = (from.y - to.y).abs() < 1.0;
-    // The triangle stands ahead of the text along a flat run, and between the text and an upright one. Without it, the
-    // text takes its place.
-    let mark_first = if is_flat { to.x < from.x } else { from.x < area.x };
+    // The triangle comes after the text, towards what it applies to. Without it, the text takes its place.
     let lead = match (is_marked, is_flat) {
         (false, true) => READING_MARK / 2.0,
-        (false, false) if !mark_first => READING_MARK,
+        (false, false) if area.x < from.x => READING_MARK,
         _ => 0.0,
     };
     let area = delta::draw_label_sign(canvas, edge, Rect { x: area.x + lead, ..area });
     let text = area.width - READING_MARK;
-    let start = area.x + if is_marked && mark_first { READING_MARK } else { 0.0 };
-    let at = Point::new(start, baseline);
+    let at = Point::new(area.x, baseline);
     write(canvas, label, at, style, &theme.ink);
     if is_marked {
         let half = TRIANGLE / 2.0;
-        let x = if mark_first { area.x + half } else { area.x + text + READING_MARK - half };
+        let x = area.x + text + READING_MARK - half;
         let y = baseline - 5.5;
         let (dx, dy) = if is_flat { ((to.x - from.x).signum(), 0.0) } else { (0.0, (to.y - from.y).signum()) };
         let corner = |along: f64, across: f64| {

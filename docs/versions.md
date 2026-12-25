@@ -38,7 +38,7 @@ In a data model, the fields change too, and the relation of a `ref` follows its 
 ```
 entity order {
   id          uuid                  [key]
-  address_id  uuid                  [added, ref: address, label: "ships to"]
+  address_id  uuid                  [added, ref: address, label: "receives"]
   total       "integer to numeric"  [changed]
   paid_at     timestamp             [null, removed]
 }

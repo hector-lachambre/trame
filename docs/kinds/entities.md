@@ -39,5 +39,5 @@ A relation can also be written on its own, with `1`, `0..1`, `*` or `1..*` on ea
 notation.
 
 The label reads from the referenced entity to the one that holds the key ("customer places order"), or from left to right when
-the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle shows the direction, as in
-UML.
+the relation is written on its own. Where the drawing makes it read upward or leftward, a triangle after the label shows the
+direction, as in UML.
