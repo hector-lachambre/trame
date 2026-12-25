@@ -1,0 +1,68 @@
+gantt "Summer music festival" [start: 2027-01-04, subtitle: "Three days, two stages, 8,000 visitors a day"]
+
+section "Site" {
+  task search "Choose the site" [duration: 3w]
+  task permit "Event permit" [duration: 8w]
+  task plan "Site plan" [duration: 2w]
+  task power "Power and water survey" [duration: 1w]
+  task access "Access for emergency services" [duration: 2w]
+}
+
+section "Programme" {
+  task budget "Artist budget" [duration: 2w]
+  task headliners "Sign the headliners" [duration: 6w]
+  task local "Select the local bands" [duration: 4w]
+  task schedule "Running order" [duration: 1w]
+  milestone announced "Programme announced"
+}
+
+section "Suppliers" {
+  task stages "Hire the stages" [duration: 3w]
+  task sound "Sound and lighting" [duration: 3w]
+  task fences "Fences and barriers" [duration: 2w]
+  task toilets "Toilets and showers" [duration: 1w]
+  task food "Food stalls" [duration: 5w]
+  task insurance "Insurance" [duration: 2w]
+}
+
+section "Tickets" {
+  task shop "Ticket shop" [duration: 4w]
+  task campaign "Poster campaign" [duration: 3w]
+  milestone sale "Tickets on sale" [date: 2027-04-19]
+  task sales "Advance sales" [duration: 9w]
+}
+
+section "Team" {
+  task leads "Appoint the team leads" [duration: 2w]
+  task volunteers "Recruit 120 volunteers" [duration: 8w]
+  task security "Security contract" [duration: 3w]
+  task training "Safety training" [duration: 3d]
+}
+
+section "On site" {
+  task ground "Prepare the ground" [duration: 1w]
+  task build "Build the stages" [duration: 6d]
+  task cables "Lay the cables" [duration: 4d]
+  task checks "Sound checks" [duration: 2d]
+  task inspection "Safety inspection" [duration: 1d]
+  milestone opening "Gates open" [highlight]
+}
+
+search -> plan -> permit
+search -> power
+plan -> access -> permit
+budget -> headliners -> schedule
+budget -> local -> schedule -> announced
+plan, power -> stages -> sound
+permit -> fences, toilets
+permit -> insurance
+plan -> food
+announced -> campaign -> sale
+search -> shop -> sale -> sales
+leads -> volunteers -> training
+permit -> security -> training
+sales, fences, insurance -> ground -> build -> checks
+stages -> build
+ground -> cables -> checks
+sound -> checks
+checks, training, food, toilets -> inspection -> opening

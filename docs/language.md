@@ -52,6 +52,7 @@ api ..> events
 | `links: curved` | Curves instead of right angles |
 | `direction: down`, `direction: right` | The way a [tree](kinds/tree.md) is read, chosen by the compiler without it |
 | `legend-dashed: "…"`, `legend-highlight: "…"` | What the dashed links or the highlight mean |
+| `start: 2027-03-01` | The first day of a [Gantt chart](kinds/gantt.md) |
 | `unit: "k€"` | The unit of the quantities, in a [Sankey diagram](kinds/sankey.md) |
 | `numbered` | A number on each step, link or layer, see [Numbers](#numbers) |
 | `delta` | Two versions in one drawing, see [Two versions](versions.md) |

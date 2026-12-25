@@ -3,10 +3,12 @@
 use crate::diagnostic::Span;
 use crate::graph::Flow;
 use crate::kinds::Kind;
+use crate::kinds::gantt::Plan;
 use crate::kinds::git_graph::History;
 use crate::kinds::quadrant::Quadrant;
-use crate::kinds::timeline::calendar::Dates;
 use crate::quantity::Quantity;
+use crate::source::Word;
+use crate::time::calendar::Dates;
 
 pub type NodeId = usize;
 pub type GroupId = usize;
@@ -62,6 +64,9 @@ pub enum Role {
     Component,
     /// What a quadrant holds: an item, an axis or a quarter.
     Item,
+    /// What a schedule holds: what lasts, and what takes no time.
+    Task,
+    Milestone,
     /// Where this life starts and ends. Links name them, nothing declares them.
     Start,
     End,
@@ -407,6 +412,8 @@ pub struct Diagram {
     /// The unit of its quantities, written after each of them.
     pub unit: Option<String>,
     pub links: LinkStyle,
+    /// Its first day, as the author writes it.
+    pub start: Option<Word>,
     /// The way it is read, when the author says so.
     pub flow: Option<Flow>,
     pub nodes: Vec<Node>,
@@ -423,6 +430,8 @@ pub struct Diagram {
     pub history: History,
     /// The axes, the quarters and the items of a quadrant.
     pub quadrant: Quadrant,
+    /// The tasks and the milestones of a schedule.
+    pub plan: Plan,
 }
 
 impl Diagram {

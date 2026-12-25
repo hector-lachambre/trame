@@ -13,6 +13,8 @@ pub const REF: Choice = Choice::name("ref", "customer");
 
 pub const SUBTITLE: Choice = Choice::text("subtitle");
 pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };
+/// The first day of what the diagram shows, or of one of its elements.
+pub const START: Choice = Choice::word("start", "2027-03-01");
 /// What the quantities of the links count.
 pub const UNIT: Choice = Choice::text("unit");
 pub const LINKS: Choice = Choice::one_of("links", &["curved", "orthogonal"]);

@@ -9,6 +9,7 @@ mod aws;
 mod classes;
 mod entities;
 mod flowchart;
+pub mod gantt;
 pub mod git_graph;
 mod layers;
 mod mindmap;
@@ -18,7 +19,7 @@ mod sankey;
 mod sequence;
 mod states;
 mod swimlane;
-pub mod timeline;
+mod timeline;
 mod tree;
 
 use crate::diagnostic::{Diagnostic, Result, closest};
@@ -28,7 +29,7 @@ use crate::model::Diagram;
 use crate::text::Fonts;
 use crate::theme::Theme;
 
-pub static ALL: [&Kind; 15] = [
+pub static ALL: [&Kind; 16] = [
     &architecture::KIND,
     &flowchart::KIND,
     &aws::KIND,
@@ -36,6 +37,7 @@ pub static ALL: [&Kind; 15] = [
     &entities::KIND,
     &classes::KIND,
     &timeline::KIND,
+    &gantt::KIND,
     &git_graph::KIND,
     &states::KIND,
     &swimlane::KIND,

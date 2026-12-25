@@ -152,7 +152,9 @@ pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> C
         | Role::Class
         | Role::Period
         | Role::Component
-        | Role::Item => boxed(Size { width: narrowest, height }, 20.0),
+        | Role::Item
+        | Role::Task
+        | Role::Milestone => boxed(Size { width: narrowest, height }, 20.0),
         Role::Queue => boxed(Size { width: narrowest, height }, 40.0),
         Role::Event => boxed(Size { width: 144.0, height: if description.is_empty() { 64.0 } else { 88.0 } }, 40.0),
         Role::Start | Role::End => unreachable!("a disc has no text"),
