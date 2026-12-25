@@ -26,10 +26,7 @@ enum Command {
     /// Compile the drawing of what changes between two versions of a source, next to the second one.
     Diff(Diff),
     /// Report errors without writing anything.
-    Check {
-        #[arg(required = true)]
-        sources: Vec<PathBuf>,
-    },
+    Check(Check),
     /// Answer an editor on the standard input and output, with the Language Server Protocol.
     Lsp,
     /// List the icons, those of AWS with `aws`: `trame icons aws gateway`.
@@ -47,6 +44,15 @@ struct Build {
     /// Look for a new composition instead of reusing the one of the `.trame.lock` file.
     #[arg(long)]
     recompose: bool,
+}
+
+#[derive(Args)]
+struct Check {
+    #[arg(required = true)]
+    sources: Vec<PathBuf>,
+    /// Also report the sources whose SVG, next to them, is not the one that `trame build` writes now.
+    #[arg(long)]
+    up_to_date: bool,
 }
 
 #[derive(Args)]
@@ -81,9 +87,7 @@ fn main() -> ExitCode {
         Command::Build(build) => build.run(),
         Command::Watch(build) => watch(&build),
         Command::Diff(diff) => diff.run(),
-        Command::Check { sources } => each(&sources, |path, source| {
-            compile(path, source, folder(path), &Options { theme: None, lock: read_lock(path) }).map(drop)
-        }),
+        Command::Check(check) => each(&check.sources, |path, source| check.check(path, source)),
         Command::Lsp => server::run().inspect_err(|error| eprintln!("error: {error}")).is_ok(),
         Command::Icons { words } => {
             let (aws, search) = match words.split_first() {
@@ -114,6 +118,25 @@ impl Build {
         let lock = if self.recompose { None } else { read_lock(path) };
         let lock = self.output.compile(path, source, lock)?;
         lock.map_or(Ok(()), |lock| write(&lock_path(path), lock.as_bytes()))
+    }
+}
+
+impl Check {
+    fn check(&self, path: &Path, source: &str) -> trame::Result<()> {
+        let compiled = compile(path, source, folder(path), &Options { theme: None, lock: read_lock(path) })?;
+        if !self.up_to_date {
+            return Ok(());
+        }
+        let drawing = path.with_extension("svg");
+        // Git can write the end of the lines as Windows does.
+        let committed = std::fs::read_to_string(&drawing).map(|svg| svg.replace("\r\n", "\n"));
+        // A new lock means that the committed one belongs to another version of the source.
+        if compiled.lock.is_none() && committed.is_ok_and(|svg| svg == compiled.svg) {
+            return Ok(());
+        }
+        let state = if drawing.exists() { "is not up to date" } else { "does not exist" };
+        Err(Diagnostic::new(format!("{} {state}", drawing.display()))
+            .help(format!("run `trame build {}`, and commit what it writes", path.display())))
     }
 }
 

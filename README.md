@@ -18,8 +18,8 @@ A deterministic compiler that turns a text file into a finished diagram, in SVG 
 </p>
 
 Mermaid and D2 place elements with a single layout algorithm, and the result usually needs a second pass by hand. `trame`
-draws many compositions, scores the real drawings and keeps the best one. A lock file keeps that composition, so the diagram
-stays the same on every machine and after an update.
+draws many compositions, scores the real drawings and keeps the best one. A lock file keeps that composition, on every
+machine and after an update.
 
 <details>
 <summary>Source of this diagram</summary>
@@ -173,7 +173,8 @@ More drawings, with their sources, are in [examples/](examples).
 trame build diagram.trame --png      # diagram.svg and diagram.png, next to the source
 trame watch diagram.trame            # compile again on each save
 trame diff v1.trame v2.trame         # draw what changes between two versions, in v2.diff.svg
-trame check docs/*.trame             # report errors only, for CI
+trame check docs/*.trame             # report errors, and write nothing
+trame check --up-to-date docs/*.trame  # in CI: also report the drawings that have to be built again
 trame grid diagram.trame             # print the chosen composition as a grid block
 trame icons aws gateway              # search the icons
 trame lsp                            # language server, on the standard input and output
