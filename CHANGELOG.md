@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/hector-lachambre/trame/compare/v0.4.0...v0.4.1) (2026-12-25)
+
+### Bug Fixes
+
+* **aws:** draw the icons close to the top of their frame ([f9418b7](https://github.com/hector-lachambre/trame/commit/f9418b7adb1b6d2d895d75be2beb7a16ad920f99))
+* **layers:** keep the accent of a highlighted layer on its name ([830eb93](https://github.com/hector-lachambre/trame/commit/830eb932631a41316333e63a5a4e6595319281d1))
+* start quadrants as far from the title as the other kinds, and give trees the usual size of a description ([2de989f](https://github.com/hector-lachambre/trame/commit/2de989f89dd1926a72c169f4fae1dd60281bc037))
+
 ## [0.4.0](https://github.com/hector-lachambre/trame/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 ### Features
