@@ -14,7 +14,7 @@ use crate::shapes::ceil8;
 use crate::svg::{Anchor, Canvas, Link, MARGIN, OUTLINE_WIDTH, num};
 use crate::text::{Fonts, GROUP_TITLE, LABEL, Weight};
 use crate::theme::Theme;
-use labels::{BRACKET_RADIUS, CLUSTER_RADIUS, Label, Mark, RING, Spot, TURN, TURN_LENGTH};
+use labels::{BRACKET_RADIUS, CLUSTER_RADIUS, Label, Mark, RING, Spot, TOO_CLOSE, TURN, TURN_LENGTH};
 pub use language::Quadrant;
 use language::{Axis, Corner, GRAMMAR};
 
@@ -41,6 +41,8 @@ const OVERHANG: f64 = 24.0;
 const END_GAP: f64 = 16.0;
 /// From where the body starts to the frame, under a name of one line.
 const UNDER_TITLE: f64 = 56.0;
+/// Between two marks that overlap.
+const EDGE: f64 = 2.0;
 /// Clear space around a mark that stands on an axis.
 const CUT: f64 = 4.0;
 /// Less than this between two marks is not worth a piece of the axis.
@@ -134,13 +136,13 @@ fn marks(diagram: &Diagram) -> Vec<Mark<'_>> {
     places.into_iter().map(|(score, items)| Mark::new(score, items)).collect()
 }
 
-/// Puts the marks on the plot, each with the size that its neighbours allow.
+/// Puts the marks on the plot.
 fn settle(marks: &mut [Mark], plot: &Plot) {
     let places: Vec<Point> = marks.iter().map(|mark| plot.point(mark.score)).collect();
     for (rank, mark) in marks.iter_mut().enumerate() {
         let others = places.iter().enumerate().filter(|(other, _)| *other != rank);
         mark.at = places[rank];
-        mark.fit(others.map(|(_, other)| other.distance(places[rank])).fold(f64::MAX, f64::min));
+        mark.is_crowded = others.map(|(_, other)| other.distance(places[rank])).any(|distance| distance < TOO_CLOSE);
     }
 }
 
@@ -207,9 +209,6 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
         let top = top + UNDER_TITLE + LABEL.line_height * (up.high.len() - 1) as f64;
         let plot = Plot { frame: Rect::new((page - width) / 2.0, top, width, height), corner };
         settle(&mut marks, &plot);
-        for spot in &spots {
-            spot.even(&mut marks);
-        }
         let Some(labels) = placement::place(&marks, &spots, |corner| plot.room(corner)) else { continue };
         draw_frame(&mut canvas, &plot, &names);
         draw_axes(&mut canvas, &plot, &marks, [&across, &up]);
@@ -217,7 +216,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
             canvas.rect(outline, CLUSTER_RADIUS, "none", Some((&theme.outline, FRAME_WIDTH)));
         }
         draw_leaders(&mut canvas, &labels);
-        draw_marks(&mut canvas, &marks);
+        draw_marks(&mut canvas, &marks, &names);
         draw_texts(&mut canvas, &labels);
         let below = if up.low.is_empty() { 0.0 } else { END_GAP + LABEL.line_height * up.low.len() as f64 };
         let height = plot.frame.bottom() + OVERHANG + below + MARGIN;
@@ -334,17 +333,24 @@ fn bracket(area: Rect, x: f64, side: Side) -> String {
     format!("M{tip} {}{arc} {x} {first}L{x} {last}{arc} {tip} {}", num(top), num(bottom))
 }
 
-fn draw_marks(canvas: &mut Canvas, marks: &[Mark]) {
+/// Draws the marks. Those that overlap have an edge in the colour of the plot, so that two are never seen as one.
+fn draw_marks(canvas: &mut Canvas, marks: &[Mark], names: &[Name]) {
     let theme = canvas.theme;
-    let disc = |center: Point, radius: f64| (Rect::centered(center, 2.0 * radius, 2.0 * radius), radius);
     for mark in marks {
         let color = if mark.is_strong() { &theme.accent } else { &theme.link };
-        if mark.has_ring {
-            let (ring, radius) = disc(mark.at, RING - 1.0);
-            canvas.rect(ring, radius, "none", Some((color, 2.0)));
+        let mut disc = |radius: f64, fill: &str, edge: Option<(&str, f64)>| {
+            canvas.rect(Rect::centered(mark.at, 2.0 * radius, 2.0 * radius), radius, fill, edge);
+        };
+        if mark.has_ring() {
+            disc(RING - 1.0, "none", Some((color, 2.0)));
         }
-        let (area, radius) = disc(mark.at, mark.radius);
-        canvas.rect(area, radius, color, None);
+        if mark.is_crowded {
+            let is_tinted = names.iter().any(|name| name.is_strong && name.corner == mark.corner());
+            let backdrop = if is_tinted { theme.group(0) } else { &theme.canvas };
+            disc(mark.radius() + EDGE / 2.0, color, Some((backdrop, EDGE)));
+        } else {
+            disc(mark.radius(), color, None);
+        }
     }
 }
 
