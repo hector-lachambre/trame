@@ -253,7 +253,45 @@ fn assert_to_scale(source: &str) -> String {
             assert!(gap > 71.9, "{a:?} is too close to {b:?}\n{source}");
         }
     }
+    assert_quantified(&svg, &bars, &flows, source);
     svg
+}
+
+/// A flow thick enough for a text has its quantity inside, against its start. The one that makes the whole total of its
+/// source leaves it to this total.
+fn assert_quantified(svg: &str, bars: &[Bar], flows: &[Flow], source: &str) {
+    let texts = texts(svg).1;
+    for flow in flows.iter().filter(|flow| flow.heights.0 >= 24.0) {
+        let (x, middle) = (flow.from.0, flow.from.1 + flow.heights.0 / 2.0);
+        let written = texts.iter().find(|text| {
+            let (left, center) = (f64::from(text.area.left()), f64::from(text.area.top() + text.area.bottom()) / 2.0);
+            (x..x + 16.0).contains(&left) && (center - middle).abs() < 4.0
+        });
+        let is_source =
+            |bar: &&Bar| bar.left + 16.0 == x && (bar.top - 0.05..bar.top + bar.height).contains(&flow.from.1);
+        let is_whole = bars.iter().find(is_source).unwrap().height < flow.heights.0 + 0.05;
+        match written {
+            Some(text) if !is_whole => {
+                let quantity = flow.title.rsplit(": ").next().unwrap();
+                assert!(text.content.starts_with(quantity), "`{}` is on {flow:?}\n{source}", text.content);
+            }
+            _ => assert!(is_whole, "nothing is written on {flow:?}\n{source}"),
+        }
+    }
+}
+
+#[test]
+fn a_thin_flow_is_interrupted_by_its_quantity() {
+    let mut source = "sankey \"T\"\nnode all\nnode most\nall -> most 900\n".to_owned();
+    for i in 0..8 {
+        let _ = writeln!(source, "node n{i}\nall -> n{i} {}", 2 + i);
+    }
+    let written: Vec<String> = texts(&assert_to_scale(&source)).1.into_iter().map(|text| text.content).collect();
+    for quantity in 2..10 {
+        // The total of its target has the same number.
+        let count = written.iter().filter(|text| **text == quantity.to_string()).count();
+        assert_eq!(count, 2, "{quantity} is not in {written:?}");
+    }
 }
 
 #[test]
@@ -267,7 +305,7 @@ fn what_is_written_is_drawn() {
     {
         assert!(written.iter().any(|other| other == text), "`{text}` is not in {written:?}");
     }
-    assert!(!written.iter().any(|text| text.starts_with("12.25")), "a flow has no text");
+    assert!(written.iter().any(|text| text == "12.25\u{A0}k€"), "a flow has the unit of the totals: {written:?}");
     let titles: Vec<String> = flows(&svg).into_iter().map(|flow| flow.title).collect();
     assert!(titles.contains(&"Data → Compute: 12.25".to_owned()), "{titles:?}");
 }

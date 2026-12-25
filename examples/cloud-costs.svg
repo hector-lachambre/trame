@@ -9,32 +9,56 @@
 <text x="720" y="180" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Services</text>
 <text x="1208" y="180" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Environments</text>
 <path d="M48 200H1392" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
-<path d="M240 416C444 416 444 576 648 576H712V640H648C444 640 444 480 240 480Z" fill="#91A5BA" opacity="0.52"><title>Product → Managed databases: 16</title></path>
-<path d="M240 656C444 656 444 640 648 640H712V656H648C444 656 444 672 240 672Z" fill="#91A5BA" opacity="0.52"><title>Data → Managed databases: 4</title></path>
-<path d="M240 672C444 672 444 728 648 728H712V792H648C444 792 444 736 240 736Z" fill="#91A5BA" opacity="0.52"><title>Data → Storage: 16</title></path>
-<path d="M240 736C444 736 444 896 648 896H712V920H648C444 920 444 760 240 760Z" fill="#91A5BA" opacity="0.52"><title>Data → Network: 6</title></path>
-<path d="M240 888C444 888 444 792 648 792H712V824H648C444 824 444 920 240 920Z" fill="#91A5BA" opacity="0.52"><title>Internal tools → Storage: 8</title></path>
+<path d="M240 416H280C456 416 456 576 632 576H712V640H632C456 640 456 480 280 480H240Z" fill="#91A5BA" opacity="0.52"><title>Product → Managed databases: 16</title></path>
+<path d="M240 656H280C456 656 456 640 632 640H712V656H632C456 656 456 672 280 672H240Z" fill="#91A5BA" opacity="0.52"><title>Data → Managed databases: 4</title></path>
+<path d="M240 672H280C456 672 456 728 632 728H712V792H632C456 792 456 736 280 736H240Z" fill="#91A5BA" opacity="0.52"><title>Data → Storage: 16</title></path>
+<path d="M240 736H280C456 736 456 896 632 896H712V920H632C456 920 456 760 280 760H240Z" fill="#91A5BA" opacity="0.52"><title>Data → Network: 6</title></path>
+<path d="M240 888H280C456 888 456 792 632 792H712V824H632C456 824 456 920 280 920H240Z" fill="#91A5BA" opacity="0.52"><title>Internal tools → Storage: 8</title></path>
 <path d="M240 920H712V944H240Z" fill="#91A5BA" opacity="0.52"><title>Internal tools → Network: 6</title></path>
-<path d="M728 576H792C996 576 996 432 1200 432V496C996 496 996 640 792 640H728Z" fill="#91A5BA" opacity="0.52"><title>Managed databases → Production: 16</title></path>
-<path d="M728 640H792C996 640 996 716 1200 716V732C996 732 996 656 792 656H728Z" fill="#91A5BA" opacity="0.52"><title>Managed databases → Staging: 4</title></path>
-<path d="M728 728H792C996 728 996 496 1200 496V532C996 532 996 764 792 764H728Z" fill="#91A5BA" opacity="0.52"><title>Storage → Production: 9</title></path>
-<path d="M728 764H792C996 764 996 732 1200 732V768C996 768 996 800 792 800H728Z" fill="#91A5BA" opacity="0.52"><title>Storage → Staging: 9</title></path>
-<path d="M728 800H792C996 800 996 896 1200 896V920C996 920 996 824 792 824H728Z" fill="#91A5BA" opacity="0.52"><title>Storage → Development: 6</title></path>
-<path d="M728 896H792C996 896 996 532 1200 532V556C996 556 996 920 792 920H728Z" fill="#91A5BA" opacity="0.52"><title>Network → Production: 6</title></path>
+<path d="M728 576H808C1004 576 1004 432 1200 432V496C1004 496 1004 640 808 640H728Z" fill="#91A5BA" opacity="0.52"><title>Managed databases → Production: 16</title></path>
+<path d="M728 640H808C1004 640 1004 716 1200 716V732C1004 732 1004 656 808 656H728Z" fill="#91A5BA" opacity="0.52"><title>Managed databases → Staging: 4</title></path>
+<path d="M728 728H808C1004 728 1004 496 1200 496V532C1004 532 1004 764 808 764H728Z" fill="#91A5BA" opacity="0.52"><title>Storage → Production: 9</title></path>
+<path d="M728 764H808C1004 764 1004 732 1200 732V768C1004 768 1004 800 808 800H728Z" fill="#91A5BA" opacity="0.52"><title>Storage → Staging: 9</title></path>
+<path d="M728 800H808C1004 800 1004 896 1200 896V920C1004 920 1004 824 808 824H728Z" fill="#91A5BA" opacity="0.52"><title>Storage → Development: 6</title></path>
+<path d="M728 896H808C1004 896 1004 532 1200 532V556C1004 556 1004 920 808 920H728Z" fill="#91A5BA" opacity="0.52"><title>Network → Production: 6</title></path>
 <path d="M728 920H1200V944H728Z" fill="#91A5BA" opacity="0.52"><title>Network → Development: 6</title></path>
-<path d="M240 232C444 232 444 272 648 272H712V456H648C444 456 444 416 240 416Z" fill="#244EDD" opacity="0.3"><title>Product → Compute: 46</title></path>
-<path d="M240 608C444 608 444 456 648 456H712V504H648C444 504 444 656 240 656Z" fill="#244EDD" opacity="0.3"><title>Data → Compute: 12</title></path>
-<path d="M728 272H792C996 272 996 232 1200 232V432C996 432 996 472 792 472H728Z" fill="#244EDD" opacity="0.3"><title>Compute → Production: 50</title></path>
-<path d="M728 472H792C996 472 996 684 1200 684V716C996 716 996 504 792 504H728Z" fill="#244EDD" opacity="0.3"><title>Compute → Staging: 8</title></path>
-<path d="M712 456H648C622.5 456 600.19 456.88 580.27 458.41" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M728 472H792C817.5 472 839.81 473.34 859.73 475.7" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M712 640H648C622.5 640 600.19 638.88 580.27 636.91" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M728 640H792C817.5 640 839.81 639.47 859.73 638.54" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M712 792H648C622.5 792 600.19 792.31 580.27 792.86" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M728 764H792C817.5 764 839.81 761.94 859.73 758.33" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M728 800H792C817.5 800 839.81 800.5 859.73 801.38" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M712 920H648C622.5 920 600.19 918.75 580.27 916.56" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
-<path d="M728 920H792C817.5 920 839.81 917.16 859.73 912.18" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M240 232H280C456 232 456 272 632 272H712V456H632C456 456 456 416 280 416H240Z" fill="#244EDD" opacity="0.3"><title>Product → Compute: 46</title></path>
+<path d="M240 608H280C456 608 456 456 632 456H712V504H632C456 504 456 656 280 656H240Z" fill="#244EDD" opacity="0.3"><title>Data → Compute: 12</title></path>
+<path d="M728 272H808C1004 272 1004 232 1200 232V432C1004 432 1004 472 808 472H728Z" fill="#244EDD" opacity="0.3"><title>Compute → Production: 50</title></path>
+<path d="M728 472H808C1004 472 1004 684 1200 684V716C1004 716 1004 504 808 504H728Z" fill="#244EDD" opacity="0.3"><title>Compute → Staging: 8</title></path>
+<path d="M240 416H280C302 416 321.25 417.56 338.44 420.3" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M240 656H280C302 656 321.25 654.69 338.44 652.39" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M240 672H280C302 672 321.25 672.31 338.44 672.86" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M240 736H280C302 736 321.25 737.69 338.44 740.64" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M240 920H280C302 920 321.25 919.25 338.44 917.94" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M712 456H632C610 456 590.75 456.88 573.56 458.41" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M728 472H808C832.5 472 853.94 473.34 873.08 475.7" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M712 640H632C610 640 590.75 638.88 573.56 636.91" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M728 640H808C832.5 640 853.94 639.47 873.08 638.54" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M712 792H632C610 792 590.75 792.31 573.56 792.86" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M728 764H808C832.5 764 853.94 761.94 873.08 758.33" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M728 800H808C832.5 800 853.94 800.5 873.08 801.38" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M712 920H632C610 920 590.75 918.75 573.56 916.56" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<path d="M728 920H808C832.5 920 853.94 917.16 873.08 912.18" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="252" y="330.55" font-size="18" font-weight="500" fill="#15253B">46</text>
+<text x="252" y="454.55" font-size="18" font-weight="500" fill="#15253B">16</text>
+<text x="252" y="638.64" font-size="18" font-weight="500" fill="#15253B">12</text>
+<rect x="310" y="655.11" width="23.81" height="17.1" rx="0" fill="#FFFFFF"/>
+<text x="316" y="670.21" font-size="18" font-weight="500" fill="#15253B">4</text>
+<text x="252" y="710.55" font-size="18" font-weight="500" fill="#15253B">16</text>
+<text x="252" y="754.55" font-size="18" font-weight="500" fill="#15253B">6</text>
+<text x="252" y="910.55" font-size="18" font-weight="500" fill="#15253B">8</text>
+<text x="252" y="938.55" font-size="18" font-weight="500" fill="#15253B">6</text>
+<text x="740" y="378.55" font-size="18" font-weight="500" fill="#15253B">50</text>
+<text x="740" y="494.55" font-size="18" font-weight="500" fill="#15253B">8</text>
+<text x="740" y="614.55" font-size="18" font-weight="500" fill="#15253B">16</text>
+<rect x="822" y="639.92" width="23.81" height="17.1" rx="0" fill="#FFFFFF"/>
+<text x="828" y="655.02" font-size="18" font-weight="500" fill="#15253B">4</text>
+<text x="740" y="752.56" font-size="18" font-weight="500" fill="#15253B">9</text>
+<text x="740" y="788.56" font-size="18" font-weight="500" fill="#15253B">9</text>
+<text x="740" y="818.55" font-size="18" font-weight="500" fill="#15253B">6</text>
+<text x="740" y="914.55" font-size="18" font-weight="500" fill="#15253B">6</text>
+<text x="740" y="938.55" font-size="18" font-weight="500" fill="#15253B">6</text>
 <rect x="224" y="232" width="16" height="248" rx="0" fill="#304961"/>
 <rect x="224" y="608" width="16" height="152" rx="0" fill="#304961"/>
 <rect x="224" y="888" width="16" height="56" rx="0" fill="#304961"/>
