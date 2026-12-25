@@ -287,6 +287,17 @@ fn a_milestone_takes_no_time() {
     assert_eq!(dates(&svg), ["1 Mar", "1 to 5 Mar", "5 Mar", "8 Mar", "10 Mar", "11 Mar"]);
 }
 
+/// It stands at the end of the day, before a weekend too, right under the end of the task that it waits for.
+#[test]
+fn a_milestone_is_reached_straight_on_its_point() {
+    let svg = svg("gantt \"T\" [start: 2027-03-01]\ntask a [duration: 1w]\nmilestone done\na -> done");
+    let [bar, diamond] = shapes(&svg)[..] else { panic!("a bar and a diamond") };
+    let point = f64::midpoint(diamond.left, diamond.right);
+    assert!((point - bar.right).abs() < 0.02, "{point} {}", bar.right);
+    let (line, _) = &links(&svg)[0];
+    assert!(line.len() == 2 && line.iter().all(|(x, _)| (x - point).abs() < 0.02), "{line:?}");
+}
+
 #[test]
 fn weeks_are_counted_when_every_task_lasts_whole_ones() {
     let weeks = svg("gantt \"T\"\ntask a [duration: 10d]\ntask b [duration: 1w]\nmilestone end\na -> b -> end");

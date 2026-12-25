@@ -80,7 +80,12 @@ impl Measures {
         let between = |most: f64, least: f64| (most + (least - most) * crowding).round();
         // The middle of a bar is on a whole unit.
         let even = |most: f64, least: f64| 2.0 * between(most / 2.0, least / 2.0);
-        Self { row: even(64.0, 44.0), bar: even(20.0, 16.0), radius: between(4.0, 3.0), section: even(56.0, 48.0) }
+        Self {
+            row: even(64.0, 44.0),
+            bar: even(20.0, 16.0),
+            radius: between(routing::CORNER, 3.0),
+            section: even(56.0, 48.0),
+        }
     }
 
     /// A bar from its first moment to its last one, or a diamond on them. `latest` is when it can finish.
