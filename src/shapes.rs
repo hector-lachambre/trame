@@ -165,7 +165,12 @@ pub fn match_decisions(diagram: &Diagram, contents: &mut [Content]) {
 }
 
 pub fn ceil8(value: f64) -> f64 {
-    (value / 8.0).ceil() * 8.0
+    ceil_to(8.0, value)
+}
+
+/// The first multiple of `step` from `value` on.
+pub fn ceil_to(step: f64, value: f64) -> f64 {
+    (value / step).ceil() * step
 }
 
 pub fn is_decision(diagram: &Diagram, endpoint: Endpoint) -> bool {

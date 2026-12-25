@@ -103,6 +103,19 @@ impl<'a> Canvas<'a> {
         );
     }
 
+    /// An ellipse, whose `area` is the rectangle around it.
+    pub fn ellipse(&mut self, area: Rect, fill: &str) {
+        let Point { x, y } = area.center();
+        let _ = writeln!(
+            self.body,
+            r#"<ellipse cx="{}" cy="{}" rx="{}" ry="{}" fill="{fill}"/>"#,
+            num(x),
+            num(y),
+            num(area.width / 2.0),
+            num(area.height / 2.0)
+        );
+    }
+
     pub fn path(&mut self, data: &str, fill: &str, stroke: Option<(&str, f64)>) {
         let _ = write!(self.body, r#"<path d="{data}" fill="{fill}""#);
         self.stroke(stroke);
