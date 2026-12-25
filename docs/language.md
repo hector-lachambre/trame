@@ -65,6 +65,11 @@ The compiler refuses an option that a statement does not have, and tells which o
 `icon: browser` takes an icon of the built-in line set, `icon: aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
 `trame icons` lists the first ones, and `trame icons aws gateway` searches the second ones.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/dark/icons.svg">
+  <img src="images/icons.svg" alt="The 48 built-in icons with their names, by theme" width="720">
+</picture>
+
 The AWS icons come from the [official package](https://aws.amazon.com/architecture/icons/) of July 2026, converted by
 [assets/aws/import.py](../assets/aws/import.py). Their drawing is never changed: a dark background gets the version that AWS made
 for it. They stay the property of AWS and are not covered by the licence of the code, see [Licence](../README.md#licence).

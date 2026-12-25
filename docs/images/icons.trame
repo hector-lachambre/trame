@@ -1,0 +1,67 @@
+layers "Built-in icons" [subtitle: "Names that the option icon takes"]
+
+layer screens "Screens and code" {
+  component i-browser "browser" [icon: browser]
+  component i-mobile "mobile" [icon: mobile]
+  component i-laptop "laptop" [icon: laptop]
+  component i-dashboard "dashboard" [icon: dashboard]
+  component i-code "code" [icon: code]
+  component i-function "function" [icon: function]
+  component i-font "font" [icon: font]
+  component i-image "image" [icon: image]
+}
+
+layer machines "Machines" {
+  component i-server "server" [icon: server]
+  component i-processor "processor" [icon: processor]
+  component i-cluster "cluster" [icon: cluster]
+  component i-service "service" [icon: service]
+  component i-cloud "cloud" [icon: cloud]
+  component i-package "package" [icon: package]
+  component i-pipeline "pipeline" [icon: pipeline]
+  component i-repo "repo" [icon: repo]
+}
+
+layer data "Data" {
+  component i-store "store" [icon: store]
+  component i-bucket "bucket" [icon: bucket]
+  component i-queue "queue" [icon: queue]
+  component i-file "file" [icon: file]
+  component i-folder "folder" [icon: folder]
+  component i-model "model" [icon: model]
+  component i-chart "chart" [icon: chart]
+  component i-search "search" [icon: search]
+}
+
+layer network-layer "Network" {
+  component i-network "network" [icon: network]
+  component i-mesh "mesh" [icon: mesh]
+  component i-gateway "gateway" [icon: gateway]
+  component i-globe "globe" [icon: globe]
+  component i-external "external" [icon: external]
+  component i-trace "trace" [icon: trace]
+  component i-activity "activity" [icon: activity]
+  component i-key "key" [icon: key]
+}
+
+layer people-layer "People and messages" {
+  component i-person "person" [icon: person]
+  component i-people "people" [icon: people]
+  component i-mail "mail" [icon: mail]
+  component i-chat "chat" [icon: chat]
+  component i-bell "bell" [icon: bell]
+  component i-calendar "calendar" [icon: calendar]
+  component i-clock "clock" [icon: clock]
+  component i-check "check" [icon: check]
+}
+
+layer places "Places and trade" {
+  component i-home "home" [icon: home]
+  component i-shop "shop" [icon: shop]
+  component i-location "location" [icon: location]
+  component i-truck "truck" [icon: truck]
+  component i-card "card" [icon: card]
+  component i-lock "lock" [icon: lock]
+  component i-shield "shield" [icon: shield]
+  component i-warning "warning" [icon: warning]
+}
