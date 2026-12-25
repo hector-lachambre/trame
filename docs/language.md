@@ -97,7 +97,8 @@ With `numbered` on its first line, a diagram has numbers that a page can refer t
 
 - **`flowchart` and `swimlane`:** the steps are numbered, in the order the links of the source name them. The order of the links is
   therefore the order of the process, whatever the lane each step is declared in. Decisions, events and stores have no number.
-- **`architecture`, `aws` and `sequence`:** the links are numbered, in the order of the source.
+- **`architecture`, `aws` and `sequence`:** the links are numbered, in the order of the source. The first ones to reach an element
+  follow the reading direction.
 - **`layers`:** the layers are numbered from the lowest one, as those of the OSI model.
 
 In a [`delta`](versions.md), what is removed has no number, so the numbers are those of the new version. The other kinds have

@@ -438,6 +438,11 @@ impl Diagram {
         ((self.nodes.len() as f64 - 10.0) / 12.0).clamp(0.0, 1.0)
     }
 
+    /// Whether its steps or its links have a number.
+    pub fn is_numbered(&self) -> bool {
+        self.nodes.iter().any(|node| node.number.is_some()) || self.edges().any(|edge| edge.number.is_some())
+    }
+
     /// Whether something leads to an element, and nothing leaves it.
     pub fn is_final(&self, node: NodeId) -> bool {
         let own = Endpoint::Node(node);

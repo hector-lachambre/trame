@@ -117,6 +117,8 @@ pub struct Profile {
 /// it matters. A shape that a long side distorts pays more.
 const STRETCH: f64 = 4.0;
 const DISTORTION: f64 = 18.0;
+/// Cost of a turn on the main path of a numbered diagram, before and after it is drawn.
+const NUMBERED: f64 = 12.0;
 /// Elements from which a diagram needs a whole page.
 const LARGE: usize = 20;
 
@@ -163,8 +165,12 @@ impl Profile {
         let lowest = if is_free { profile.ratio.0.min(0.8) } else { profile.ratio.0 };
         // A small drawing has room for wide boxes and airy groups.
         let crowding = diagram.crowding();
+        // The reader follows the numbers along the main path.
+        let least = if diagram.is_numbered() { NUMBERED } else { 0.0 };
         Self {
             ratio: (lowest, profile.ratio.1),
+            spine: profile.spine.max(least),
+            turn: profile.turn.max(least),
             width: profile.width * crowding,
             group_vacancy: profile.group_vacancy * crowding,
             ..profile
