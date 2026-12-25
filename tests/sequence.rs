@@ -161,3 +161,26 @@ fn the_loops_of_a_participant_have_one_width() {
     // Each text is in the middle of its loop, and both loops start on the same lifeline.
     assert!((middle("wait") - middle("count the archives")).abs() < 2.0);
 }
+
+#[test]
+fn a_section_far_from_the_names_repeats_them() {
+    let names = |messages: usize| {
+        let before = "a -> b \"ask\"\n".repeat(messages);
+        let svg = compiled(&format!("{before}section \"Next\" {{\na -> b \"ask\"\n}}")).svg;
+        let (_, texts) = common::texts(&svg);
+        let places = ["A", "B"].map(|name| texts.iter().filter(|text| text.content == name).count());
+        assert_eq!(places[0], places[1]);
+        places[0]
+    };
+    assert_eq!([1, 3, 12].map(names), [1, 1, 2]);
+}
+
+/// A participant takes part in the whole exchange, and its lifeline says so.
+#[test]
+fn a_lifeline_goes_through_the_sections() {
+    let svg = compiled("a -> b\nsection \"Next\" {\nb -> a\n}").svg;
+    let last = svg.lines().rfind(|line| line.contains("v5M")).expect("a lifeline is drawn");
+    let dashes: Vec<f64> =
+        last.split('M').skip(1).map(|dash| dash.split([' ', 'v']).nth(1).unwrap().parse().unwrap()).collect();
+    assert!(dashes.windows(2).all(|pair| pair[1] - pair[0] == 12.0), "{dashes:?}");
+}

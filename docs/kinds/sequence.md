@@ -42,4 +42,7 @@ section "Opening the link" {
 reported as a warning.
 
 `alt`, `opt` and `loop` are the combined fragments of UML, with their condition. They can be nested. `else` starts the next
-case of an `alt`, and its condition is optional. `section` holds a part of the exchange, under its title.
+case of an `alt`, and its condition is optional.
+
+`section` holds a part of the exchange, under its title. When it starts far below the names of the participants, they are written
+again under this title.
