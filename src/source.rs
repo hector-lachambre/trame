@@ -231,11 +231,14 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
                 }));
             }
             '-' | '<' | '.' => symbol(rest, follows_a_date(&tokens[first..]), |length| span(start, length))?,
-            c if is_word(c) => {
+            c if is_word(c) && !starts_with(rest, "//") => {
                 let length = word_length(rest);
                 (Token::Word(rest[..length].iter().collect()), length)
             }
-            c => return Err(Diagnostic::at(span(start, 1), format!("unexpected character `{c}`"))),
+            c => {
+                let error = Diagnostic::at(span(start, 1), format!("unexpected character `{c}`"));
+                return Err(habit(rest).map_or(error.clone(), |help| error.help(help)));
+            }
         };
         i += length;
         let is_brace = matches!(token, Token::OpenBrace | Token::CloseBrace);
@@ -418,6 +421,22 @@ fn symbol(chars: &[char], follows_a_date: bool, span: impl Fn(usize) -> Span) ->
         Diagnostic::at(span(1), "this does not join two dates").help("write `2026-01..2026-03`")
     } else {
         Diagnostic::at(span(1), "this is not a link").help("links are written `->`, `..>` (dashed), `<->` or `<..>`")
+    })
+}
+
+/// What the author means by a character that the language does not have, from the habits of other tools.
+fn habit(chars: &[char]) -> Option<&'static str> {
+    Some(match chars[0] {
+        '\'' | '`' | '“' | '”' | '„' | '«' | '»' | '‘' | '’' => {
+            "texts are written between straight double quotes: `\"…\"`"
+        }
+        '/' | '%' => "a comment starts with `#`",
+        ';' => "nothing ends a statement but the end of its line",
+        '→' => "a link is written `->`",
+        '=' if chars.get(1) == Some(&'>') => "a link is written `->`",
+        '=' => "a value follows a colon: `[icon: lock]`",
+        '|' => "a label follows the link between double quotes: `a -> b \"…\"`",
+        _ => return None,
     })
 }
 
