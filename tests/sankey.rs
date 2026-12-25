@@ -313,6 +313,11 @@ fn the_order_avoids_the_crossings() {
     let of = |title: &str| flows.iter().find(|flow| flow.title.starts_with(title)).unwrap();
     let (large, other) = (of("A → D"), of("B → C"));
     assert!((large.from.1 - other.from.1) * (large.to.1 - other.to.1) > 0.0, "{flows:?}");
+    // On a bar, the flows follow the order of the nodes at their other end, not the one of the source.
+    let source = "sankey \"T\"\nstage x {\nnode a\nnode b\n}\nstage y {\nnode c\n}\nb -> c 3\na -> c 2";
+    assert_eq!(crossings(&assert_to_scale(source)), 0);
+    let source = "sankey \"T\"\nstage x {\nnode a\n}\nstage y {\nnode b\nnode c\n}\na -> c 3\na -> b 2";
+    assert_eq!(crossings(&assert_to_scale(source)), 0);
     // Without a reason to change it, the order of the source is kept.
     let source = "sankey \"T\"\nnode a\nnode b\nnode c\nnode d\na -> b 1\na -> c 2\na -> d 3";
     let titles: Vec<_> = texts(&assert_to_scale(source)).1.into_iter().map(|text| text.content).collect();
