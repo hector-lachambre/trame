@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/hector-lachambre/trame/compare/v0.5.0...v0.6.0) (2026-12-25)
+
+### Features
+
+* check that the committed drawings are up to date ([c4f0d23](https://github.com/hector-lachambre/trame/commit/c4f0d2303184a52aaf6403c8dd1a58c43b1fa60d))
+* lead the words of other tools to the right ones ([404aa7d](https://github.com/hector-lachambre/trame/commit/404aa7d8e6169c174231df4c1cb8469069203b79))
+
 ## [0.5.0](https://github.com/hector-lachambre/trame/compare/v0.4.2...v0.5.0) (2026-12-25)
 
 ### Features
