@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0](https://github.com/hector-lachambre/trame/compare/v0.10.0...v0.11.0) (2026-12-25)
+
+### Features
+
+* redraw Gantt charts and timelines so that they read at first sight ([88eccd0](https://github.com/hector-lachambre/trame/commit/88eccd02e22058f78b416a156111a763a0fb9e2b))
+
+### Bug Fixes
+
+* **gantt:** say in the legend that the slack is in working days ([f31b7c1](https://github.com/hector-lachambre/trame/commit/f31b7c1b86cac8fd1baef2195ef7892c27d0919f))
+
 ## [0.10.0](https://github.com/hector-lachambre/trame/compare/v0.9.2...v0.10.0) (2026-12-25)
 
 ### Features
