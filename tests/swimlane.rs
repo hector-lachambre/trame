@@ -232,7 +232,7 @@ fn a_phase_holds_elements() {
     assert_error(&claim("phase \"P\" { finance }"), 18, "`finance` is a lane", "the elements themselves");
     assert_error(&claim("phase \"P\" { pay pay }"), 18, "already in the phase \"P\"", "one of them");
     assert_error(&claim("phase \"P\" { pay }\nphase \"Q\" { pay }"), 19, "already in the phase \"P\"", "one of them");
-    assert_error(&claim("phase \"P\" [highlight] { pay }"), 18, "not an option of `phase`", "none");
+    assert_error(&claim("phase \"P\" [highlight] { pay }"), 18, "not an option of `phase`", "takes no option");
     assert_error("swimlane \"T\"\nlane x {\nstep y\nphase \"P\" { y }\n}", 4, "goes across the lanes", "outside");
     assert_error("flowchart \"T\"\nstep a\nphase \"P\" { a }", 3, "not a statement", "`swimlane`");
     let delta = claim("phase \"P\" [added] { pay }").replace("\"Expense claim\"", "\"T\" [delta]");

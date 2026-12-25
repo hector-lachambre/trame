@@ -23,6 +23,13 @@ fn a_typo_is_suggested() {
     assert_error(&format!("{start}service api [icno: browser]"), 2, "`icno` is not an option of `service`", "`icon`");
     assert_error(&format!("{start}service api [icon: browzer]"), 2, "unknown icon", "`icon: browser`");
     assert_error(&format!("{start}service api [icon: aws/lamda]"), 2, "unknown icon", "aws/lambda");
+    assert_error(&format!("{start}service api [icon: aws/quicksight]"), 2, "unknown icon", "`icon: aws/quick`");
+    for (word, icon) in [("database", "store"), ("users", "people"), ("email", "mail"), ("settings", "service")] {
+        let source = format!("{start}service api [icon: {word}]");
+        assert_error(&source, 2, "unknown icon", &format!("did you mean `icon: {icon}`?"));
+    }
+    let taken = "aws \"T\"\ngroup a [icon: mail] {\n  service b [icon: aws/lambda]\n}";
+    assert_error(taken, 2, "`icon` is not an option of `group`", "`group` takes no option");
     assert_error("architecture \"T\" [subtitel: \"S\"]", 1, "`subtitel` is not an option", "`subtitle`");
 }
 
@@ -182,7 +189,7 @@ fn options_hold_on_one_line_or_on_several() {
 
 #[test]
 fn names_follow_one_convention() {
-    assert_error("architecture \"T\"\nservice Order_API", 2, "not a valid name", "`order-api`");
+    assert_error("architecture \"T\"\nservice Order_API", 2, "not a valid name", "`order-api \"Order_API\"`");
 }
 
 #[test]

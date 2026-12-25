@@ -57,6 +57,44 @@ icons![
     "warning",
 ];
 
+/// Words that people try first, and the built-in icon that shows the same.
+const SYNONYMS: [(&str, &str); 34] = [
+    ("alert", "warning"),
+    ("computer", "laptop"),
+    ("database", "store"),
+    ("date", "calendar"),
+    ("db", "store"),
+    ("delivery", "truck"),
+    ("desktop", "laptop"),
+    ("document", "file"),
+    ("email", "mail"),
+    ("error", "warning"),
+    ("gear", "service"),
+    ("git", "repo"),
+    ("house", "home"),
+    ("internet", "globe"),
+    ("map", "location"),
+    ("message", "chat"),
+    ("metrics", "chart"),
+    ("money", "card"),
+    ("notification", "bell"),
+    ("password", "key"),
+    ("payment", "card"),
+    ("phone", "mobile"),
+    ("photo", "image"),
+    ("picture", "image"),
+    ("pin", "location"),
+    ("security", "shield"),
+    ("settings", "service"),
+    ("statistics", "chart"),
+    ("team", "people"),
+    ("time", "clock"),
+    ("user", "person"),
+    ("users", "people"),
+    ("web", "globe"),
+    ("world", "globe"),
+];
+
 /// One `<symbol>` per line, sorted by name. See `assets/aws/import.py`.
 const AWS_ICONS: &str = include_str!("../assets/aws/icons.svg");
 /// The full name of a service, then its short one, which its icon has.
@@ -92,6 +130,11 @@ pub fn line_names() -> impl Iterator<Item = &'static str> {
     LINE_ICONS.iter().map(|(name, _)| *name)
 }
 
+/// The built-in icon to show what `word` says.
+pub fn synonym(word: &str) -> Option<&'static str> {
+    SYNONYMS.iter().find(|(known, _)| *known == word).map(|(_, icon)| *icon)
+}
+
 /// The icons an element can take, without `aws/`. Those of the groups belong to their frame.
 pub fn aws_names() -> impl Iterator<Item = &'static str> {
     AWS_ICONS
@@ -109,6 +152,12 @@ pub fn aws_matches(text: &str) -> Vec<&'static str> {
     found
 }
 
+/// The icon whose name is the start of this one: AWS often shortens the names of its services, as `quicksight` to `quick`.
+pub fn aws_renamed(old: &str) -> Option<&'static str> {
+    const SHORTEST: usize = 4;
+    aws_names().filter(|name| name.len() >= SHORTEST && old.starts_with(name)).max_by_key(|name| name.len())
+}
+
 fn aws(name: &str) -> Option<Icon> {
     let opening = format!("<symbol id=\"{name}\" viewBox=\"0 0 ");
     let line = AWS_ICONS.lines().find(|line| line.starts_with(&opening))?;
@@ -124,6 +173,13 @@ fn inner(svg: &'static str, closing: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_synonym_leads_to_an_icon_and_is_none() {
+        for (word, icon) in SYNONYMS {
+            assert!(line_names().any(|name| name == icon) && line_names().all(|name| name != word), "{word}");
+        }
+    }
 
     #[test]
     fn every_aws_icon_can_be_found() {

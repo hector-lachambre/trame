@@ -428,7 +428,9 @@ impl Builder {
         let suggestion = name.to_lowercase().replace(['_', '/'], "-");
         let is_usable = suggestion.is_ascii() && suggestion.starts_with(|c: char| c.is_ascii_lowercase());
         Err(if is_usable && suggestion != name && !suggestion.ends_with('-') {
-            error.help(format!("names are lower case words joined by hyphens: `{suggestion}`"))
+            error.help(format!(
+                "names are lower case words joined by hyphens, and any text can follow: `{suggestion} \"{name}\"`"
+            ))
         } else {
             error.help("names are lower case words joined by hyphens, and start with a letter: `order-api`")
         })
@@ -872,7 +874,7 @@ fn check_icon(name: &str, span: Span) -> Result<()> {
     let error = Diagnostic::at(span, format!("unknown icon `{name}`"));
     let word = name.strip_prefix("aws/").unwrap_or(name);
     if !name.starts_with("aws/")
-        && let Some(close) = closest(name, icons::line_names())
+        && let Some(close) = icons::synonym(name).or_else(|| closest(name, icons::line_names()))
     {
         return Err(error.help(format!("did you mean `icon: {close}`?")));
     }
@@ -880,7 +882,7 @@ fn check_icon(name: &str, span: Span) -> Result<()> {
     let suggestions: Vec<_> = matches.iter().take(5).map(|name| format!("`aws/{name}`")).collect();
     Err(if !suggestions.is_empty() {
         error.help(format!("the AWS set has {}", suggestions.join(", ")))
-    } else if let Some(close) = closest(word, icons::aws_names()) {
+    } else if let Some(close) = closest(word, icons::aws_names()).or_else(|| icons::aws_renamed(word)) {
         error.help(format!("did you mean `icon: aws/{close}`?"))
     } else {
         error.help("`trame icons` lists them, `trame icons aws` lists the ones of AWS")
