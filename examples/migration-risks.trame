@@ -1,0 +1,19 @@
+quadrant "Risks of the migration"
+
+axis likelihood [from: "Low likelihood", to: "High likelihood"]
+axis impact     [from: "Low impact", to: "High impact"]
+
+quarter prepare  [at: top-left]
+quarter mitigate [at: top-right, highlight]
+quarter accept   [at: bottom-left]
+quarter monitor  [at: bottom-right]
+
+item rollback-failure   [likelihood: 6, impact: 89, description: "Restores take six hours"]
+item lost-order-history [likelihood: 42, impact: 66]
+item replication-lag    [likelihood: 61, impact: 90, description: "Stock levels trail sales by 5 min"]
+item duplicate-orders   [likelihood: 74, impact: 65]
+item missing-orders     [likelihood: 75, impact: 67]
+item broken-links       [likelihood: 14, impact: 32]
+item email-delays       [likelihood: 33, impact: 9]
+item expired-sessions   [likelihood: 59, impact: 36]
+item slow-queries       [likelihood: 95, impact: 13]

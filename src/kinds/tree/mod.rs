@@ -125,7 +125,7 @@ impl Layout<'_> {
     }
 }
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let tree = Nesting::new(&diagram.nodes);
     let flows = diagram.flow.map_or(vec![Flow::Downward, Flow::Rightward], |flow| vec![flow]);
     let forms = flows.iter().flat_map(|&flow| [Fit::Usual, Fit::Tight, Fit::Narrow].map(|fit| (flow, fit)));
@@ -148,7 +148,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
         let place = Place { area: place.area.translate(left, top), ..*place };
         content.draw(&mut canvas, &place, diagram.delta, tree.depths[id]);
     }
-    canvas.finish(diagram, Size { width, height: ceil8(top + layout.size.height + MARGIN) })
+    Ok(canvas.finish(diagram, Size { width, height: ceil8(top + layout.size.height + MARGIN) }))
 }
 
 /// Draws the links in one path for each element that holds others, or one for each change.

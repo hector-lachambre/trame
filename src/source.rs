@@ -73,8 +73,8 @@ struct Setting {
 
 /// An option that a statement accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Choice {
-    pub name: &'static str,
+pub struct Choice<'a> {
+    pub name: &'a str,
     pub value: Value,
 }
 
@@ -87,32 +87,45 @@ pub enum Value {
     /// The name of an element, declared elsewhere.
     Name(&'static str),
     WordOrText(&'static str),
+    /// One of these words.
+    OneOf(&'static [&'static str]),
+    /// A positive number, with or without decimals.
+    Number(&'static str),
 }
 
-impl Choice {
-    pub const fn flag(name: &'static str) -> Self {
+impl<'a> Choice<'a> {
+    pub const fn flag(name: &'a str) -> Self {
         Self { name, value: Value::None }
     }
 
-    pub const fn text(name: &'static str) -> Self {
+    pub const fn text(name: &'a str) -> Self {
         Self { name, value: Value::Text }
     }
 
-    pub const fn word(name: &'static str, example: &'static str) -> Self {
+    pub const fn word(name: &'a str, example: &'static str) -> Self {
         Self { name, value: Value::Word(example) }
     }
 
-    pub const fn name(name: &'static str, example: &'static str) -> Self {
+    pub const fn name(name: &'a str, example: &'static str) -> Self {
         Self { name, value: Value::Name(example) }
+    }
+
+    pub const fn one_of(name: &'a str, words: &'static [&'static str]) -> Self {
+        Self { name, value: Value::OneOf(words) }
+    }
+
+    pub const fn number(name: &'a str, example: &'static str) -> Self {
+        Self { name, value: Value::Number(example) }
     }
 
     fn example(&self) -> String {
         match self.value {
             Value::None => self.name.to_owned(),
             Value::Text => format!("{}: \"…\"", self.name),
-            Value::Word(example) | Value::Name(example) | Value::WordOrText(example) => {
+            Value::Word(example) | Value::Name(example) | Value::WordOrText(example) | Value::Number(example) => {
                 format!("{}: {example}", self.name)
             }
+            Value::OneOf(words) => format!("{}: {}", self.name, words[0]),
         }
     }
 }
@@ -171,8 +184,11 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
             ':' => (Token::Colon, 1),
             '"' => text(rest, |start, length| span(i + start, length))?,
             '-' if rest.get(1).is_some_and(char::is_ascii_digit) && !follows_a_date(&tokens[first..]) => {
-                return Err(Diagnostic::at(span(start, 1), "a number has no sign")
-                    .help("what goes the other way is written the other way: `b -> a 12`"));
+                let is_value = matches!(tokens[first..].last(), Some((Token::Colon, _)));
+                return Err(Diagnostic::at(span(start, 1), "a number has no sign").help(match is_value {
+                    true => "a value is never negative: write `0` or more",
+                    false => "what goes the other way is written the other way: `b -> a 12`",
+                }));
             }
             '-' | '<' | '.' => symbol(rest, follows_a_date(&tokens[first..]), |length| span(start, length))?,
             c if is_word(c) => {
@@ -327,6 +343,11 @@ fn parameters(chars: &[char]) -> usize {
 
 pub fn is_word(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '-' | '/')
+}
+
+/// Whether this is `30` or `2.5`, and none of the other forms that Rust reads as a number.
+fn is_decimal(word: &str) -> bool {
+    word.bytes().all(|c| c.is_ascii_digit() || c == b'.') && word.parse::<f64>().is_ok()
 }
 
 pub fn is_number(word: &str) -> bool {
@@ -672,6 +693,18 @@ impl Options {
                     return Err(Diagnostic::at(*at, format!("the value of `{name}` is a text"))
                         .help("texts are written between double quotes"));
                 }
+                (Value::OneOf(words), Some((Token::Word(word), at))) => {
+                    if !words.contains(&word.as_str()) {
+                        let words: Vec<_> = words.iter().map(|word| format!("`{word}`")).collect();
+                        return Err(Diagnostic::at(*at, format!("`{name}` cannot be `{word}`"))
+                            .help(format!("use {}", words.join(", "))));
+                    }
+                }
+                (Value::Number(_), Some((value, at))) => {
+                    if !matches!(value, Token::Word(word) if is_decimal(word)) {
+                        return Err(Diagnostic::at(*at, format!("the value of `{name}` is a number")).help(example()));
+                    }
+                }
                 (_, Some((_, at))) => {
                     return Err(Diagnostic::at(*at, format!("the value of `{name}` is a word"))
                         .help(format!("without quotes: `[{}]`", choice.example())));
@@ -712,6 +745,11 @@ impl Options {
 
     pub fn text(&self, name: &str) -> Option<String> {
         self.value(name).map(|(text, _)| text)
+    }
+
+    pub fn number(&self, name: &str) -> Option<(f64, Span)> {
+        let (value, span) = self.value(name)?;
+        Some((value.parse().ok()?, span))
     }
 }
 

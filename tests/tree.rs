@@ -61,8 +61,8 @@ fn the_braces_say_what_other_kinds_write() {
 #[test]
 fn a_direction_is_down_or_right() {
     for (header, message, help) in [
-        ("tree \"T\" [direction: left]", "cannot go `left`", "`down` or `right`"),
-        ("tree \"T\" [direction]", "has no value", "[direction: right]"),
+        ("tree \"T\" [direction: left]", "`direction` cannot be `left`", "`down`, `right`"),
+        ("tree \"T\" [direction]", "has no value", "direction: down"),
         ("architecture \"T\" [direction: down]", "not an option of `architecture`", ""),
     ] {
         let error = error(&format!("{header}\nnode a"));

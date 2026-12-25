@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use super::Kind;
 use crate::delta;
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Diagnostic, Result};
 use crate::geometry::{Point, Rect, Size};
 use crate::label;
 use crate::model::{Change, Diagram, Edge, Endpoint, Node, NodeId, Operator, Step};
@@ -119,7 +119,7 @@ impl Labels {
     }
 }
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let (labels, mut centers, content) = lane_centers(diagram, fonts);
     // Fragments reach past the lifelines, so they can make the drawing wider.
     let sides = fragment_sides(&place_rows(diagram, &labels, 0.0), &centers, &labels, fonts);
@@ -221,7 +221,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
         }
     }
     let bottom = placed.spans.last().map_or(start, |span| span.1);
-    canvas.finish(diagram, Size { width, height: (bottom + MARGIN).ceil() })
+    Ok(canvas.finish(diagram, Size { width, height: (bottom + MARGIN).ceil() }))
 }
 
 /// Calls that wait for a reply, with who sent them and who received them.

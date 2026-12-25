@@ -4,6 +4,7 @@ use crate::diagnostic::Span;
 use crate::graph::Flow;
 use crate::kinds::Kind;
 use crate::kinds::git_graph::History;
+use crate::kinds::quadrant::Quadrant;
 use crate::kinds::timeline::calendar::Dates;
 use crate::quantity::Quantity;
 
@@ -57,6 +58,8 @@ pub enum Role {
     State,
     /// What a layer is made of.
     Component,
+    /// What a quadrant holds: an item, an axis or a quarter.
+    Item,
     /// Where this life starts and ends. Links name them, nothing declares them.
     Start,
     End,
@@ -344,6 +347,8 @@ pub struct Diagram {
     pub grid: Option<Vec<Cells>>,
     /// The branches and the commits of a git graph.
     pub history: History,
+    /// The axes, the quarters and the items of a quadrant.
+    pub quadrant: Quadrant,
 }
 
 impl Diagram {

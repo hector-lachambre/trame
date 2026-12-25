@@ -8,7 +8,7 @@ mod rows;
 
 use super::Kind;
 use crate::delta;
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Diagnostic, Result};
 use crate::geometry::{Point, Rect, Size};
 use crate::graph::{Numbered, Traits};
 use crate::model::{Change, Diagram, Group, Node};
@@ -255,7 +255,7 @@ struct Stack<'a> {
     crossings: Vec<Crossing<'a>>,
 }
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let held = |id: usize| diagram.nodes.iter().filter(move |node| node.parent == Some(id)).collect();
     let parts = diagram.groups.iter().enumerate().map(|(id, group)| Part { group, components: held(id) });
     let (crossings, layers): (Vec<Part>, Vec<Part>) = parts.partition(Part::is_crossing);
@@ -275,7 +275,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
         tracks.iter().map(|track| (track.least + share * (track.wished - track.least)).floor()).collect();
     let stack = Stack::new(origin, width - 2.0 * MARGIN, columns, layers, crossings, &tracks, fonts);
     stack.draw(&mut canvas, diagram.delta);
-    canvas.finish(diagram, Size { width, height: stack.area.bottom() + MARGIN })
+    Ok(canvas.finish(diagram, Size { width, height: stack.area.bottom() + MARGIN }))
 }
 
 impl<'a> Stack<'a> {

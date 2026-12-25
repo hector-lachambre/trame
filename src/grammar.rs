@@ -15,9 +15,9 @@ pub const SUBTITLE: Choice = Choice::text("subtitle");
 pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };
 /// What the quantities of the links count.
 pub const UNIT: Choice = Choice::text("unit");
-pub const LINKS: Choice = Choice::word("links", "curved");
+pub const LINKS: Choice = Choice::one_of("links", &["curved", "orthogonal"]);
 /// The way the diagram is read, for a kind that can choose.
-pub const DIRECTION: Choice = Choice::word("direction", "right");
+pub const DIRECTION: Choice = Choice::one_of("direction", &["down", "right"]);
 pub const LEGEND_DASHED: Choice = Choice::text("legend-dashed");
 pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight");
 /// Shows two versions of the same diagram: `added`, `removed` and `changed` become options of everything it holds.
@@ -30,14 +30,14 @@ pub const NUMBERED: Choice = Choice::flag("numbered");
 #[derive(Debug)]
 pub struct Grammar {
     /// The options of the diagram itself, on its first line.
-    pub options: &'static [Choice],
+    pub options: &'static [Choice<'static>],
     pub keywords: &'static [&'static [Keyword]],
     /// What reads a link, and its options. Nothing when the kind has no links.
-    pub link: Option<(Read, &'static [Choice])>,
+    pub link: Option<(Read, &'static [Choice<'static>])>,
     /// Whether an element holds others between its braces.
     pub is_nested: bool,
     /// The options of a field, for a kind whose elements hold some between their braces.
-    pub fields: &'static [Choice],
+    pub fields: &'static [Choice<'static>],
     /// What to write instead of a statement that this kind does not have.
     pub hints: &'static [(&'static str, &'static str)],
     /// The words that stand for the start and the end in the links. Nothing declares them.
@@ -64,14 +64,26 @@ pub type Read = fn(&mut Builder, Statement) -> Result<()>;
 #[derive(Debug, Clone, Copy)]
 pub struct Keyword {
     pub word: &'static str,
-    pub options: &'static [Choice],
+    pub options: &'static [Choice<'static>],
     pub meaning: Meaning,
     pub names: Names,
+    /// The statement whose names are options too, each with a number: `axis effort` gives `[effort: 30]`.
+    pub measures: Option<&'static str>,
+}
+
+impl Keyword {
+    /// Its options, with those that take the names of its `measures`.
+    pub fn choices<'a>(&self, measures: impl IntoIterator<Item = &'a str>) -> Vec<Choice<'a>> {
+        let measures = measures.into_iter().filter(|_| self.measures.is_some());
+        self.options.iter().copied().chain(measures.map(|name| Choice::number(name, "50"))).collect()
+    }
 }
 
 /// What an editor has to know about the names of a statement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Names {
+    /// There is none: something else follows the keyword, as the date of an event.
+    None,
     /// The word after the keyword is a new name, if there is one.
     Declares,
     /// The word after the keyword is a name that another statement declares, as the branch of a commit.
@@ -111,15 +123,15 @@ pub enum OwnLink {
 const ELEMENT: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 
 pub const fn element(word: &'static str, role: Role, icon: Icon) -> Keyword {
-    Keyword { word, options: ELEMENT, meaning: Meaning::Element(role, icon), names: Names::Declares }
+    Keyword { word, options: ELEMENT, meaning: Meaning::Element(role, icon), names: Names::Declares, measures: None }
 }
 
-pub const fn own(word: &'static str, options: &'static [Choice], read: Read) -> Keyword {
-    Keyword { word, options, meaning: Meaning::Own(read), names: Names::Declares }
+pub const fn own(word: &'static str, options: &'static [Choice<'static>], read: Read) -> Keyword {
+    Keyword { word, options, meaning: Meaning::Own(read), names: Names::Declares, measures: None }
 }
 
 /// A statement about an element that another one declares.
-pub const fn about(word: &'static str, options: &'static [Choice], read: Read) -> Keyword {
+pub const fn about(word: &'static str, options: &'static [Choice<'static>], read: Read) -> Keyword {
     Keyword { names: Names::Refers, ..own(word, options, read) }
 }
 
@@ -134,8 +146,9 @@ pub const DECISION: Keyword = element("decision", Role::Decision, Icon::None);
 pub const EVENT: Keyword = element("event", Role::Event, Icon::None);
 
 pub const GROUP: Keyword =
-    Keyword { word: "group", options: &[], meaning: Meaning::Group(None), names: Names::Declares };
-pub const GRID: Keyword = Keyword { word: "grid", options: &[], meaning: Meaning::Grid, names: Names::Lists };
+    Keyword { word: "group", options: &[], meaning: Meaning::Group(None), names: Names::Declares, measures: None };
+pub const GRID: Keyword =
+    Keyword { word: "grid", options: &[], meaning: Meaning::Grid, names: Names::Lists, measures: None };
 /// For the kinds whose elements stand in lanes.
 pub const PHASE: Keyword = Keyword { names: Names::Lists, ..own("phase", &[], parser::phase) };
 
@@ -167,16 +180,16 @@ impl Grammar {
         self.keywords().find(|keyword| keyword.word == word)
     }
 
+    /// The statement that gives options to others.
+    pub fn measures(&self) -> Option<&'static str> {
+        self.keywords().find_map(|keyword| keyword.measures)
+    }
+
     /// The words that declare an element.
     pub fn elements(&self) -> impl Iterator<Item = &'static str> {
         self.keywords()
             .filter(|keyword| matches!(keyword.meaning, Meaning::Element(..) | Meaning::Own(_)))
             .map(|keyword| keyword.word)
-    }
-
-    /// Whether its elements have a name that an editor can follow. A timeline has dates there.
-    pub fn has_names(&self) -> bool {
-        self.link.is_some() || self.is_nested
     }
 
     /// What gathers elements.
