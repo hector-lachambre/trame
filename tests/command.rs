@@ -66,6 +66,30 @@ fn a_check_writes_nothing() {
 }
 
 #[test]
+fn a_check_finds_the_drawings_that_are_not_up_to_date() {
+    let folder = Folder::new("up-to-date");
+    let check = || folder.run(&["check", "--up-to-date", "shop.trame"]);
+    let is_refused = |state: &str| {
+        let (succeeded, printed, errors) = check();
+        assert!(!succeeded && printed.is_empty(), "{printed}");
+        assert!(errors.contains(state) && errors.contains("`trame build shop.trame`"), "{errors}");
+    };
+    folder.write("shop.trame", SOURCE);
+    is_refused("shop.svg does not exist");
+    assert!(folder.run(&["build", "shop.trame"]).0);
+    assert_eq!(check(), (true, String::new(), String::new()));
+    let svg = std::fs::read_to_string(folder.0.join("shop.svg")).unwrap();
+    folder.write("shop.svg", &svg.replace('\n', "\r\n"));
+    assert!(check().0, "the ends of the lines do not matter");
+
+    folder.write("shop.trame", &SOURCE.replace("Shop", "Store"));
+    is_refused("shop.svg is not up to date");
+    folder.write("shop.trame", SOURCE);
+    std::fs::remove_file(folder.0.join("shop.trame.lock")).unwrap();
+    is_refused("shop.svg is not up to date");
+}
+
+#[test]
 fn a_grid_can_be_pasted_in_its_source() {
     let folder = Folder::new("grid");
     folder.write("shop.trame", SOURCE);
