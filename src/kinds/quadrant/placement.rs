@@ -8,6 +8,8 @@ use super::language::Corner;
 use crate::geometry::{Point, Rect, Side};
 
 const LONGEST_LEADER: f64 = 192.0;
+/// The length of leader that a narrower text is worth: closer to its mark, it is easier to read on two lines.
+const BROKEN: f64 = 48.0;
 /// Marks whose distance is at most this one share two columns.
 const NEIGHBOURS: f64 = 80.0;
 /// How far the columns stand from the marks, the distance between their rows, and how much they move up or down. The
@@ -81,13 +83,14 @@ impl<Room: Fn(Corner) -> Rect> Board<'_, Room> {
             let far =
                 sides.into_iter().flat_map(|side| far.clone().map(move |(distance, offset)| (side, distance, offset)));
             let candidates: Vec<_> = near.into_iter().chain(far).collect();
-            let around = |text| {
-                let label = |&(side, distance, offset)| Label::around(mark, spot, text, side, distance, offset);
-                let mut labels: Vec<Label> = candidates.iter().filter_map(label).collect();
-                labels.sort_by(|a, b| a.length().total_cmp(&b.length()));
-                labels
+            let around = |(broken, text)| {
+                let label = move |&(side, distance, offset)| Label::around(mark, spot, text, side, distance, offset);
+                candidates.iter().filter_map(label).map(move |label| (label.length() + BROKEN * broken as f64, label))
             };
-            texts.iter().flat_map(around).filter(|label| label.length() <= LONGEST_LEADER).collect()
+            let mut labels: Vec<(f64, Label)> = texts.iter().enumerate().flat_map(around).collect();
+            labels.retain(|(_, label)| label.length() <= LONGEST_LEADER);
+            labels.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+            labels.into_iter().map(|(_, label)| label).collect()
         };
         labels.into_iter().filter(|label| self.fits(label)).map(|label| vec![label]).collect()
     }

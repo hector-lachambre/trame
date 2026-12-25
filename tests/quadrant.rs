@@ -201,6 +201,22 @@ fn scores(source: &str) -> Vec<(String, f64, f64)> {
 }
 
 /// In a cluster, a name comes with its numbers.
+/// Too long for the room on its line, a name takes two lines beside its mark rather than a place further away.
+#[test]
+fn a_long_name_stays_close_to_its_mark() {
+    let svg = svg(&format!(
+        "quadrant \"T\"\n{AXES}item dark \"Dark mode\" [effort: 18, value: 74]\n\
+         item search \"Search in the history\" [effort: 35, value: 88]\n\
+         item export \"Export to a spreadsheet\" [effort: 22, value: 61]"
+    ));
+    let (x, y, _) = marks(&svg).1[2];
+    let texts = texts(&svg).1;
+    let area = texts.iter().find(|text| text.content.starts_with("Export")).unwrap().area;
+    let away = |low: f32, high: f32, at: f64| (f64::from(low) - at).max(at - f64::from(high)).max(0.0);
+    let distance = away(area.left(), area.right(), x).hypot(away(area.top(), area.bottom(), y));
+    assert!(distance < 60.0, "{distance}");
+}
+
 fn is_named(text: &str, name: &str) -> bool {
     text.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.trim_start().starts_with('('))
 }
