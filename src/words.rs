@@ -35,6 +35,8 @@ pub struct Words {
     pub decimal_point: char,
     pub critical_path: &'static str,
     pub with_slack: &'static str,
+    /// The same, when it is counted in days.
+    pub with_slack_in_days: &'static str,
     /// After a number of days.
     pub of_slack: &'static str,
     /// Before the names of the tasks that another one waits for.
@@ -77,6 +79,7 @@ const ENGLISH: Words = Words {
     decimal_point: '.',
     critical_path: "Critical path",
     with_slack: "With slack",
+    with_slack_in_days: "With slack, in working days",
     of_slack: "of slack",
     after: "After",
     end: "End of the project",
@@ -116,6 +119,7 @@ const FRENCH: Words = Words {
     decimal_point: ',',
     critical_path: "Chemin critique",
     with_slack: "Avec marge",
+    with_slack_in_days: "Avec marge, en jours ouvrés",
     of_slack: "de marge",
     after: "Après",
     end: "Fin du projet",

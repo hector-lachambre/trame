@@ -74,7 +74,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let content = ceil8(WIDTHS.0 + (WIDTHS.1 - WIDTHS.0) * diagram.crowding());
     let end = writer.end();
     let figure = Figure { value: &end, meaning: last(diagram, &schedule) };
-    let (width, top) = canvas.header_of(diagram, content, &signs(&schedule, writer.words), Some(figure));
+    let (width, top) = canvas.header_of(diagram, content, &writer.signs(), Some(figure));
 
     let sides = (MARGIN, width - MARGIN);
     let slots = || schedule.slots.iter();
@@ -218,6 +218,18 @@ impl<'a> Writer<'a> {
         format!("{count} {}", unit[usize::from(count > 1)].to_lowercase())
     }
 
+    /// The legend tells the two forms of a bar apart, when there are two.
+    fn signs(&self) -> Vec<Sign<'static>> {
+        if self.schedule.slots.iter().all(|slot| slot.is_critical()) {
+            return Vec::new();
+        }
+        let with_slack = if self.is_whole { self.words.with_slack } else { self.words.with_slack_in_days };
+        vec![
+            Sign { draw: |canvas, at| draw_bar(canvas, sample(at), true), meaning: self.words.critical_path },
+            Sign { draw: |canvas, at| draw_bar(canvas, sample(at), false), meaning: with_slack },
+        ]
+    }
+
     /// The names of the tasks that it waits for, in the order of the source.
     fn before(&self, task: usize) -> Option<(&'a str, String)> {
         let mut before: Vec<usize> =
@@ -249,17 +261,6 @@ fn last<'a>(diagram: &'a Diagram, schedule: &Schedule) -> &'a str {
     let only = || tasks.first().filter(|_| tasks.len() == 1);
     let found = highlighted.or_else(milestone).or_else(only);
     found.map_or(diagram.language.words().end, |(node, _)| &node.title)
-}
-
-/// The legend tells the two forms of a bar apart, when there are two.
-fn signs(schedule: &Schedule, words: &'static Words) -> Vec<Sign<'static>> {
-    if schedule.slots.iter().all(|slot| slot.is_critical()) {
-        return Vec::new();
-    }
-    vec![
-        Sign { draw: |canvas, at| draw_bar(canvas, sample(at), true), meaning: words.critical_path },
-        Sign { draw: |canvas, at| draw_bar(canvas, sample(at), false), meaning: words.with_slack },
-    ]
 }
 
 fn sample(at: Point) -> Rect {

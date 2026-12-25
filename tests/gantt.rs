@@ -155,7 +155,7 @@ fn rows(svg: &str) -> Vec<Row> {
             row.texts.push(text.split_once('>').unwrap().1.trim_end_matches("</text>").replace("&amp;", "&"));
         }
     }
-    rows.retain(|row| !["Critical path", "With slack"].contains(&row.texts[0].as_str()));
+    rows.retain(|row| row.texts[0] != "Critical path" && !row.texts[0].starts_with("With slack"));
     rows
 }
 
@@ -347,6 +347,10 @@ fn the_legend_explains_only_what_there_is_to_tell_apart() {
     let legend = |source: &str| texts(&svg(source)).1.iter().any(|text| text.content == "Critical path");
     assert!(!legend("gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 1w]\na -> b"));
     assert!(legend("gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 2w]"));
+    // The scale has no weekends: what is counted in days says so.
+    let says_days = |source: &str| svg(source).contains(">With slack, in working days<");
+    assert!(says_days("gantt \"T\"\ntask a [duration: 3d]\ntask b [duration: 2w]"));
+    assert!(!says_days("gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 2w]"));
 }
 
 /// Durations, sections, dates and dependencies of every form. The tasks are not in the order of their dependencies.
