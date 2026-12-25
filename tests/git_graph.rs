@@ -286,25 +286,34 @@ fn thirty_commits_stay_readable() {
     assert!(smallest >= 11.0, "{smallest}");
 }
 
-/// Two branches leave the same commit: the curve of the furthest one goes past the name of the other.
+/// So has a real history, whose branches have long names: 12 pixels for its messages.
 #[test]
-fn a_name_stays_with_its_own_line() {
-    let source = "git-graph \"T\"\nbranch main\ncommit main\nbranch support [from: main]\nbranch search [from: main]\n\
-                  commit search\ncommit search\ncommit support\nbranch fix [from: support]\ncommit fix\nfix -> support\n\
-                  fix -> main\nsearch -> main";
-    let svg = svg(source);
-    audit(&svg).unwrap();
-    let name = |title: &str| svg.lines().find(|line| line.ends_with(&format!(">{title}</text>"))).unwrap();
-    let height = |title: &str| number(name(title), "y") - number(name(title), "font-size") / 3.0;
-    assert!(height("main") < height("support") && height("support") < height("search"), "one goes past the other");
-    let curves = svg.lines().filter(|line| line.starts_with("<path") && line.contains('C')).map(|line| {
-        let data = attribute(line, "d");
-        let end: Vec<f64> = data.rsplit(' ').take(2).map(|value| value.parse().unwrap()).collect();
-        (end[1], end[0])
-    });
-    let ends: Vec<f64> = curves.filter(|(_, y)| (y - height("support")).abs() < 1.0).map(|(x, _)| x).collect();
-    let own = ends.into_iter().fold(f64::MAX, f64::min);
-    assert!(number(name("support"), "x") > own, "the name follows the curve that leads to it");
+fn a_long_history_does_not_waste_its_width() {
+    let history = svg(&std::fs::read_to_string("examples/mobile-releases.trame").unwrap());
+    let message = history.lines().find(|line| line.ends_with(">Release</text>")).unwrap();
+    let size = number(message, "font-size") * 1200.0 / number(&history, "width");
+    assert!(size >= 12.0, "{size}");
+}
+
+/// The name of a branch is where its own line starts, just above it, whatever the other branches do.
+#[test]
+fn a_name_stands_on_the_start_of_its_line() {
+    let fork = "git-graph \"T\"\nbranch main\ncommit main\nbranch support [from: main]\nbranch search [from: main]\n\
+                commit search\ncommit search\ncommit support\nbranch fix [from: support]\ncommit fix\nfix -> support\n\
+                fix -> main\nsearch -> main";
+    for source in (0..80).map(random_history).chain([fork.to_owned()]) {
+        let svg = drawn(&source).unwrap();
+        let names: Vec<(f64, f64)> = svg
+            .lines()
+            .filter(|line| line.starts_with("<text") && attribute(line, "font-weight") == "600")
+            .map(|name| (number(name, "x"), number(name, "y")))
+            .collect();
+        // The first one is the title. The line of the first branch starts with a commit, and its name is before it.
+        for (index, (y, start, _)) in lines(&svg).into_iter().enumerate().skip(1) {
+            let (x, baseline) = names[index + 1];
+            assert!(x == start && (12.0..24.0).contains(&(y - baseline)), "branch {index} is not named\n{source}");
+        }
+    }
 }
 
 /// The line of each branch: its height, and where it starts and stops.

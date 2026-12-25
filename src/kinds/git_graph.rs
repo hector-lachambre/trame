@@ -112,8 +112,6 @@ fn life(history: &History, turns: &[Turn], branch: BranchId) -> (usize, usize) {
 /// How hard the lines are to follow, or none when two branches would share a lane at the same time.
 fn lane_cost(lanes: &[Option<usize>], lives: &[(usize, usize)], turns: &[Turn]) -> Option<usize> {
     const CROSSING: usize = 100;
-    /// A curve passes where the name of a branch should be.
-    const HIDDEN_NAME: usize = 40;
     const LANE: usize = 15;
     const DISTANCE: usize = 10;
     let placed = || lanes.iter().enumerate().filter_map(|(branch, lane)| Some((branch, (*lane)?)));
@@ -134,9 +132,6 @@ fn lane_cost(lanes: &[Option<usize>], lives: &[(usize, usize)], turns: &[Turn]) 
             if lane != from && lane != to && start < turn.moment() && turn.moment() < end {
                 cost += CROSSING;
             }
-            if turn.is_merge && turn.moment() + 2 == start && lane != to {
-                cost += HIDDEN_NAME;
-            }
         }
     }
     Some(cost)
@@ -153,16 +148,15 @@ pub static KIND: Kind = Kind {
 const LINE_WIDTH: f64 = 3.0;
 const DOT: f64 = 8.0;
 /// Between two commits, at least and at most.
-const STEPS: (f64, f64) = (48.0, 144.0);
+const STEPS: (f64, f64) = (36.0, 144.0);
 /// Width of the commits and of their texts on a canvas of 1200.
 const COMFORTABLE: f64 = 1200.0 - 2.0 * MARGIN;
 /// From this width on, the messages also change sides.
 const CROWDED: f64 = 1440.0 - 2.0 * MARGIN;
 /// Beyond this width, the texts get small on a page of 1200 pixels: curves do not widen the drawing any more.
-const READABLE: f64 = 2200.0 - 2.0 * MARGIN;
-/// How much wider a long history may get for wide curves, then for even steps.
+const READABLE: f64 = 1800.0 - 2.0 * MARGIN;
+/// How much wider a long history may get for wide curves.
 const SOFTNESS: f64 = 1.1;
-const EVENNESS: f64 = 1.02;
 /// Widest line of a message, for its smallest size. A long history takes the next one before it gets wider.
 const MESSAGE_WIDTHS: [f64; 3] = [184.0, 152.0, 128.0];
 const MOST_LINES: usize = 3;
@@ -175,13 +169,13 @@ const WIDEST_CURVE: f64 = 176.0;
 const FORK: f64 = 28.0;
 /// Radius of a curve where it leaves a line, as long as it does not have to stand up straight for it.
 const CURVE_RADIUS: f64 = 26.0;
-/// Between a name and its own line, beyond which the curve of another branch seems to be the one that is named.
-const NAME_AWAY: f64 = 16.0;
-/// Half the height of the name of a branch.
-const NAME_REACH: f64 = 12.0;
+/// Distances from the line of a branch to the bottom and to the top of its name.
+const NAME_BAND: (f64, f64) = (14.0, 36.0);
+/// The same from the bottom of the name to its baseline.
+const NAME_DESCENT: f64 = 5.0;
 /// Between two things at the same height, and between two texts.
 const CLEARANCE: f64 = 12.0;
-const TEXT_CLEARANCE: f64 = 28.0;
+const TEXT_CLEARANCE: f64 = 24.0;
 const CURVE_CLEARANCE: f64 = 18.0;
 /// From a line to the texts above and below it.
 const TEXT_OFFSET: f64 = 18.0;
@@ -341,7 +335,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     // The widest curves that fit, then the largest step, then the commits even out what the texts keep apart.
     let mut shape = plan.shape(&blocks, &places);
     plan.widen(&mut shape, &blocks, &places);
-    let widest = (EVENNESS * plan.width(&shape, &blocks, &places, STEPS.0)).max(COMFORTABLE);
+    let widest = plan.width(&shape, &blocks, &places, STEPS.0).max(COMFORTABLE);
     let step = descending(STEPS, 2.0).find(|&step| plan.width(&shape, &blocks, &places, step) <= widest);
     let (columns, content) = plan.spacing(&shape, &blocks, &places, step.unwrap_or(STEPS.0)).spread();
 
@@ -468,7 +462,7 @@ impl Plan<'_> {
     fn places(&self, commit: CommitId, prefers_above: bool) -> Vec<Place> {
         let mut places: Vec<Place> = Vec::new();
         for is_above in [prefers_above, !prefers_above] {
-            let side = if is_above == prefers_above { 0.0 } else { 30.0 };
+            let side = if is_above == prefers_above { 0.0 } else { 90.0 };
             let (before, after) = self.curves_at(commit, is_above);
             let aligned = [
                 (!before && !after, 0.0, Align::Center),
@@ -559,7 +553,8 @@ impl Plan<'_> {
         let room = |lane: usize, is_above: bool| {
             let texts = blocks.iter().zip(places).enumerate();
             let texts = texts.filter(|(id, (_, place))| self.lane(*id) == lane && place.is_above == is_above);
-            texts.map(|(_, (block, _))| block.height()).fold(DOT, f64::max)
+            let has_name = is_above && lane > 0;
+            texts.map(|(_, (block, _))| block.height()).fold(if has_name { NAME_BAND.1 } else { DOT }, f64::max)
         };
         let mut heights = vec![room(0, true)];
         for lane in 1..self.lane_count() {
@@ -697,11 +692,8 @@ impl Plan<'_> {
             }
         }
         for (branch, &width) in self.names.iter().enumerate() {
-            let (column, left) = self.name_start(branch, shape);
-            // On the line, a piece of it stays visible before the first commit.
-            let right = left + width + if left > 0.0 { CURVE_CLEARANCE + 6.0 } else { 0.0 };
-            let y = shape.heights[self.lanes[branch]];
-            slots.push((column, text(left, right, (y - NAME_REACH, y + NAME_REACH))));
+            let (column, left, (top, bottom)) = self.name_place(branch, shape);
+            slots.push((column, text(left, left + width, (top, bottom))));
         }
         slots
     }
@@ -723,29 +715,17 @@ impl Plan<'_> {
         leaving.map(|(_, width)| *width).fold(0.0, f64::max)
     }
 
-    /// The name of a branch sits on its lane, just before its line. When another curve comes in between, it goes on the
-    /// line itself, which then starts after it. Returns the commit it is placed from, and its left edge.
-    fn name_start(&self, branch: BranchId, shape: &Lines) -> (CommitId, f64) {
-        let width = self.names[branch];
-        let Some(origin) = self.history.branches[branch].origin else { return (0, -DOT - CLEARANCE - width) };
-        let lane = self.lanes[branch];
-        let y = shape.heights[lane];
-        let around = || {
-            (0..self.turns.len()).filter(|&id| {
-                let (top, bottom) = self.turns[id].lanes(&self.lanes);
-                self.turns[id].column == origin && (top..=bottom).contains(&lane)
-            })
+    /// The name of a branch stands above the start of its line, so that nothing else comes in between. The first branch
+    /// starts with a commit, and has its name before it. Returns the commit it is placed from, its left edge, then its top
+    /// and its bottom.
+    fn name_place(&self, branch: BranchId, shape: &Lines) -> (CommitId, f64, (f64, f64)) {
+        let y = shape.heights[self.lanes[branch]];
+        let origin = self.turns.iter().position(|turn| !turn.is_merge && turn.to == branch);
+        let Some(origin) = origin else {
+            let reach = f64::midpoint(NAME_BAND.1, -NAME_BAND.0);
+            return (0, -DOT - CLEARANCE - self.names[branch], (y - reach, y + reach));
         };
-        let start = |id: usize| {
-            let curve = self.curve(id, shape, 0.0);
-            curve.x_at(y - NAME_REACH).min(curve.x_at(y + NAME_REACH))
-        };
-        let nearest = around().map(start).fold(f64::INFINITY, f64::min);
-        let own = around().filter(|&id| self.turns[id].to == branch).map(start).fold(f64::INFINITY, f64::min);
-        if own - nearest > NAME_AWAY || around().any(|id| self.turns[id].is_merge) {
-            return (origin, self.leaving_width(origin, lane < self.lane(origin), shape) + CURVE_CLEARANCE);
-        }
-        (origin, nearest - CURVE_CLEARANCE - width)
+        (self.turns[origin].column, shape.widths[origin], (y - NAME_BAND.1, y - NAME_BAND.0))
     }
 
     fn draw(&self, canvas: &mut Canvas, shape: &Lines, columns: &[f64], blocks: &[Block], places: &[Place]) {
@@ -767,8 +747,7 @@ impl Plan<'_> {
         for (branch, name) in self.history.branches.iter().enumerate() {
             let lane = self.lanes[branch];
             let y = shape.heights[lane];
-            let (column, left) = self.name_start(branch, shape);
-            let (left, right) = (columns[column] + left, columns[column] + left + self.names[branch]);
+            let (column, left, (_, bottom)) = self.name_place(branch, shape);
             // Its line goes from the end of the curve it comes from to the start of the last one that leaves it for good.
             let commits = (0..columns.len()).filter(|&id| self.history.commits[id].branch == branch);
             let merges = curves.iter().filter(|(turn, _)| turn.is_merge && turn.from == branch);
@@ -785,16 +764,10 @@ impl Plan<'_> {
                     }
                 }
             }
-            let start = if right > start { right + CURVE_CLEARANCE } else { start };
             canvas.path(&format!("M{} {}H{}", num(start), num(y), num(end)), "none", Some((color(branch), LINE_WIDTH)));
             let ink = if name.highlighted { &theme.accent } else { &theme.ink };
-            canvas.text(
-                &name.title,
-                Point::new(left, y + self.texts.name.size / 3.0),
-                self.texts.name,
-                ink,
-                Anchor::Start,
-            );
+            let at = Point::new(columns[column] + left, bottom - NAME_DESCENT);
+            canvas.text(&name.title, at, self.texts.name, ink, Anchor::Start);
         }
         for (id, commit) in self.history.commits.iter().enumerate() {
             let center = Point::new(columns[id], shape.heights[self.lane(id)]);
