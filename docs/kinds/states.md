@@ -27,6 +27,7 @@ cancelled -> end
 
 `state` is the only element. `start` and `end` are used in transitions without being declared: `start` leads to one state, and
 any number of states lead to `end`. Up to three transitions share the same final disc, beyond that each one has its own.
+A shared one stands after all the states that lead to it.
 
 A label follows the UML form `event [guard] / action`. It is free text: a long one takes several lines, broken before its guard
 or its action when possible. A transition from a state to itself is drawn as a loop and needs a label.

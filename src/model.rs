@@ -78,6 +78,11 @@ impl Role {
     pub fn is_disc(self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
+
+    /// Whether a path starts or ends there.
+    pub fn is_terminal(self) -> bool {
+        self == Role::Event || self.is_disc()
+    }
 }
 
 /// What happens to an element, a group or a link from one version of a diagram to the next.
@@ -431,6 +436,12 @@ impl Diagram {
     /// How scarce the room is: 0 up to 10 elements, 1 from 22 on.
     pub fn crowding(&self) -> f64 {
         ((self.nodes.len() as f64 - 10.0) / 12.0).clamp(0.0, 1.0)
+    }
+
+    /// Whether something leads to an element, and nothing leaves it.
+    pub fn is_final(&self, node: NodeId) -> bool {
+        let own = Endpoint::Node(node);
+        self.edges().any(|edge| edge.to == own) && self.edges().all(|edge| edge.from != own)
     }
 
     pub fn edges(&self) -> impl Iterator<Item = &Edge> {

@@ -31,5 +31,6 @@ fix         -> closed
 article     -> closed
 ```
 
-The main path is the longest one, and it runs as straight as it can: a step that leads back goes around it, as in
-[a refund request](../../examples/refund-request.svg).
+The main path is the longest one, and it runs as straight as it can: a step that leads back stands beside it, as in
+[a refund request](../../examples/refund-request.svg). An end that several branches reach stands after all of them, in the middle
+or in line with the main path. The answer of a decision is written where its branch leaves.

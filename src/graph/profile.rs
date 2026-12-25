@@ -145,8 +145,12 @@ impl Profile {
         alike_groups: false,
     };
 
-    /// Cost of each column that an element covers past its first one. The highlighted one deserves its size.
+    /// Cost of each column that an element covers past its first one. The highlighted one deserves its size, and an
+    /// end stands between two columns without filling them.
     pub fn widening(&self, node: &Node) -> f64 {
+        if node.role.is_terminal() {
+            return 0.0;
+        }
         let width = if node.highlighted { self.width / 4.0 } else { self.width };
         width + if is_stretchable(node) { STRETCH } else { DISTORTION }
     }

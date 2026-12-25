@@ -6,7 +6,7 @@
 
 use super::lanes;
 use super::profile::Flow;
-use crate::model::{Cells, Diagram, GroupId};
+use crate::model::{Cells, Diagram, GroupId, NodeId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Track {
@@ -24,6 +24,12 @@ pub enum Track {
 pub struct Range {
     pub first: usize,
     pub last: usize,
+}
+
+impl Range {
+    pub fn middle(self) -> usize {
+        usize::midpoint(self.first, self.last)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -149,6 +155,17 @@ impl TrackGrid {
 
     pub fn group(&self, group: GroupId) -> Area {
         Area { x: self.x.groups[group], y: self.y.groups[group] }
+    }
+
+    /// The tracks that an element keeps the links out of. One that keeps its own size in the middle of several cells
+    /// leaves the outer ones free.
+    pub fn body(&self, node: NodeId, keeps_own_size: bool) -> Area {
+        let Area { x, y } = self.nodes[node];
+        let inner = |range: Range| match keeps_own_size && range.first < range.last {
+            true => Range { first: range.first + 1, last: range.last - 1 },
+            false => range,
+        };
+        Area { x: inner(x), y: inner(y) }
     }
 }
 

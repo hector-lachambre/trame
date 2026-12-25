@@ -17,7 +17,7 @@ use crate::shapes::keeps_own_size;
 /// Half of them read rightward, the other half downward.
 const RESTARTS: usize = 32;
 /// Steps for a dozen elements. The space to explore grows faster than their number.
-const STEPS: usize = 40_000;
+const STEPS: usize = 41_000;
 const KEPT_PER_RESTART: usize = 5;
 /// Numbers of columns tried on purpose, and the cost of each column more or less.
 const SHAPES: i32 = 5;
@@ -28,6 +28,10 @@ const NEARBY: f64 = 45.0;
 const INVERTED: f64 = 400.0;
 /// Cost of two elements under the same one that do not read in the order of the source.
 const DISORDER: f64 = 1.0;
+/// Cost of a branch that a shared end does not stand after, and of each half cell between this end and their middle, or
+/// the main path.
+const EARLY: f64 = 40.0;
+const OFF_CENTER: f64 = 10.0;
 /// Cost of a way through a disc that the eye would not follow.
 const MISREAD: f64 = 36.0;
 
@@ -190,6 +194,8 @@ pub struct Problem<'a> {
     returning: Vec<bool>,
     /// Elements that each element is linked to.
     neighbours: Vec<Vec<NodeId>>,
+    /// The ends that several elements lead to, with these elements.
+    shared_ends: Vec<(NodeId, Vec<NodeId>)>,
     /// Links that leave the same element: one to an element that only leads back, the other one onwards.
     loops: Vec<(usize, usize)>,
     /// Whether each group holds each node.
@@ -328,7 +334,14 @@ impl<'a> Problem<'a> {
             |(from, to): (NodeId, NodeId)| parallels.iter().any(|&(a, b)| [a, b].iter().any(|&n| n == from || n == to));
         let alike = if profile.alike_groups { alike_groups(diagram) } else { Vec::new() };
         let spans = diagram.nodes.iter().enumerate();
-        let spans = spans.map(|(n, node)| if keeps_own_size(node) { 1 } else { widest(degree(n), profile.span) });
+        let shared_ends = shared_ends(diagram, &links);
+        let spans = spans.map(|(n, node)| match keeps_own_size(node) {
+            // Between two columns, an end stands in the middle of what leads to it.
+            true if shared_ends.iter().any(|(end, _)| *end == n) => 2,
+            true => 1,
+            false => widest(degree(n), profile.span),
+        });
+        let spans = spans.collect();
         let returning = returning(&links, &backward);
         let hierarchy = Hierarchy::new(diagram);
         let branches = links.iter().copied().zip(diagram.edges()).filter(|(_, edge)| is_branch(diagram, edge));
@@ -356,12 +369,13 @@ impl<'a> Problem<'a> {
             ranks: ranks(diagram, &links),
             loops: loops(&links, &backward, &returning),
             returning,
+            shared_ends,
             neighbours: (0..count).map(|node| neighbours_of(node, &links)).collect(),
             resources: resources(&links),
             relatives: Families::new(diagram).relatives(),
             origin,
             opening,
-            spans: spans.collect(),
+            spans,
             // Past 20 elements, a page needs more lines, and the search some room to move them.
             length: extent.max(count.min(if count > 20 { 12 } else { 9 }) as i32),
             breadth: extent.max(count.min(if count > 20 { 8 } else { 7 }) as i32),
@@ -604,6 +618,15 @@ impl<'a> Problem<'a> {
         }
         let (columns, rows) = self.bounds(flow);
         let fits = |spot: Spot| spot.x.0 >= 0 && spot.y.0 >= 0 && spot.x.1 < columns && spot.y.1 < rows;
+        if !self.shared_ends.is_empty() && random.below(16) == 0 {
+            let (end, before) = &self.shared_ends[random.below(self.shared_ends.len())];
+            let target = after(before.iter().map(|&node| spots[node]), flow);
+            let is_free = |(n, spot): (usize, &Spot)| n == *end || !spot.overlaps(target);
+            if fits(target) && spots.iter().enumerate().all(is_free) {
+                spots[*end] = target;
+            }
+            return;
+        }
         let node = random.below(spots.len());
         match random.below(12) {
             // Move one node, or trade places with the node already there.
@@ -777,6 +800,7 @@ impl<'a> Problem<'a> {
             + self.unlike_groups(read);
         cost += self.scattering(read)
             + self.climbs(spots)
+            + self.misplaced_ends(spots)
             + self.misreadings(spots)
             + self.eccentricity(spots)
             + self.proportions(spots)
@@ -1017,6 +1041,26 @@ impl<'a> Problem<'a> {
             steps(spots[from].y, spots[to].y) < 0
         };
         self.profile.climb * self.spine.iter().filter(goes_up).count() as f64
+    }
+
+    /// An end that several branches reach stands after all of them, down or across the page: in the middle, or in line with
+    /// the main path.
+    fn misplaced_ends(&self, spots: &[Spot]) -> f64 {
+        type Line = fn(&Spot) -> (i32, i32);
+        let cost = |(end, before): &(NodeId, Vec<NodeId>)| {
+            let toward = |along: Line, across: Line| {
+                let early = before.iter().filter(|&&node| steps(along(&spots[node]), along(&spots[*end])) <= 0).count();
+                let middles = before.iter().map(|&node| middle(across(&spots[node])));
+                let (low, high) = middles.fold((i32::MAX, i32::MIN), |(low, high), at| (low.min(at), high.max(at)));
+                let place = 2 * middle(across(&spots[*end]));
+                let away = |axis: i32| f64::from((place - axis).abs()) / 2.0;
+                let main = self.spine.last().map(|&link| self.links[link]).filter(|link| link.1 == *end);
+                let off_path = main.map_or(f64::INFINITY, |(from, _)| away(2 * middle(across(&spots[from]))));
+                EARLY * early as f64 + OFF_CENTER * away(low + high).min(off_path)
+            };
+            toward(|spot| spot.y, |spot| spot.x).min(toward(|spot| spot.x, |spot| spot.y))
+        };
+        self.shared_ends.iter().map(cost).sum()
     }
 
     /// The way through a disc of a group is in line with what is outside, without turning back. What only looks like its
@@ -1282,6 +1326,28 @@ pub fn alike_groups(diagram: &Diagram) -> Vec<(GroupId, GroupId)> {
             a.len() == b.len() && a.iter().zip(&b).all(same)
         })
         .collect()
+}
+
+/// The place of an end after several elements: in the middle of them, between two cells when it falls there.
+fn after(before: impl Iterator<Item = Spot>, flow: Flow) -> Spot {
+    let turned = |spot: Spot| if flow == Flow::Downward { spot.turned() } else { spot };
+    let bounds = before.map(turned).fold((i32::MIN, i32::MAX, i32::MIN), |(last, low, high), spot| {
+        let at = middle(spot.y);
+        (last.max(spot.x.1), low.min(at), high.max(at))
+    });
+    let (last, low, high) = bounds;
+    let doubled = (low + high).div_euclid(2);
+    turned(Spot { x: (last + 1, last + 1), y: (doubled.div_euclid(2), (doubled + 1).div_euclid(2)) })
+}
+
+/// The last events and the final discs that several elements lead to, with these elements.
+fn shared_ends(diagram: &Diagram, links: &[(NodeId, NodeId)]) -> Vec<(NodeId, Vec<NodeId>)> {
+    let is_end = |node: &NodeId| diagram.nodes[*node].role.is_terminal() && diagram.is_final(*node);
+    let before = |end: NodeId| {
+        let before: BTreeSet<NodeId> = links.iter().filter(|link| link.1 == end).map(|link| link.0).collect();
+        (end, before.into_iter().collect::<Vec<_>>())
+    };
+    (0..diagram.nodes.len()).filter(is_end).map(before).filter(|(_, before)| before.len() > 1).collect()
 }
 
 /// Links from an element to what it alone uses.

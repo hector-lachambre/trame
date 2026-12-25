@@ -31,6 +31,8 @@ const UNMATCHED: u32 = 50;
 /// Each step out of a group that holds both ends.
 const EXCURSION: u32 = 30;
 const MISALIGNED: u32 = 45;
+/// An element between two columns is reached by the side where the other end is, not from above.
+const BETWEEN: u32 = 10;
 const WANDERING: u32 = 30;
 const WRONG_GATE: u32 = 400;
 /// A branch that leaves its trunk, or that reaches it by another side than the others.
@@ -72,6 +74,8 @@ struct Router<'a> {
     grid: &'a TrackGrid,
     width: usize,
     height: usize,
+    /// The tracks that each element keeps for itself.
+    bodies: Vec<Area>,
     hubs: Vec<usize>,
     /// Pairs of links that lead to parallel elements from the same one, or from them to the same one.
     branches: HashSet<(usize, usize)>,
@@ -177,8 +181,10 @@ type TakenSides = [([u32; 4], Option<Side>); 2];
 impl<'a> Router<'a> {
     fn new(diagram: &'a Diagram, grid: &'a TrackGrid) -> Self {
         let (width, height) = (grid.x.tracks.len(), grid.y.tracks.len());
+        let body = |(id, node)| grid.body(id, keeps_own_size(node));
+        let bodies: Vec<Area> = diagram.nodes.iter().enumerate().map(body).collect();
         let mut blocked = vec![false; width * height];
-        for area in &grid.nodes {
+        for area in &bodies {
             for y in area.y.first..=area.y.last {
                 for x in area.x.first..=area.x.last {
                     blocked[y * width + x] = true;
@@ -213,6 +219,7 @@ impl<'a> Router<'a> {
             grid,
             width,
             height,
+            bodies,
             hubs: hubs(diagram),
             branches,
             gates: vec![None; diagram.nodes.len()],
@@ -276,7 +283,7 @@ impl<'a> Router<'a> {
 
     fn area(&self, endpoint: Endpoint) -> Area {
         match endpoint {
-            Endpoint::Node(node) => self.grid.nodes[node],
+            Endpoint::Node(node) => self.bodies[node],
             Endpoint::Group(group) => self.grid.group(group),
         }
     }
@@ -438,7 +445,7 @@ impl<'a> Router<'a> {
     /// A group is entered in line with its initial disc, and left in line with its final one.
     fn misaligned(&self, inner: Option<NodeId>, (x, y): (usize, usize), side: Side) -> u32 {
         let is_out = |node: NodeId| {
-            let Area { x: columns, y: rows } = self.grid.nodes[node];
+            let Area { x: columns, y: rows } = self.bodies[node];
             let (range, track) = if side.is_horizontal() { (rows, y) } else { (columns, x) };
             !(range.first..=range.last).contains(&track)
         };
@@ -459,7 +466,7 @@ impl<'a> Router<'a> {
         let across = |range: Range, axis: &Axis| -> Vec<usize> {
             // In the middle of several cells, a box that keeps its own size may not reach any of the others.
             if !fills_its_cells && matches!(endpoint, Endpoint::Node(_)) {
-                return vec![usize::midpoint(range.first, range.last)];
+                return vec![range.middle()];
             }
             (range.first..=range.last).filter(|&track| fills_its_cells || axis.is_cell(track)).collect()
         };
@@ -548,9 +555,20 @@ impl<'a> Router<'a> {
             _ => SIDEWAYS_EXIT,
         };
         // Parallel branches meet an element on the same side, or face each other.
+        let between = if self.stands_beside(endpoint, other, side) { BETWEEN } else { 0 };
         let is_matched = taken.1.is_none_or(|branch| branch.is_horizontal() == side.is_horizontal());
         let unmatched = if is_matched { 0 } else { UNMATCHED };
-        direction + unmatched + taken.0[side as usize] + self.off_axis(endpoint, own, other, side)
+        direction + between + unmatched + taken.0[side as usize] + self.off_axis(endpoint, own, other, side)
+    }
+
+    /// Whether `side` faces along the columns, or the rows, that an element stands between, and the other end is in one of them.
+    fn stands_beside(&self, endpoint: Endpoint, other: Area, side: Side) -> bool {
+        let Endpoint::Node(node) = endpoint else { return false };
+        let (cells, body) = (self.grid.nodes[node], self.bodies[node]);
+        let (cells, body, other) =
+            if side.is_horizontal() { (cells.y, body.y, other.y) } else { (cells.x, body.x, other.x) };
+        let is_in = |range: Range| range.first <= other.first && other.last <= range.last;
+        is_in(cells) && !is_in(body)
     }
 
     /// The neighbours of a hub at its corners go above or below it, and those beside it use its sides.
