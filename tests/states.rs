@@ -45,6 +45,8 @@ fn start_and_end_are_only_written_in_transitions() {
     assert_error("state start", 4, "`start` is already the initial state", "without declaring it");
     assert_error("state end", 4, "`end` is already the final state", "without declaring it");
     assert_error("start", 4, "only written in a link", "`start -> draft`");
+    assert_error("initial draft", 4, "`initial` is not a statement", "`start -> draft`");
+    assert_error("final", 4, "`final` is not a statement", "`paid -> end`");
     assert_error("start [highlight]", 4, "only written in a link", "`start -> draft`");
 }
 

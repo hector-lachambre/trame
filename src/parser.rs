@@ -219,12 +219,16 @@ impl Builder {
         if let Some(hint) = self.hint(word) {
             return error.help(hint);
         }
+        let known = grammar::synonym(word);
+        let example = |role| if role == Role::Start { "start -> draft" } else { "paid -> end" };
         if let Some(role) = self.grammar.disc(word) {
-            let example = if role == Role::Start { "start -> draft" } else { "paid -> end" };
             return Diagnostic::at(span, format!("`{word}` is only written in a link"))
-                .help(format!("for example `{example}`"));
+                .help(format!("for example `{}`", example(role)));
         }
-        if let Some(statement) = grammar::synonym(word) {
+        if let Some(role) = known.and_then(|word| self.grammar.disc(word)) {
+            return error.help(format!("it is only written in a link: `{}`", example(role)));
+        }
+        if let Some(statement) = known {
             if self.grammar.keyword(statement).is_some() {
                 return error.help(format!("write `{statement}`"));
             }
