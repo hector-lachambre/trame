@@ -11,27 +11,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 
-# Services better known by their short name. The full name also works.
-SHORT = {
-    "api-gateway": "api-gateway",
-    "certificate-manager": "acm",
-    "elastic-block-store": "ebs",
-    "elastic-compute-cloud": "ec2",
-    "elastic-container-registry": "ecr",
-    "elastic-container-service": "ecs",
-    "elastic-kubernetes-service": "eks",
-    "elastic-load-balancing": "elb",
-    "identity-and-access-management": "iam",
-    "identity-access-management": "iam",
-    "key-management-service": "kms",
-    "managed-streaming-for-apache-kafka": "msk",
-    "managed-workflows-for-apache-airflow": "mwaa",
-    "simple-email-service": "ses",
-    "simple-notification-service": "sns",
-    "simple-queue-service": "sqs",
-    "simple-storage-service": "s3",
-    "virtual-private-cloud": "vpc",
-}
+# Services better known by their short name, which is the one of their icon.
+SHORT = dict(line.split() for line in (HERE / "short-names.txt").read_text().splitlines())
 
 
 def kebab(name):
