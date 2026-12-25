@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::{DELTA, DESCRIPTION, Grammar, HIGHLIGHT, LEGEND_DASHED, Meaning, Names, REF};
+use crate::kinds;
 use crate::model::{Change, Diagram};
 use crate::parser;
 use crate::source::{self, ELSE, SECTION, Statement, quoted};
@@ -90,11 +91,12 @@ impl Source {
         let header = statements.remove(0);
         let name = diagram.kind.name;
         if !diagram.kind.grammar.options.contains(&DELTA) {
-            return Err(Diagnostic::at(
-                header.span,
-                format!("`{name}` has no `delta`, so nothing can show what changes"),
-            )
-            .help("every kind made of elements and links has it"));
+            let with_delta = kinds::ALL.iter().filter(|kind| kind.grammar.options.contains(&DELTA));
+            let others: Vec<_> = with_delta.map(|kind| format!("`{}`", kind.name)).collect();
+            let message = format!("`{name}` has no `delta`, so nothing can show what changes");
+            return Err(
+                Diagnostic::at(header.span, message).help(format!("these kinds have it: {}", others.join(", ")))
+            );
         }
         if diagram.delta {
             let span = header.options.span(DELTA.name).unwrap_or(header.span);
