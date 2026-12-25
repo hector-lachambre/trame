@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0](https://github.com/hector-lachambre/trame/compare/v0.6.0...v0.7.0) (2026-12-25)
+
+### Features
+
+* add Gantt charts, with their dates, critical path and slack ([7ac29de](https://github.com/hector-lachambre/trame/commit/7ac29ded0a609e9b0499752fe15d19c852981bc8))
+
 ## [0.6.0](https://github.com/hector-lachambre/trame/compare/v0.5.0...v0.6.0) (2026-12-25)
 
 ### Features
