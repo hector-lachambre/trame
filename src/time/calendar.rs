@@ -279,6 +279,8 @@ mod tests {
     fn a_duration_says_when_it_is_rounded() {
         let between = |from: &str, to: &str| duration(date(from).start, date(to).start);
         assert_eq!(between("2019", "2026"), "7 years");
+        assert_eq!(between("2019", "2021-06"), "over 2 years");
+        assert_eq!(between("2019", "2021-01-15"), "over 2 years");
         assert_eq!(between("2025-11-15", "2026-03-15"), "4 months");
         assert_eq!(between("2025-11-15", "2026-03-10"), "over 3 months");
         assert_eq!(between("2026-02-10T09:35", "2026-03-11T23:55"), "over 29 days");
