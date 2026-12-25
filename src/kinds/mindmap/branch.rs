@@ -1,13 +1,13 @@
-//! The curves: a ribbon that gets thinner under each main idea, then a line of one width for each of the others.
+//! The curves: a ribbon that gets thinner up to each main idea, then a line of one width for each of the others.
 
 use super::idea::{EMPHASIS, Run};
 use crate::geometry::Point;
 use crate::svg::{Canvas, num};
 
-/// Half of the width of a main branch: where it leaves the subject, where its name starts, and where it forks.
+/// Half of the width of a main branch: where it leaves the subject, then under its name. It keeps the second one there, or its
+/// edges would go from one row of pixels to another in visible steps.
 const ROOT: f64 = 6.0;
-const NAME: f64 = 3.0;
-const FORK: f64 = 2.0;
+const NAME: f64 = 2.0;
 /// Where the handles of a main branch are, as shares of its way from each end, then those of the others.
 const MAIN_HANDLES: (f64, f64) = (0.32, 0.52);
 const HANDLES: (f64, f64) = (0.45, 0.5);
@@ -69,13 +69,11 @@ pub fn draw_main(canvas: &mut Canvas, fork: Fork, run: Run, is_highlighted: bool
     let at = |y: f64, side: f64| num(y + side);
     let [x, from, to] = [start.x, run.from, run.to].map(num);
     let ribbon = format!(
-        "M{x} {}C{out} {} {bend} {} {from} {}L{to} {}A{FORK} {FORK} 0 0 {sweep} {to} {}L{from} {}C{turn} {} {back} {} {x} {}Z",
+        "M{x} {}C{out} {} {bend} {} {from} {}H{to}A{NAME} {NAME} 0 0 {sweep} {to} {}H{from}C{turn} {} {back} {} {x} {}Z",
         at(start.y, -ROOT),
         at(start.y, -ROOT),
         at(run.y, -NAME),
         at(run.y, -NAME),
-        at(run.y, -FORK),
-        at(run.y, FORK),
         at(run.y, NAME),
         at(run.y, NAME),
         at(start.y, ROOT),
@@ -83,14 +81,9 @@ pub fn draw_main(canvas: &mut Canvas, fork: Fork, run: Run, is_highlighted: bool
     );
     canvas.path(&ribbon, &theme.link, None);
     if is_highlighted {
-        let (name, fork) = (NAME + EMPHASIS / 2.0, FORK + EMPHASIS / 2.0);
-        let marked = format!(
-            "M{from} {}L{to} {}A{fork} {fork} 0 0 {sweep} {to} {}L{from} {}Z",
-            at(run.y, -name),
-            at(run.y, -fork),
-            at(run.y, fork),
-            at(run.y, name),
-        );
+        let half = NAME + EMPHASIS / 2.0;
+        let (top, bottom) = (at(run.y, -half), at(run.y, half));
+        let marked = format!("M{from} {top}H{to}A{half} {half} 0 0 {sweep} {to} {bottom}H{from}Z");
         canvas.path(&marked, &theme.accent, None);
     }
 }

@@ -147,7 +147,7 @@ fn branch(data: &str) -> Branch {
     let middle = |a: f64, b: f64| f64::midpoint(a, b);
     let (curve, end) = match v[..] {
         // A main branch is an outline: down one edge, around the tip, and back along the other.
-        [x, top, out, _, bend, _, from, above, to, _, _, _, _, _, _, _, _, _, below, turn, _, back, _, _, bottom] => {
+        [x, top, out, _, bend, _, from, above, to, _, _, _, _, _, _, below, _, turn, _, back, _, _, bottom] => {
             let (start, level) = (middle(top, bottom), middle(above, below));
             ([(x, start), (middle(out, back), start), (middle(bend, turn), level), (from, level)], to)
         }
