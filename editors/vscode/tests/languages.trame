@@ -49,3 +49,10 @@ idea budget [description: "Agreed in May"] { idea rooms { idea meals }  idea tra
 axis effort [from: "Low effort", to: "High effort"]
 quarter plan "Plan" [at: top-right]
 item search [effort: 30, value: 2.5, highlight]
+class Shape [extends: Figure, implements: Drawable, Printable] {
+  # a comment of several words
+  # origin: Point
+  - points: Map<String, Point>  # another comment
+  + area(scale: Float, unit): Float [abstract]
+}
+Drawing 0..* -- 2..5 Shape "shapes" [aggregation]
