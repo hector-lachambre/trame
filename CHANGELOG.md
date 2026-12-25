@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/hector-lachambre/trame/compare/v0.9.1...v0.9.2) (2026-12-25)
+
+### Bug Fixes
+
+* **language:** explain the keys of databases and the members written type first ([6263521](https://github.com/hector-lachambre/trame/commit/6263521352cce296995495eb5a81625349ca448c))
+* **language:** lead the usual names of icons and of AWS services to the right ones ([2c08aca](https://github.com/hector-lachambre/trame/commit/2c08acaa12e22d48a7aa0da2b22bda83dbf6bacf))
+
 ## [0.9.1](https://github.com/hector-lachambre/trame/compare/v0.9.0...v0.9.1) (2026-12-25)
 
 ### Bug Fixes
