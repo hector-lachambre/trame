@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/hector-lachambre/trame/compare/v0.8.0...v0.9.0) (2026-12-25)
+
+### Features
+
+* **icons:** add twelve everyday icons and show them all in the documentation ([7ac2f3d](https://github.com/hector-lachambre/trame/commit/7ac2f3d297d9f74344beb13d4e40e964de2a9829))
+* write links one after the other, `a -> b -> c`, in every kind ([f19b27d](https://github.com/hector-lachambre/trame/commit/f19b27d5099b090e00405a24f7336830ca9f90d6))
+
+### Bug Fixes
+
+* **gantt:** reach a milestone straight on its point ([eaaee0e](https://github.com/hector-lachambre/trame/commit/eaaee0e097becfb6c099b149267ae3e269faef99))
+* **git-graph:** write the name of a branch on its line when another curve comes in between ([219ee1b](https://github.com/hector-lachambre/trame/commit/219ee1b1eb528a8ac984195a88e8347c8c25dd1c))
+* **graph:** keep the label of a link out of the groups that it leaves ([9b79ece](https://github.com/hector-lachambre/trame/commit/9b79ecead54c7f29417d3f56c7e531d36b234e05))
+* **language:** explain the arrows of UML and of data models, and refuse `--*`, which meant something else ([aa1544c](https://github.com/hector-lachambre/trame/commit/aa1544cd8565f2f3029fda84f1997c08e8e08bd0))
+* **mindmap:** keep one width under the names of the main ideas ([9ffcb9a](https://github.com/hector-lachambre/trame/commit/9ffcb9a4ceefa8f2df61d6280ccc2e0ef97e57c3))
+* **quadrant:** break a long name rather than lead it far from its mark ([7f4f381](https://github.com/hector-lachambre/trame/commit/7f4f381ca86a1ccf0572aa66689b6644f7466caf))
+
 ## [0.8.0](https://github.com/hector-lachambre/trame/compare/v0.7.0...v0.8.0) (2026-12-25)
 
 ### Features
