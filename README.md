@@ -79,7 +79,7 @@ api ..> events
 - **Text:** what the drawing shows. Without it, `order-events` reads `Order events` and `api-key` reads `API key`.
 - **Options:** between brackets, in any order, separated by commas or by new lines. Some stand alone (`highlight`), the others have
   a value (`icon: browser`, `description: "…"`).
-- **Braces:** what the statement holds, for a group, a table or a section. A short block fits on one line, where the word that
+- **Braces:** what the statement holds, for a group, a table, a section or an element of a tree. A short block fits on one line, where the word that
   opens its first statement also opens the next ones: `{ service api  service worker }`.
 
 | Statement | Meaning |
@@ -101,6 +101,7 @@ api ..> events
 | `subtitle: "…"` | A line under the title |
 | `theme: dark`, `theme: "path.toml"` | The colours, `light` by default |
 | `links: curved` | Curves instead of right angles |
+| `direction: down`, `direction: right` | The way a [tree](#trees) is read, chosen by the compiler without it |
 | `legend-dashed: "…"`, `legend-highlight: "…"` | What the dashed links or the highlight mean |
 | `unit: "k€"` | The unit of the quantities, in a [Sankey diagram](#sankey-diagrams) |
 | `numbered` | A number on each step, link or layer, see [Numbers](#numbers) |
@@ -163,6 +164,7 @@ has its example below, and others in [examples/](examples).
 | `git-graph` | `branch`, `commit` | One line per branch, time from left to right |
 | `layers` | `component`, in a `layer` or an `across` | Layers on top of each other, in the order of the source, and one or two beside them all |
 | `sankey` | `node`, in a `stage` or not | Bars from left to right, joined by flows as wide as their quantity |
+| `tree` | `node`, in another `node` | Each element centred on those it holds, down or to the right, leaves in lists |
 
 ### Architecture diagrams
 
@@ -595,6 +597,42 @@ The order of the lines does not impose anything, there is no `grid`, and no lock
 All the heights of a drawing share one scale. A flow too small for it is drawn one pixel high, with a warning. A quantity that comes
 back to where it started is an error: a second node shows its return.
 
+### Trees
+
+A `tree` shows a hierarchy where each element has one parent: an organisation, the breakdown of a cost or of a project, the
+folders of a repository.
+
+![Engineering organisation](examples/engineering-organisation.svg)
+
+```
+tree "Storefront team"
+
+node clara "Clara Bennett" [description: "Head of the storefront", highlight] {
+  node felix "Felix Morgan" [description: "Web lead"] {
+    node nora "Nora Walsh" [description: "Frontend engineer"]
+    node leo "Leo Martin" [description: "Accessibility engineer"]
+  }
+  node nadia "Nadia Chen" [description: "Payments lead"] {
+    node jon "Jon Bell" [description: "Backend engineer"]
+  }
+}
+```
+
+An element holds others between its braces, at any depth, so there is no link to write and no `grid`. A tree has one root, and the
+children keep the order of the source. An element that holds others is a box, and a leaf is a text.
+
+`direction` is `down` or `right`. Without it, a tree goes down up to three levels and to the right from four, unless the page would
+be wider than 1600 pixels, wider than 2.25 times its height or higher than wide, and the other direction does better. When the tree
+goes down, the leaves of an element hang from it in a list, on one side or on both, in as many lists as the proportions of the page
+ask for.
+
+When the tree goes to the right, a leaf whose description is a quantity, as in `description: "780 kB"`, has it on the line of its
+name, and the quantities of a level share a column:
+
+![What a web page weighs](examples/page-weight.svg)
+
+[Opening a second warehouse](examples/warehouse-opening.svg) has five levels and branches of very different sizes.
+
 ## Two versions
 
 With `delta` on its first line, a diagram shows two versions in one drawing: what is added, removed and changed, and what stays.
@@ -645,7 +683,8 @@ A field whose `ref` points to another entity is written twice under the same nam
 
 The other kinds have an example too: [flowchart](examples/release-process-change.svg), [swimlane](examples/expense-claim-change.svg),
 [states](examples/order-lifecycle-change.svg), [aws](examples/order-pipeline-change.svg),
-[sequence](examples/sign-in-change.svg) and [layers](examples/hosting-change.svg).
+[sequence](examples/sign-in-change.svg), [layers](examples/hosting-change.svg) and
+[tree](examples/engineering-organisation-change.svg). In a tree, what a removed element holds is removed too, as in a group.
 
 Changing only these options keeps the composition of the lock file.
 

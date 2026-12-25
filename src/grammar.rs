@@ -16,6 +16,8 @@ pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark
 /// What the quantities of the links count.
 pub const UNIT: Choice = Choice::text("unit");
 pub const LINKS: Choice = Choice::word("links", "curved");
+/// The way the diagram is read, for a kind that can choose.
+pub const DIRECTION: Choice = Choice::word("direction", "right");
 pub const LEGEND_DASHED: Choice = Choice::text("legend-dashed");
 pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight");
 /// Shows two versions of the same diagram: `added`, `removed` and `changed` become options of everything it holds.
@@ -32,6 +34,8 @@ pub struct Grammar {
     pub keywords: &'static [&'static [Keyword]],
     /// What reads a link, and its options. Nothing when the kind has no links.
     pub link: Option<(Read, &'static [Choice])>,
+    /// Whether an element holds others between its braces.
+    pub is_nested: bool,
     /// The options of a field, for a kind whose elements hold some between their braces.
     pub fields: &'static [Choice],
     /// What to write instead of a statement that this kind does not have.
@@ -141,6 +145,7 @@ impl Grammar {
         options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
         keywords: &[],
         link: Some((parser::link, &[])),
+        is_nested: false,
         fields: &[],
         hints: &[],
         discs: &[],
@@ -167,6 +172,11 @@ impl Grammar {
         self.keywords()
             .filter(|keyword| matches!(keyword.meaning, Meaning::Element(..) | Meaning::Own(_)))
             .map(|keyword| keyword.word)
+    }
+
+    /// Whether its elements have a name that an editor can follow. A timeline has dates there.
+    pub fn has_names(&self) -> bool {
+        self.link.is_some() || self.is_nested
     }
 
     /// What gathers elements.

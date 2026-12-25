@@ -1,6 +1,7 @@
 //! The resolved diagram: what the author wrote, with every reference checked.
 
 use crate::diagnostic::Span;
+use crate::graph::Flow;
 use crate::kinds::Kind;
 use crate::kinds::git_graph::History;
 use crate::kinds::timeline::calendar::Dates;
@@ -113,6 +114,8 @@ pub struct Node {
     /// What the text around the diagram calls it by, in a kind that numbers its steps.
     pub number: Option<usize>,
     pub parent: Option<GroupId>,
+    /// The element that holds this one between its braces, in a kind that nests them.
+    pub holder: Option<NodeId>,
     pub span: Span,
 }
 
@@ -131,6 +134,7 @@ impl Node {
             loops: Vec::new(),
             number: None,
             parent: None,
+            holder: None,
             span,
         }
     }
@@ -326,6 +330,8 @@ pub struct Diagram {
     /// The unit of its quantities, written after each of them.
     pub unit: Option<String>,
     pub links: LinkStyle,
+    /// The way it is read, when the author says so.
+    pub flow: Option<Flow>,
     pub nodes: Vec<Node>,
     pub groups: Vec<Group>,
     pub steps: Vec<Step>,

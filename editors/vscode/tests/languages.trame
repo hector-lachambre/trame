@@ -42,3 +42,6 @@ stage teams "Teams" {
 }
 data -> storage 12.5
 data -> compute 46
+node sales "Sales" [description: "12 people", highlight] {
+  node europe { node france "France" }
+}

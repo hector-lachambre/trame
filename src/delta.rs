@@ -27,7 +27,7 @@ pub const CORNER: f64 = 40.0;
 const RING: f64 = 3.0;
 const ROW_RADIUS: f64 = 6.0;
 const STRONG_OUTLINE: f64 = 2.25;
-const QUIET_LINK: f64 = 2.25;
+pub const QUIET_LINK: f64 = 2.25;
 /// Narrowest element without an outline, whose sign stands beside its icon.
 const NARROWEST: f64 = 104.0;
 /// Middle of the lower case letters above the baseline, as a share of the size of the text.
@@ -38,17 +38,19 @@ const SMALL_STRIKE: f64 = 0.06;
 
 /// Refuses what could be true of neither version. `header` is where the source says what it compares.
 pub fn check(diagram: &Diagram, header: Span) -> Result<()> {
-    let elements = diagram.nodes.iter().map(|node| (&node.name, node.change, node.parent, node.span));
-    let groups = diagram.groups.iter().map(|group| (&group.name, group.change, group.parent, group.span));
-    for (name, change, parent, span) in groups.chain(elements) {
-        let Some(group) = parent.map(|group| &diagram.groups[group]) else { continue };
-        match (group.change, change) {
+    let elements = diagram.nodes.iter().map(|node| (&node.name, node.change, node.parent, node.holder, node.span));
+    let groups = diagram.groups.iter().map(|group| (&group.name, group.change, group.parent, None, group.span));
+    for (name, change, group, node, span) in groups.chain(elements) {
+        let group = group.map(|group| (&diagram.groups[group].name, diagram.groups[group].change));
+        let node = node.map(|node| (&diagram.nodes[node].name, diagram.nodes[node].change));
+        let Some((holder, holder_change)) = node.or(group) else { continue };
+        match (holder_change, change) {
             (Some(Change::Removed), change) if change != Some(Change::Removed) => {
-                return Err(Diagnostic::at(span, format!("`{name}` stays in `{}`, which is removed", group.name))
+                return Err(Diagnostic::at(span, format!("`{name}` stays in `{holder}`, which is removed"))
                     .help("add `[removed]` to it, or declare it where it stands in the new version"));
             }
             (Some(Change::Added), Some(Change::Removed)) => {
-                return Err(Diagnostic::at(span, format!("`{name}` is removed from `{}`, which is added", group.name))
+                return Err(Diagnostic::at(span, format!("`{name}` is removed from `{holder}`, which is added"))
                     .help("declare it where it stood in the old version"));
             }
             _ => {}
@@ -317,7 +319,11 @@ pub fn draw_title(canvas: &mut Canvas, title: &str, change: Change, at: Point, s
 /// Draws the line that crosses out a text written at `at`. The text comes after, so that its letters stay whole.
 pub fn strike(canvas: &mut Canvas, text: &str, at: Point, style: Style, color: &str, anchor: Anchor) {
     let width = canvas.fonts.width(text, style);
-    let start = if anchor == Anchor::Middle { at.x - width / 2.0 } else { at.x };
+    let start = match anchor {
+        Anchor::Start => at.x,
+        Anchor::Middle => at.x - width / 2.0,
+        Anchor::End => at.x - width,
+    };
     let y = num(at.y - STRIKE_HEIGHT * style.size);
     let line = format!("M{} {y}L{} {y}", num(start - 2.0), num(start + width + 2.0));
     canvas.path(&line, "none", Some((color, if style.size < NAME.size { SMALL_STRIKE } else { STRIKE } * style.size)));

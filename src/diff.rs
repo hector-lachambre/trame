@@ -46,7 +46,7 @@ struct Source {
     links: Vec<Link>,
 }
 
-/// An element or a group.
+/// An element or a group. Its parent is the group or the element that holds it.
 struct Declaration {
     word: String,
     title: String,
@@ -129,7 +129,7 @@ impl Source {
             };
             let keyword = self.grammar().keyword(&word);
             let is_group = keyword.is_some_and(|keyword| matches!(keyword.meaning, Meaning::Group(_)));
-            if let Some(block) = statement.block.as_ref().filter(|_| is_group) {
+            if let Some(block) = statement.block.as_ref().filter(|_| is_group || self.grammar().is_nested) {
                 self.index(block, Some(&name));
             }
             let node = self.diagram.nodes.iter().find(|node| node.name == name);
@@ -409,7 +409,8 @@ impl<'a> Merge<'a> {
         let change = Some(Change::Removed);
         let mut line = Line { words: format!("{word} {name}"), text, options, change, ..Line::default() };
         let Some(block) = &statement.block else { return vec![line] };
-        if !is_group {
+        let is_nested = self.before.grammar().is_nested;
+        if !is_group && !is_nested {
             line.block = Some(block.iter().map(field).collect());
             return vec![line];
         }
@@ -419,6 +420,9 @@ impl<'a> Merge<'a> {
             gone.flat_map(|item| self.removed(item).into_iter().map(move |line| (item, line))).collect();
         if self.before.grammar().is_stacked || held.iter().any(|(_, line)| line.holds_an_element()) {
             line.block = Some(held.into_iter().map(|(_, line)| line).collect());
+            return vec![line];
+        }
+        if is_nested {
             return vec![line];
         }
         // The disc of a group goes away with it.
@@ -438,7 +442,9 @@ impl<'a> Merge<'a> {
         };
         let description = |declaration: &Declaration| declaration.statement.options.text(DESCRIPTION.name);
         let held = old.map_or(&[][..], |old| block(&old.statement));
+        let is_nested = self.after.grammar().is_nested;
         line.block = match &new.statement.block {
+            _ if is_nested => Some(self.block(held, block(&new.statement))).filter(|block| !block.is_empty()),
             None if new.is_group && held.is_empty() => None,
             _ if new.is_group => Some(self.block(held, block(&new.statement))),
             Some(block) if old.is_none() => Some(block.iter().map(field).collect()),
@@ -450,7 +456,10 @@ impl<'a> Merge<'a> {
             line.change = Some(Change::Added);
             return line;
         };
-        let has_moved = self.surroundings(self.before, old) != self.surroundings(self.after, new);
+        // In a tree, going up a level is a move too. Under a new element, the link already says it.
+        let is_under_a_known = new.parent.as_ref().is_some_and(|holder| self.before.declarations.contains_key(holder));
+        let has_moved = self.surroundings(self.before, old) != self.surroundings(self.after, new)
+            || is_nested && is_under_a_known && old.parent != new.parent;
         let has_new_title = old.title != new.title;
         let has_new_icon = old.word == new.word && old.icon != new.icon;
         let has_new_description = description(old) != description(new);
@@ -461,7 +470,7 @@ impl<'a> Merge<'a> {
         }
         line.change = Some(Change::Changed);
         // A table has no room for a description, nor have most groups.
-        let is_table = !new.is_group && line.block.is_some();
+        let is_table = !new.is_group && !is_nested && line.block.is_some();
         let keyword = self.after.grammar().keyword(&new.word);
         if is_table || !keyword.is_some_and(|keyword| keyword.options.contains(&DESCRIPTION)) {
             line.text = if has_new_title { blend(Some(&old.title), Some(&new.title)) } else { line.text };

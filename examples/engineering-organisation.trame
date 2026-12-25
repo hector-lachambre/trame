@@ -1,0 +1,21 @@
+tree "Engineering organisation"
+
+node clara "Clara Bennett" [description: "VP of Engineering", highlight] {
+  node felix "Felix Morgan" [description: "Data engineering lead"] {
+    node nora "Nora Walsh" [description: "Data engineer"]
+    node leo "Leo Martin" [description: "Data scientist"]
+    node ravi "Ravi Kumar" [description: "ML engineer"]
+    node iris "Iris Kim" [description: "BI developer"]
+  }
+  node nadia "Nadia Chen" [description: "Product engineering lead"] {
+    node jon "Jon Bell" [description: "Frontend engineer"]
+    node maya "Maya Patel" [description: "Backend engineer"]
+    node lena "Lena Ortiz" [description: "iOS engineer"]
+    node ben "Ben Carter" [description: "Android engineer"]
+    node sam "Sam Okafor" [description: "QA engineer"]
+  }
+  node elena "Elena Rossi" [description: "Platform engineering lead"] {
+    node eva "Eva Fischer" [description: "Site reliability engineer"]
+    node theo "Theo Brooks" [description: "Infrastructure engineer"]
+  }
+}

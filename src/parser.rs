@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::delta;
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::grammar::{self, Grammar, Icon, Keyword, Meaning, OwnLink};
-use crate::graph::Numbered;
+use crate::graph::{Flow, Numbered};
 use crate::icons;
 use crate::kinds::{self, Kind};
 use crate::model::*;
@@ -60,6 +60,8 @@ pub struct Builder {
     linked: Vec<Word>,
     grid: Option<(Vec<GridRow>, Span)>,
     open_groups: Vec<GroupId>,
+    /// The element whose block is being read.
+    holder: Option<NodeId>,
     place: Place,
     /// Where the only highlight of the diagram is written.
     highlight: Option<Span>,
@@ -114,6 +116,7 @@ impl Builder {
             theme: options.text(grammar::THEME.name),
             unit: options.text(grammar::UNIT.name),
             links: options.value(grammar::LINKS.name).map_or(Ok(LinkStyle::default()), link_style)?,
+            flow: options.value(grammar::DIRECTION.name).map(flow).transpose()?,
             nodes: Vec::new(),
             groups: Vec::new(),
             steps: Vec::new(),
@@ -135,6 +138,7 @@ impl Builder {
             linked: Vec::new(),
             grid: None,
             open_groups: Vec::new(),
+            holder: None,
             place: Place::BeforeSections,
             highlight: None,
             legends,
@@ -160,8 +164,10 @@ impl Builder {
         self.check_options(&statement.options, &format!("`{word}`"), keyword.options)?;
         match keyword.meaning {
             Meaning::Element(role, icon) => {
-                self.element(keyword.word, role, icon, &mut statement)?;
-                statement.end()
+                let block = if self.grammar.is_nested { statement.block.take() } else { None };
+                let node = self.element(keyword.word, role, icon, &mut statement)?;
+                statement.end()?;
+                block.map_or(Ok(()), |block| self.held(node, block))
             }
             Meaning::Group(frame) => self.group(keyword, frame, statement),
             Meaning::Grid => self.read_grid(statement),
@@ -248,10 +254,24 @@ impl Builder {
             highlighted: self.highlight(&statement.options)?,
             change: change(&statement.options)?,
             parent: self.open_groups.last().copied(),
+            holder: self.holder,
             ..Node::new(name, role, title, span)
         };
         self.diagram.nodes.push(node);
         Ok(self.diagram.nodes.len() - 1)
+    }
+
+    /// Reads the elements that another one holds.
+    fn held(&mut self, holder: NodeId, block: Vec<Statement>) -> Result<()> {
+        if block.is_empty() {
+            let Node { name, span, .. } = &self.diagram.nodes[holder];
+            return Err(Diagnostic::at(*span, format!("`{name}` holds nothing between its braces"))
+                .help("write an element there, or remove the braces"));
+        }
+        let around = self.holder.replace(holder);
+        self.read(block)?;
+        self.holder = around;
+        Ok(())
     }
 
     /// Whether the statement is the one that the reader should see first.
@@ -786,6 +806,15 @@ fn link_style((style, span): Word) -> Result<LinkStyle> {
         "curved" => Ok(LinkStyle::Curved),
         "orthogonal" => Ok(LinkStyle::Orthogonal),
         _ => Err(Diagnostic::at(span, format!("links cannot be `{style}`")).help("use `curved` or `orthogonal`")),
+    }
+}
+
+fn flow((direction, span): Word) -> Result<Flow> {
+    match direction.as_str() {
+        "down" => Ok(Flow::Downward),
+        "right" => Ok(Flow::Rightward),
+        _ => Err(Diagnostic::at(span, format!("a diagram cannot go `{direction}`"))
+            .help("use `down` or `right`, or remove the option to let the compiler choose")),
     }
 }
 

@@ -302,7 +302,7 @@ fn names(source: &str) -> Vec<(String, Occurrence)> {
             words(piece.words()).iter().filter(|(word, _)| known(word)).for_each(|(word, at)| add((word, *at), false));
         } else if !piece.is_field(grammar)
             && let Some(keyword) = piece.word(0).and_then(|(word, _)| grammar.keyword(word))
-            && let Some(name) = piece.word(1).filter(|_| grammar.link.is_some())
+            && let Some(name) = piece.word(1).filter(|_| grammar.has_names())
         {
             add(name, keyword.names != Names::Refers);
         }
@@ -431,6 +431,7 @@ fn values(choice: &Choice, source: &str) -> Vec<Completion> {
             icons::line_names().map(str::to_owned).chain(["none".to_owned()]).chain(aws).collect()
         }
         _ if *choice == grammar::THEME => ["light", "dark"].map(str::to_owned).to_vec(),
+        _ if *choice == grammar::DIRECTION => ["down", "right"].map(str::to_owned).to_vec(),
         _ if *choice == grammar::LINKS => ["curved", "orthogonal"].map(str::to_owned).to_vec(),
         _ => Vec::new(),
     };
