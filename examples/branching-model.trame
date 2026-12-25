@@ -1,0 +1,30 @@
+git-graph "Branching model" [subtitle: "Which branch goes to which environment"]
+
+branch main "main (production)"
+commit main
+branch develop "develop (integration)" [from: main]
+commit develop
+branch invoices "feature/invoices" [from: develop]
+commit invoices
+commit invoices
+invoices -> develop
+branch rounding "bugfix/rounding" [from: develop]
+commit rounding
+rounding -> develop
+commit develop
+branch release "release/1.0 (acceptance)" [from: develop]
+commit release
+branch export "bugfix/export" [from: release]
+commit export
+export -> release [tag: "1.0.0-beta.3"]
+release -> main [tag: "1.0.0"]
+release -> develop
+branch hotfix "hotfix/sign-in" [from: main]
+commit hotfix
+commit hotfix [tag: "1.0.1-beta.1"]
+branch reminders "feature/reminders" [from: develop]
+commit reminders
+commit reminders
+reminders -> develop
+hotfix -> main [tag: "1.0.1"]
+hotfix -> develop
