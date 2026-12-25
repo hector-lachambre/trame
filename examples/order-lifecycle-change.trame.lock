@@ -5,7 +5,7 @@ grid {
   start      .
   draft      .
   placed     shipped
-  .          delivered
-  hold       refunded
-  cancelled  end
+  hold       delivered
+  cancelled  refunded
+  end        end
 }

@@ -152,8 +152,8 @@
 <text x="261" y="1066.5" font-size="19" font-weight="400" fill="#394E64">timestamptz</text>
 <text x="382" y="1066.5" font-size="15" font-weight="500" fill="#394E64">NULL</text>
 <text x="263" y="452.5" font-size="18" font-weight="500" fill="#15253B">places</text>
-<text x="638.77" y="594" font-size="18" font-weight="500" fill="#15253B">receives</text>
-<path d="M622.77 588.5L632.77 583.5L632.77 593.5Z" fill="#3E536B"/>
+<text x="622.77" y="594" font-size="18" font-weight="500" fill="#15253B">receives</text>
+<path d="M700.73 588.5L711.73 583L711.73 594Z" fill="#3E536B"/>
 <text x="666.24" y="642" font-size="18" font-weight="500" fill="#15253B">contains</text>
 <text x="263" y="820.5" font-size="18" font-weight="500" fill="#15253B">is paid by</text>
 </svg>

@@ -9,15 +9,15 @@
 <rect x="48" y="336" width="1072" height="600" rx="32" fill="#F3F7FB" stroke="#C6D4E1" stroke-width="1.5"/>
 <path d="M220 336L244 336" stroke="#FFFFFF" stroke-width="3" stroke-linecap="butt"/>
 <path d="M580 336L604 336" stroke="#FFFFFF" stroke-width="3" stroke-linecap="butt"/>
-<path d="M340 192L560 192A32 32 0 0 1 592 224L592 398.68" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(592 409.68) rotate(90)" fill="#3E536B"/>
+<path d="M340 192L560 192A32 32 0 0 1 592 224L592 396" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(592 407) rotate(90)" fill="#3E536B"/>
+<path d="M944 591L944 504A32 32 0 0 0 912 472L748 472" fill="none" stroke="#3E536B" stroke-width="2.75"/>
+<path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(737 472) rotate(180)" fill="#3E536B"/>
 <path d="M944 721L944 764" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(944 775) rotate(90)" fill="#3E536B"/>
-<path d="M944 591L944 545.32" fill="none" stroke="#3E536B" stroke-width="2.75"/>
-<path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(944 534.32) rotate(-90)" fill="#3E536B"/>
 <path d="M737 656L788 656" fill="none" stroke="#3E536B" stroke-width="2.75" stroke-dasharray="9 12"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(799 656) rotate(0)" fill="#3E536B"/>
-<path d="M592 534.32L592 580" fill="none" stroke="#3E536B" stroke-width="2.75" stroke-dasharray="9 9.34"/>
+<path d="M592 537L592 580" fill="none" stroke="#3E536B" stroke-width="2.75" stroke-dasharray="9 8"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(592 591) rotate(90)" fill="#3E536B"/>
 <path d="M232 228L232 396" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(232 407) rotate(90)" fill="#3E536B"/>
@@ -27,10 +27,10 @@
 <rect x="88" y="408" width="288" height="128" rx="20" fill="#244EDD" stroke="#244EDD" stroke-width="1.75"/>
 <g transform="translate(216 439) scale(1.33)" fill="none" stroke="#FFFFFF" stroke-width="1.75"><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M7 12h10m-4-4 4 4-4 4"/></g>
 <text x="232" y="501" font-size="22" font-weight="600" fill="#FFFFFF" text-anchor="middle">Photo API</text>
-<path d="M448 426C448 402 1088 402 1088 426V518C1088 542 448 542 448 518Z" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
-<path d="M448 426C448 450 1088 450 1088 426" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
-<text x="768" y="485" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Originals</text>
-<text x="768" y="512" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">object storage</text>
+<path d="M448 426C448 402 736 402 736 426V518C736 542 448 542 448 518Z" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
+<path d="M448 426C448 450 736 450 736 426" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
+<text x="592" y="485" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Originals</text>
+<text x="592" y="512" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">object storage</text>
 <rect x="448" y="592" width="288" height="128" rx="32" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
 <path d="M482 592C452 592 452 720 482 720" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
 <path d="M702 592C732 592 732 720 702 720" fill="none" stroke="#91A5BA" stroke-width="1.75"/>
@@ -53,17 +53,17 @@
 <rect x="248" y="296.56" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
 <text x="259" y="313.01" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">1</text>
 <text x="279" y="314.04" font-size="18" font-weight="500" fill="#15253B">request an address</text>
-<rect x="491.93" y="160" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
-<text x="502.93" y="176.45" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">2</text>
-<text x="522.93" y="177.48" font-size="18" font-weight="500" fill="#15253B">send the file</text>
-<rect x="440.29" y="549.77" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
-<text x="451.29" y="566.22" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">3</text>
-<text x="471.29" y="567.25" font-size="18" font-weight="500" fill="#15253B">file received</text>
+<rect x="490.64" y="160" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
+<text x="501.64" y="176.45" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">2</text>
+<text x="521.64" y="177.48" font-size="18" font-weight="500" fill="#15253B">send the file</text>
+<rect x="608" y="553" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
+<text x="619" y="569.45" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">3</text>
+<text x="639" y="570.48" font-size="18" font-weight="500" fill="#15253B">file received</text>
 <rect x="757" y="624" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
 <text x="768" y="640.45" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">4</text>
-<rect x="723.04" y="553.55" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
-<text x="734.04" y="570" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">5</text>
-<text x="754.04" y="571.03" font-size="18" font-weight="500" fill="#15253B">write the thumbnails</text>
+<rect x="792.53" y="440" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
+<text x="803.53" y="456.45" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">5</text>
+<text x="823.53" y="457.48" font-size="18" font-weight="500" fill="#15253B">write the thumbnails</text>
 <rect x="960" y="737" width="22" height="22" rx="11" fill="#FFFFFF" stroke="#304961" stroke-width="2"/>
 <text x="971" y="753.45" font-size="15" font-weight="600" fill="#15253B" text-anchor="middle">6</text>
 <text x="991" y="754.48" font-size="18" font-weight="500" fill="#15253B">record</text>

@@ -82,7 +82,7 @@
 <text x="139" y="266.5" font-size="19" font-weight="400" fill="#15253B">name</text>
 <text x="285" y="266.5" font-size="19" font-weight="400" fill="#394E64">text</text>
 <text x="640.2" y="380.5" font-size="18" font-weight="500" fill="#15253B">employs</text>
-<path d="M724 380L719 370L729 370Z" fill="#3E536B"/>
-<text x="823" y="380.5" font-size="18" font-weight="500" fill="#15253B">leads</text>
-<path d="M812 370L817 380L807 380Z" fill="#3E536B"/>
+<path d="M723.5 380.5L718 369.5L729 369.5Z" fill="#3E536B"/>
+<text x="807" y="380.5" font-size="18" font-weight="500" fill="#15253B">leads</text>
+<path d="M863.83 369.5L869.33 380.5L858.33 380.5Z" fill="#3E536B"/>
 </svg>

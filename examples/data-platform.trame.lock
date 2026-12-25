@@ -2,8 +2,8 @@
 # `trame build --recompose` looks for a new one.
 structure 07706d39a3644b77
 grid {
-  events  apis        crm         crm    .
-  bus     connectors  connectors  sync   .
-  raw     raw         models      marts  bi
-  .       .           checks      .      .
+  events  bus         .     checks
+  apis    connectors  raw   models
+  crm     .           .     marts
+  .       .           sync  bi
 }
