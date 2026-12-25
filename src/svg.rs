@@ -165,6 +165,13 @@ impl<'a> Canvas<'a> {
         self.body.push_str("/>\n");
     }
 
+    /// A line of dashes, with their length and the space between them.
+    pub fn dashes(&mut self, data: &str, color: &str, width: f64, (dash, space): (f64, f64)) {
+        let (width, dash, space) = (num(width), num(dash), num(space));
+        let paint = format!(r#"fill="none" stroke="{color}" stroke-width="{width}" stroke-dasharray="{dash} {space}""#);
+        let _ = writeln!(self.body, r#"<path d="{data}" {paint}/>"#);
+    }
+
     /// A shape that lets the ones under it be seen, or a line when it has a `width`. A browser shows its `title` under the
     /// pointer.
     pub fn veil(&mut self, data: &str, (color, opacity): (&str, f64), width: Option<f64>, title: &str) {

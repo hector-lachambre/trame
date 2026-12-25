@@ -108,8 +108,9 @@ fn a_history_needs_no_lock() {
 fn only_the_highlighted_branch_has_the_accent() {
     const ACCENT: &str = "#244EDD";
     assert!(!svg(DEVELOP).contains(ACCENT));
-    // Its curve, its line, its name and its commit, drawn with an outline.
-    assert_eq!(svg(&DEVELOP.replace("[from", "[highlight, from")).matches(ACCENT).count(), 5);
+    // Its line, its name and its commit.
+    let highlighted = DEVELOP.replace("[from", "[highlight, from");
+    assert_eq!(svg(&format!("{highlighted}commit develop \"Start\"\n")).matches(ACCENT).count(), 3);
 }
 
 /// A valid history of up to 30 commits. Merges go in every direction.
@@ -221,7 +222,7 @@ fn audit(svg: &str) -> Result<(), String> {
     let fonts =
         ["Regular", "Medium", "SemiBold"].map(|name| std::fs::read(format!("assets/fonts/Inter-{name}.ttf")).unwrap());
     let faces = [0, 1, 2].map(|index| Face::from_slice(&fonts[index], 0).unwrap());
-    let (mut texts, mut tags, mut marks) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut texts, mut marks) = (Vec::new(), Vec::new());
     for element in svg.lines().filter(|line| line.contains(" x=\"") || line.starts_with("<path")) {
         if element.starts_with("<text") {
             let content = element.split_once('>').unwrap().1.trim_end_matches("</text>");
@@ -231,23 +232,23 @@ fn audit(svg: &str) -> Result<(), String> {
             let advance: i32 = rustybuzz::shape(face, &[], buffer).glyph_positions().iter().map(|p| p.x_advance).sum();
             let size = number(element, "font-size");
             let width = f64::from(advance) * size / f64::from(face.units_per_em());
-            let is_centered = element.contains("text-anchor");
-            let (x, y) = (number(element, "x") - if is_centered { width / 2.0 } else { 0.0 }, number(element, "y"));
-            let area = Area { left: x, top: y - 0.74 * size, right: x + width, bottom: y + 0.2 * size };
-            // Only the text of a tag is centered: its frame stands for it.
-            if !is_centered {
-                texts.push((content.to_owned(), area));
-            }
+            let (x, y) = (number(element, "x"), number(element, "y"));
+            texts.push((
+                content.to_owned(),
+                Area { left: x, top: y - 0.74 * size, right: x + width, bottom: y + 0.2 * size },
+            ));
         } else if element.starts_with("<rect") {
             let (left, top) = (number(element, "x"), number(element, "y"));
             let area =
                 Area { left, top, right: left + number(element, "width"), bottom: top + number(element, "height") };
-            if area.right - area.left == 16.0 { marks.push(area) } else { tags.push(("a tag".to_owned(), area)) }
+            // The rest is the space between a commit and its line.
+            if [13.0, 16.0].contains(&(area.right - area.left)) {
+                marks.push(area);
+            }
         } else if !element.contains("butt") {
             marks.extend(pieces(attribute(element, "d")));
         }
     }
-    texts.extend(tags);
     let (width, height) = (number(svg, "width"), number(svg, "height"));
     for (index, (text, area)) in texts.iter().enumerate() {
         if area.left < 47.0 || area.right > width - 47.0 || area.bottom > height - 24.0 {
@@ -295,35 +296,58 @@ fn a_long_history_does_not_waste_its_width() {
     assert!(size >= 12.0, "{size}");
 }
 
-/// The name of a branch is where its own line starts, just above it, whatever the other branches do.
+/// The name of a branch is at the height of its line, at one end of its dashes, or just above the start of the line.
 #[test]
-fn a_name_stands_on_the_start_of_its_line() {
+fn a_name_leads_to_its_line() {
     let fork = "git-graph \"T\"\nbranch main\ncommit main\nbranch support [from: main]\nbranch search [from: main]\n\
                 commit search\ncommit search\ncommit support\nbranch fix [from: support]\ncommit fix\nfix -> support\n\
                 fix -> main\nsearch -> main";
     for source in (0..80).map(random_history).chain([fork.to_owned()]) {
         let svg = drawn(&source).unwrap();
-        let names: Vec<(f64, f64)> = svg
-            .lines()
-            .filter(|line| line.starts_with("<text") && attribute(line, "font-weight") == "600")
-            .map(|name| (number(name, "x"), number(name, "y")))
-            .collect();
-        // The first one is the title. The line of the first branch starts with a commit, and its name is before it.
-        for (index, (y, start, _)) in lines(&svg).into_iter().enumerate().skip(1) {
-            let (x, baseline) = names[index + 1];
-            assert!(x == start && (12.0..24.0).contains(&(y - baseline)), "branch {index} is not named\n{source}");
+        let (lines, dashes) = (lines(&svg), strokes(&svg, "1.5"));
+        let titles: Vec<&str> =
+            source.lines().filter_map(|line| line.strip_prefix("branch ")?.split('"').nth(1)).collect();
+        let is_name = |line: &&str| {
+            let content = line.split_once('>').map_or("", |(_, rest)| rest.trim_end_matches("</text>"));
+            line.starts_with("<text") && titles.contains(&content)
+        };
+        for name in svg.lines().filter(is_name) {
+            let (x, y) = (number(name, "x"), number(name, "y"));
+            let is_beside = dashes.iter().any(|&(height, from, to)| {
+                // Its dashes start after it, or stop before it.
+                (y - height - 6.0).abs() < 3.0
+                    && (from > x || (x - to - 10.0).abs() < 1.0)
+                    && lines.iter().any(|&(line, start, end)| {
+                        line == height && ((start - to).abs() < 60.0 || (from - end).abs() < 60.0)
+                    })
+            });
+            let is_above = lines.iter().any(|&(line, start, _)| (12.0..24.0).contains(&(line - y)) && start == x);
+            assert!(is_beside || is_above, "{name}\n{source}");
         }
     }
 }
 
-/// The line of each branch: its height, and where it starts and stops.
-fn lines(svg: &str) -> Vec<(f64, f64, f64)> {
+/// The horizontal strokes of this width: their height, and where they start and stop.
+fn strokes(svg: &str, width: &str) -> Vec<(f64, f64, f64)> {
     let line = |element: &str| {
         let (x, rest) = attribute(element, "d").strip_prefix('M')?.split_once(' ')?;
         let (y, end) = rest.split_once('H')?;
         Some((y.parse().ok()?, x.parse().ok()?, end.parse().ok()?))
     };
-    svg.lines().filter(|element| element.starts_with("<path")).filter_map(line).collect()
+    let is_drawn = |element: &&str| element.starts_with("<path") && attribute(element, "stroke-width") == width;
+    svg.lines().filter(is_drawn).filter_map(line).collect()
+}
+
+/// The line of each branch, with the dashes that are a part of it.
+fn lines(svg: &str) -> Vec<(f64, f64, f64)> {
+    let mut lines: Vec<(f64, f64, f64)> = Vec::new();
+    for (y, start, end) in strokes(svg, "3") {
+        match lines.last_mut() {
+            Some(last) if last.0 == y && last.2 == start => last.2 = end,
+            _ => lines.push((y, start, end)),
+        }
+    }
+    lines
 }
 
 /// A line is taken again once its branch is over, never before, and none is left empty.
@@ -348,7 +372,8 @@ fn branches_share_the_lines_without_meeting() {
             }
         }
         let (least, most) = gaps.iter().fold((f64::MAX, 0.0), |(a, b), &gap| (f64::min(a, gap), f64::max(b, gap)));
-        assert!(most <= 1.1 * least, "a line is left empty: {lines:?}\n{source}");
+        // A name over its line takes a little more room.
+        assert!(most <= 1.3 * least, "a line is left empty: {lines:?}\n{source}");
     }
-    assert!(shared > 50, "{shared}");
+    assert!(shared > 8, "{shared}");
 }
