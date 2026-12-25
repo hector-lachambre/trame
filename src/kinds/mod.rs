@@ -1,8 +1,8 @@
 //! The kinds of diagrams, one module for each.
 //!
 //! A kind is its language ([`Grammar`]) and what the engine can do for it ([`Traits`]). The rest of the compiler reads both,
-//! and never asks which kind it draws. To add one: a module with its `KIND`, a line in [`ALL`] and an example in the
-//! README.
+//! and never asks which kind it draws. To add one: a module with its `KIND`, a line in [`ALL`], a page
+//! in `docs/kinds/` and its row in the README.
 
 mod architecture;
 mod aws;

@@ -1,0 +1,32 @@
+# Flowcharts
+
+Steps and decisions, from one event to another.
+
+| Kind | Elements | Composition |
+|---|---|---|
+| `flowchart` | `step`, `decision`, `event`, `store`, `person`, `external` | A main path that goes down or folds, and never climbs |
+
+![Life of a support ticket](../../examples/ticket.svg)
+
+```
+flowchart "Life of a support ticket"
+
+event opened
+step triage [description: "priority and owner", icon: mail]
+decision known "Known problem?"
+step article "Send the article" [icon: file]
+step investigate [highlight, description: "logs, traces, reproduction", icon: function]
+decision fixable "Fix needed?"
+step fix "Ship a fix" [icon: pipeline]
+event closed
+
+opened      -> triage
+triage      -> known
+known       -> article     "yes"
+known       -> investigate "no"
+investigate -> fixable
+fixable     -> fix         "yes"
+fixable     -> closed      "no"
+fix         -> closed
+article     -> closed
+```

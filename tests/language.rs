@@ -255,29 +255,95 @@ fn a_lock_survives_a_new_wording_and_not_a_new_structure() {
     assert!(!recomposed(&format!("{source}\ngrid {{\na b c\n}}"), &lock), "the grid of the author wins");
 }
 
-/// The README shows an example of every kind: a drawing, and a source that compiles.
+/// Every kind has a page that the README leads to, with a drawing and a source that compiles.
 #[test]
 fn every_kind_has_its_example() {
     let readme = std::fs::read_to_string("README.md").unwrap();
-    let blocks: Vec<&str> = readme.split("```").skip(1).step_by(2).map(str::trim_start).collect();
-    let kinds = error("nothing \"T\"").help.unwrap();
-    for kind in kinds.split('`').skip(1).step_by(2) {
+    for kind in kinds() {
+        let path = format!("docs/kinds/{kind}.md");
+        assert!(readme.contains(&format!("]({path})")), "the README does not lead to `{path}`");
+        let page = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("`{kind}` has no page `{path}`"));
         let start = format!("{kind} \"");
-        let sources: Vec<_> = blocks.iter().filter(|block| block.starts_with(&start)).collect();
-        assert!(!sources.is_empty(), "the README has no source for `{kind}`");
-        for source in sources {
-            let compiled = compile(source, Path::new("."), &Options::default());
-            assert!(compiled.is_ok(), "{}", compiled.unwrap_err().render("README.md", source));
-        }
+        assert!(blocks(&page).any(|block| block.starts_with(&start)), "{path} has no source for `{kind}`");
         let is_drawn = |path: std::path::PathBuf| {
             let is_source = path.extension().is_some_and(|extension| extension == "trame");
             is_source
                 && std::fs::read_to_string(&path).unwrap().starts_with(&start)
-                && readme.contains(&format!("(examples/{}.svg)", path.file_stem().unwrap().display()))
+                && page.contains(&format!("(../../examples/{}.svg)", path.file_stem().unwrap().display()))
         };
         let mut examples = std::fs::read_dir("examples").unwrap();
-        assert!(examples.any(|entry| is_drawn(entry.unwrap().path())), "the README has no drawing for `{kind}`");
+        assert!(examples.any(|entry| is_drawn(entry.unwrap().path())), "{path} has no drawing for `{kind}`");
     }
+}
+
+#[test]
+fn the_sources_of_the_documentation_compile() {
+    let kinds = kinds();
+    for (path, page) in documentation() {
+        for source in blocks(&page).filter(|block| kinds.iter().any(|kind| block.starts_with(&format!("{kind} \"")))) {
+            let compiled = compile(source, Path::new("."), &Options::default());
+            assert!(compiled.is_ok(), "{}", compiled.unwrap_err().render(&path.display().to_string(), source));
+        }
+    }
+}
+
+/// The README shows the sources of two of its drawings, and every drawing in the theme of the reader.
+#[test]
+fn the_readme_shows_the_examples_as_they_are() {
+    let readme = std::fs::read_to_string("README.md").unwrap();
+    for name in ["order-processing", "photo-sharing"] {
+        let source = std::fs::read_to_string(format!("examples/{name}.trame")).unwrap();
+        assert!(
+            blocks(&readme).any(|block| block.trim_end() == source.trim_end()),
+            "the source of `{name}` has changed"
+        );
+    }
+    let drawings: Vec<_> =
+        readme.split("src=\"examples/").skip(1).map(|rest| rest.split('.').next().unwrap()).collect();
+    assert!(!drawings.is_empty());
+    for name in drawings {
+        let source = std::fs::read_to_string(format!("examples/{name}.trame")).unwrap();
+        let lock = std::fs::read_to_string(format!("examples/{name}.trame.lock")).ok();
+        let options = Options { theme: Some("dark".to_owned()), lock };
+        let path = format!("docs/images/dark/{name}.svg");
+        let expected = std::fs::read_to_string(&path).unwrap();
+        assert!(compile(&source, Path::new("examples"), &options).unwrap().svg == expected, "{path} has changed");
+        assert!(readme.contains(&format!("srcset=\"{path}\"")), "the README has no dark drawing for `{name}`");
+    }
+}
+
+#[test]
+fn the_links_of_the_documentation_lead_somewhere() {
+    for (path, page) in documentation() {
+        let markdown = page.split("](").skip(1).filter_map(|rest| rest.split(')').next());
+        let html = ["src=\"", "srcset=\"", "href=\""]
+            .into_iter()
+            .flat_map(|attribute| page.split(attribute).skip(1).filter_map(|rest| rest.split('"').next()));
+        for link in markdown.chain(html).filter(|link| !link.starts_with("http")) {
+            let target = link.split('#').next().unwrap();
+            assert!(path.parent().unwrap().join(target).exists(), "{}: `{link}` leads nowhere", path.display());
+        }
+    }
+}
+
+fn kinds() -> Vec<String> {
+    let help = error("nothing \"T\"").help.unwrap();
+    help.split('`').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The fenced blocks of a page.
+fn blocks(page: &str) -> impl Iterator<Item = &str> {
+    page.split("```").skip(1).step_by(2).map(str::trim_start)
+}
+
+/// The README, the pages of `docs/` and those next to them, with their paths.
+fn documentation() -> Vec<(std::path::PathBuf, String)> {
+    let mut paths: Vec<_> = ["README.md", "CONTRIBUTING.md", "editors/vscode/README.md"].map(Into::into).to_vec();
+    for folder in ["docs", "docs/kinds"] {
+        let pages = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path());
+        paths.extend(pages.filter(|path| path.extension().is_some_and(|extension| extension == "md")));
+    }
+    paths.into_iter().map(|path| (path.clone(), std::fs::read_to_string(path).unwrap())).collect()
 }
 
 #[test]

@@ -1,0 +1,39 @@
+# Timelines
+
+A `timeline` diagram shows what happened or what is planned: a roadmap, an incident report, the history of a project.
+
+| Kind | Elements | Composition |
+|---|---|---|
+| `timeline` | `event`, `period` | A scale proportional to time, events above it, periods in rows under it |
+
+![Checkout incident of 12 May](../../examples/checkout-incident.svg)
+
+```
+timeline "Migration to the new platform"
+
+period 2026-01..2026-03 "Design" [description: "target architecture"]
+period 2026-03..2026-08 "Build"
+event 2026-02-12 "Architecture review"
+event 2026-09-05 "Production cutover" [highlight, description: "4 hours of downtime"]
+
+section "Second phase" {
+  period 2026-10..2027-01 "Decommission the old platform"
+}
+```
+
+An `event` has one date, a `period` has two, joined by `..`. The dates stand where other elements have a name, since no link refers
+to an entry. The text and the options come next, as elsewhere.
+
+A date is as precise as what the author knows: `2026`, `2026-03`, `2026-03-15` or `2026-03-15T14:30`, and all of them can be mixed.
+When everything happens in one day, `14:30` alone is enough, in the whole source. A period includes its last day, month or year:
+`2026-01..2026-03` ends with March. An event known to the month stands in the middle of that month.
+
+A period is drawn as a bar with its text underneath, so that a short one reads as well as a long one.
+
+`section "…" { … }` gathers entries in rows of their own, beside their title and on the same scale.
+
+The scale is always proportional to time, and its graduations, from one minute to a thousand years, follow the span. When everything
+that matters fits in a corner of it, the empty stretch that takes most of the room is cut: the line is open there, with the length
+of what is left out, and the scale is the same on both sides.
+
+The dates decide where everything goes: a timeline has no links, no groups and no `grid`.
