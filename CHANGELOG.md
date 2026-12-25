@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/hector-lachambre/trame/compare/v0.4.1...v0.4.2) (2026-12-25)
+
+### Bug Fixes
+
+* **delta:** draw the sign of a link without a text on the link itself ([a3ece63](https://github.com/hector-lachambre/trame/commit/a3ece63e74b0f1a4ad2ad7c567dab35db4f75f3d))
+* **icons:** find the AWS services by their full name ([73326ce](https://github.com/hector-lachambre/trame/commit/73326ce752257597b4c81358586a34438c52ba57))
+
 ## [0.4.1](https://github.com/hector-lachambre/trame/compare/v0.4.0...v0.4.1) (2026-12-25)
 
 ### Bug Fixes
