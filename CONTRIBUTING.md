@@ -24,6 +24,9 @@ The VS Code extension is a thin client: what it says about a source comes from [
 same grammars, so a new kind has its completions without a change there. `editors/vscode/package.sh linux-x64 target/release/trame`
 packages it.
 
+A built-in icon is a file of [assets/icons/](assets/icons): one stroke of 1.75 on a grid of 24, without a colour. Add its name to
+[src/icons.rs](src/icons.rs) and to [docs/images/icons.trame](docs/images/icons.trame), then build this sheet in both themes.
+
 The logo is in [assets/brand/](assets/brand). `editors/vscode/icon.png` is its `icon.svg` at 256 pixels, and `editors/vscode/file.svg`
 the same mark on a grid of 16.
 `social-preview.png` is uploaded by hand in the settings of the GitHub repository.

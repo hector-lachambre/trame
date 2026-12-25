@@ -31,6 +31,22 @@ fn assert_up_to_date(path: &Path) {
     }
 }
 
+/// The sheet of the documentation shows each built-in icon with its own name, in both themes.
+#[test]
+fn the_sheet_of_icons_is_complete() {
+    let sheet = Path::new("docs/images/icons.trame");
+    assert_up_to_date(sheet);
+    let source = std::fs::read_to_string(sheet).unwrap();
+    let names = trame::icon_names(false, "");
+    for name in &names {
+        assert!(source.contains(&format!("\"{name}\" [icon: {name}]")), "`{name}` is not on the sheet");
+    }
+    assert_eq!(source.matches("[icon: ").count(), names.len());
+    let dark = Options { theme: Some("dark".to_owned()), ..Options::default() };
+    let expected = std::fs::read_to_string("docs/images/dark/icons.svg").unwrap();
+    assert!(compile(&source, Path::new("docs/images"), &dark).unwrap().svg == expected, "the dark sheet has changed");
+}
+
 /// One test for each part, so that they run side by side.
 macro_rules! parts {
     ($($name:ident: $part:expr),*) => {
