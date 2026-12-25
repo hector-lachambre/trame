@@ -318,3 +318,20 @@ fn random_timelines_are_clean() {
 fn the_same_source_gives_the_same_bytes() {
     (0..10).for_each(|seed| assert_eq!(svg(&random_timeline(seed)), svg(&random_timeline(seed))));
 }
+
+/// Three days on the scale of a year: the bar is centred on them, and never higher than wide.
+#[test]
+fn a_short_period_is_not_drawn_as_an_event() {
+    for options in ["", " [highlight]"] {
+        let source = format!(
+            "timeline \"T\"\nevent 2026-01-01 \"A\"\nperiod 2026-07-02..2026-07-04 \"B\"{options}\nevent 2026-12-31 \"C\""
+        );
+        let svg = compile(&source, Path::new("."), &Options::default()).unwrap().svg;
+        let size = |line: &str, name: &str| -> Option<f64> {
+            line.split_once(&format!(" {name}=\""))?.1.split_once('"')?.0.parse().ok()
+        };
+        let bars = svg.lines().filter(|line| line.starts_with("<rect") && line.contains("rx=\"3\""));
+        let sizes: Vec<_> = bars.filter_map(|bar| Some((size(bar, "width")?, size(bar, "height")?))).collect();
+        assert_eq!(sizes, [if options.is_empty() { (10.0, 10.0) } else { (14.0, 14.0) }], "{svg}");
+    }
+}

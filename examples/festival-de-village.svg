@@ -47,9 +47,9 @@
 <rect x="640.2" y="513" width="12" height="12" rx="6" fill="#3E536B"/>
 <text x="764.2" y="489.84" font-size="19" font-weight="600" fill="#15253B">Ouverture de la billetterie</text>
 <text x="658.2" y="489.84" font-size="17" font-weight="500" fill="#394E64">12 avr. 2027</text>
-<rect x="829.67" y="541" width="4" height="14" rx="2" fill="#244EDD"/>
-<text x="829.67" y="578.84" font-size="19" font-weight="600" fill="#244EDD">Festival</text>
-<text x="908.46" y="578.84" font-size="17" font-weight="500" fill="#394E64">2 au 4 juil. 2027</text>
+<rect x="824.06" y="541" width="14" height="14" rx="3" fill="#244EDD"/>
+<text x="824.06" y="578.84" font-size="19" font-weight="600" fill="#244EDD">Festival</text>
+<text x="902.84" y="578.84" font-size="17" font-weight="500" fill="#394E64">2 au 4 juil. 2027</text>
 <path d="M48 612H1152" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="48" y="657" font-size="21" font-weight="600" fill="#15253B">Clôture</text>
 <path d="M210 728H1152" fill="none" stroke="#91A5BA" stroke-width="2"/>
