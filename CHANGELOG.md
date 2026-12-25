@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/hector-lachambre/trame/compare/v0.12.2...v0.13.0) (2026-12-25)
+
+### Features
+
+* **git-graph:** lay the branches out like a branching strategy ([22d4930](https://github.com/hector-lachambre/trame/commit/22d493031ca31026dd654bd016bbedc7504526d9))
+
+### Bug Fixes
+
+* **processes:** keep a single line on each vertex of a decision ([46d779b](https://github.com/hector-lachambre/trame/commit/46d779bb7299aa565a4032e16e6f76ac7d35f5cc))
+
 ## [0.12.2](https://github.com/hector-lachambre/trame/compare/v0.12.1...v0.12.2) (2026-12-25)
 
 ### Bug Fixes
