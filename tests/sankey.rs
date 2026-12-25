@@ -50,7 +50,7 @@ fn a_flow_has_two_ends_and_a_quantity() {
     assert_error(&flow("a -> b 0.1234567"), 5, "too many digits", "unit");
     assert_error(&flow("a -> b 1234567890123"), 5, "too many digits", "unit");
     assert_error(&flow("a -> b 12 \"rent\""), 5, "has no text", "nodes");
-    assert_error(&flow("a -> b 12 [highlight]"), 5, "`highlight` is not an option of a link", "none");
+    assert_error(&flow("a -> b 12 [highlight]"), 5, "`highlight` is not an option of a link", "takes no option");
     assert_error(&flow("a -> b, c 12"), 5, "a single target", "one line for each");
     assert_error(&flow("a, b -> c 12"), 5, "a single source", "one line for each");
     assert_error(&flow("a ..> b 12"), 5, "expected `->`", "one way");
