@@ -247,6 +247,9 @@ impl Builder {
         if self.grammar.options.iter().any(|choice| choice.name == word) || word == "legend" {
             return error.help(format!("the options of the diagram go on its first line: `{kind} \"…\" [{word}: …]`"));
         }
+        if word == "title" {
+            return error.help(format!("the title goes on the first line: `{kind} \"…\"`"));
+        }
         if word == grammar::HIGHLIGHT.name {
             return error.help("it is an option of the element: `[highlight]`");
         }

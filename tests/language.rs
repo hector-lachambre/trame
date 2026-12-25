@@ -48,6 +48,7 @@ fn the_words_of_other_tools_lead_to_the_right_ones() {
         ("flowchart", "end closed", "write `event`"),
         ("entities", "table orders", "write `entity`"),
         ("aws", "database orders", "`service orders [icon: aws/dynamodb]`"),
+        ("gantt", "title Roadmap", "`gantt \"…\"`"),
         // Nothing here says the same: the message lists what this kind has.
         ("states", "database orders", "`state`"),
     ];
@@ -83,6 +84,24 @@ fn the_arrows_of_other_tools_lead_to_the_right_words() {
     }
     let names = "classes \"T\"\nclass o\nclass order\no--order\n";
     assert!(!compile(names, Path::new("."), &options).is_err_and(|error| error.message.contains("--o")));
+}
+
+#[test]
+fn a_character_of_another_tool_is_explained() {
+    for (line, character, help) in [
+        ("service a 'Web shop'", "'", "straight double quotes"),
+        ("service a “Web shop”", "“", "straight double quotes"),
+        ("service a;", ";", "the end of its line"),
+        ("// a note", "/", "starts with `#`"),
+        ("%% a note", "%", "starts with `#`"),
+        ("service a [icon=lock]", "=", "`[icon: lock]`"),
+        ("a => b", "=", "`->`"),
+        ("a → b", "→", "`->`"),
+        ("a ->|yes| b", "|", "`a -> b \"…\"`"),
+    ] {
+        let source = format!("architecture \"T\"\n{line}");
+        assert_error(&source, 2, &format!("unexpected character `{character}`"), help);
+    }
 }
 
 #[test]
