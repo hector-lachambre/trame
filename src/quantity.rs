@@ -99,6 +99,13 @@ mod tests {
     }
 
     #[test]
+    fn a_quantity_can_be_as_long_as_the_message_says() {
+        let longest = quantity("999999999999.999999").unwrap();
+        assert_eq!(longest.source(), "999999999999.999999");
+        assert_eq!(quantity("12.5").unwrap().value(), 12.5);
+    }
+
+    #[test]
     fn only_plain_numbers_are_quantities() {
         for word in ["", ".5", "5.", "1e3", "46k", "1.2.3", "1_000", "0.0000001", "1234567890123"] {
             assert!(quantity(word).is_err(), "{word}");
