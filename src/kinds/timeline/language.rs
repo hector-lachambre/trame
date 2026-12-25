@@ -10,6 +10,7 @@ use crate::source::{Choice, Statement, Token, Words};
 const OPTIONS: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 
 pub const GRAMMAR: Grammar = Grammar {
+    aliases: &["roadmap", "gantt"],
     options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
         dated("event", |builder, statement| entry(builder, Role::Event, statement)),

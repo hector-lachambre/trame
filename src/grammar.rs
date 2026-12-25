@@ -26,9 +26,40 @@ pub const DELTA: Choice = Choice::flag("delta");
 /// Numbers the steps or the links, whichever the kind has.
 pub const NUMBERED: Choice = Choice::flag("numbered");
 
+/// Words of other tools, and the statement that says the same here.
+const SYNONYMS: [(&str, &str); 20] = [
+    ("actor", "person"),
+    ("api", "service"),
+    ("bucket", "store"),
+    ("cache", "store"),
+    ("cluster", "group"),
+    ("component", "service"),
+    ("condition", "decision"),
+    ("database", "store"),
+    ("datastore", "store"),
+    ("db", "store"),
+    ("node", "service"),
+    ("participant", "service"),
+    ("process", "step"),
+    ("server", "service"),
+    ("subgraph", "group"),
+    ("system", "service"),
+    ("table", "entity"),
+    ("task", "step"),
+    ("topic", "queue"),
+    ("user", "person"),
+];
+
+/// The statement that people may look for under `word`.
+pub fn synonym(word: &str) -> Option<&'static str> {
+    SYNONYMS.iter().find(|(known, _)| *known == word).map(|(_, statement)| *statement)
+}
+
 /// The language of a kind.
 #[derive(Debug)]
 pub struct Grammar {
+    /// Other names of the kind, in lower case and without hyphens, that lead to it in a message.
+    pub aliases: &'static [&'static str],
     /// The options of the diagram itself, on its first line.
     pub options: &'static [Choice<'static>],
     pub keywords: &'static [&'static [Keyword]],
@@ -159,6 +190,7 @@ pub const PHASE: Keyword = Keyword { names: Names::Lists, ..own("phase", &[], pa
 impl Grammar {
     /// Elements in groups and links between them, on which a kind builds its own.
     pub const GRAPH: Grammar = Grammar {
+        aliases: &[],
         options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
         keywords: &[],
         link: Some((parser::link, &[])),

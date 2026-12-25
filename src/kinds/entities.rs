@@ -36,6 +36,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
+    aliases: &["er", "erd", "erdiagram", "entity", "datamodel", "database"],
     options: &[DELTA, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[own("entity", &[DESCRIPTION, HIGHLIGHT], entity), GROUP, GRID]],
     link: Some((relation, &[])),

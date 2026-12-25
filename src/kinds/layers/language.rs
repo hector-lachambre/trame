@@ -7,6 +7,7 @@ use crate::parser::Builder;
 use crate::source::Choice;
 
 pub const GRAMMAR: Grammar = Grammar {
+    aliases: &["stack"],
     options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[LAYER, COMPONENT, ACROSS]],
     link: None,

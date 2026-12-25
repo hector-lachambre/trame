@@ -21,7 +21,7 @@ mod swimlane;
 pub mod timeline;
 mod tree;
 
-use crate::diagnostic::{Diagnostic, Result};
+use crate::diagnostic::{Diagnostic, Result, closest};
 use crate::grammar::Grammar;
 use crate::graph::Traits;
 use crate::model::Diagram;
@@ -74,6 +74,15 @@ impl Kind {
     pub fn named(name: &str) -> Option<&'static Kind> {
         ALL.into_iter().find(|kind| kind.name == name)
     }
+
+    /// The kind that the author may have meant: another name for it, or the same one with a typing mistake.
+    pub fn close_to(word: &str) -> Option<&'static Kind> {
+        let known = word.to_lowercase().replace('-', "");
+        let has_alias = |kind: &&Kind| kind.grammar.aliases.contains(&known.as_str());
+        ALL.into_iter()
+            .find(has_alias)
+            .or_else(|| closest(word, ALL.iter().map(|kind| kind.name)).and_then(Kind::named))
+    }
 }
 
 fn unexplained_dashes(diagram: &Diagram) -> Vec<Diagnostic> {
@@ -100,6 +109,17 @@ mod tests {
             } else {
                 found.push((path.display().to_string(), std::fs::read_to_string(&path).unwrap()));
             }
+        }
+    }
+
+    /// Another name leads to one kind only, and is written as `Kind::close_to` reads it.
+    #[test]
+    fn the_other_names_are_not_ambiguous() {
+        let mut known: Vec<String> = ALL.iter().map(|kind| kind.name.replace('-', "")).collect();
+        for alias in ALL.iter().flat_map(|kind| kind.grammar.aliases) {
+            assert_eq!(alias.to_lowercase().replace('-', ""), *alias);
+            assert!(!known.iter().any(|name| name == alias), "{alias} is there twice");
+            known.push((*alias).to_owned());
         }
     }
 

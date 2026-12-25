@@ -27,6 +27,34 @@ fn a_typo_is_suggested() {
 }
 
 #[test]
+fn the_words_of_other_tools_lead_to_the_right_ones() {
+    let kinds = [
+        ("graph TD", "`flowchart \"…\"`"),
+        ("erDiagram", "`entities \"…\"`"),
+        ("stateDiagram-v2", "`states \"…\"`"),
+        ("sequenceDiagram", "`sequence \"…\"`"),
+        ("gitGraph", "`git-graph \"…\"`"),
+        ("state \"T\"", "`states \"…\"`"),
+        ("flowchrt \"T\"", "`flowchart \"…\"`"),
+    ];
+    for (source, help) in kinds {
+        assert_error(source, 1, "is not a kind of diagram", help);
+    }
+    let statements = [
+        ("architecture", "database orders", "write `store`"),
+        ("architecture", "subgraph platform", "write `group`"),
+        ("flowchart", "process pay", "write `step`"),
+        ("entities", "table orders", "write `entity`"),
+        ("aws", "database orders", "`service orders [icon: aws/dynamodb]`"),
+        // Nothing here says the same: the message lists what this kind has.
+        ("states", "database orders", "`state`"),
+    ];
+    for (kind, line, help) in statements {
+        assert_error(&format!("{kind} \"T\"\n{line}"), 2, "is not a statement", help);
+    }
+}
+
+#[test]
 fn structural_mistakes_are_refused() {
     let start = "architecture \"T\"\n";
     assert_error("service api", 1, "not a kind of diagram", "`flowchart`");

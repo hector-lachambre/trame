@@ -14,6 +14,7 @@ const AT: Choice = Choice::one_of("at", &["top-left", "top-right", "bottom-left"
 const HIGHEST: f64 = 100.0;
 
 pub const GRAMMAR: Grammar = Grammar {
+    aliases: &["quadrantchart", "matrix"],
     options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
         own("axis", &[FROM, TO], axis),

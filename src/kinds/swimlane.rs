@@ -24,6 +24,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
+    aliases: &["bpmn", "swimlanes"],
     // Its links always have right angles.
     options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[STEP, DECISION, EVENT, STORE, LANE, PHASE, GRID]],

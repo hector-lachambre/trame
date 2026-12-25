@@ -17,6 +17,7 @@ pub static KIND: Kind = Kind {
 };
 
 const GRAMMAR: Grammar = Grammar {
+    aliases: &["cloud"],
     // The colours of AWS already tell the services apart, so nothing is highlighted.
     options: &[DELTA, NUMBERED, SUBTITLE, THEME, LINKS, LEGEND_DASHED],
     keywords: &[
