@@ -8,10 +8,10 @@
 <path d="M48 640H288V768H72a24 24 0 0 1 -24 -24V640Z" fill="#D9E5F0"/>
 <path d="M48 512H288V640H210C192 640 182 654 168 654S144 640 126 640H48V512Z" fill="#E1EAF4"/>
 <path d="M48 384H288V512H210C192 512 182 526 168 526S144 512 126 512H48V384Z" fill="#EAF1F8"/>
-<path d="M48 256H1128V384H210C192 384 182 398 168 398S144 384 126 384H48V256Z" fill="#244EDD"/>
+<path d="M48 256H1128V384H48V256Z" fill="#F3F7FB"/>
+<path d="M48 256H288V384H210C192 384 182 398 168 398S144 384 126 384H48V256Z" fill="#244EDD"/>
 <path d="M72 128H288V256H210C192 256 182 270 168 270S144 256 126 256H48V152a24 24 0 0 1 24 -24Z" fill="#F3F7FB"/>
-<path d="M288 256V384" fill="none" stroke="#ACC0F8" stroke-width="1.5"/>
-<path d="M48 512H126C144 512 154 526 168 526S192 512 210 512H1128M48 640H126C144 640 154 654 168 654S192 640 210 640H1128M288 128V256M1128 128V256M288 384V512M1128 384V512M288 512V640M1128 512V640M288 640V768M1128 640V768" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
+<path d="M288 256H1128M288 384H1128M48 512H126C144 512 154 526 168 526S192 512 210 512H1128M48 640H126C144 640 154 654 168 654S192 640 210 640H1128M288 128V256M1128 128V256M1128 256V384M288 384V512M1128 384V512M288 512V640M1128 512V640M288 640V768M1128 640V768" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <rect x="48" y="128" width="1304" height="640" rx="24" fill="none" stroke="#C6D4E1" stroke-width="1.5"/>
 <text x="168" y="200" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Applications</text>
 <g transform="translate(412 156) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M4 13v8h16v-8M2 9l2-6h16l2 6a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0ZM7 9l1-6m4 6V3m5 6-1-6M9 21v-6h6v6"/></g>
@@ -23,19 +23,19 @@
   <path d="M10 5h4M11 18.75h2"/></g>
 <text x="988" y="222" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Mobile API</text>
 <text x="168" y="332" font-size="22" font-weight="600" fill="#FFFFFF" text-anchor="middle">Shared services</text>
-<g transform="translate(356 284) scale(1.33)" fill="none" stroke="#FFFFFF" stroke-width="1.75"><circle cx="12" cy="7" r="4.25"/>
+<g transform="translate(356 284) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><circle cx="12" cy="7" r="4.25"/>
   <path d="M3.75 21c.25-4.4 3.36-6.75 8.25-6.75s8 2.35 8.25 6.75Z"/></g>
-<text x="372" y="350" font-size="20" font-weight="500" fill="#FFFFFF" text-anchor="middle">Identity</text>
-<g transform="translate(524 284) scale(1.33)" fill="none" stroke="#FFFFFF" stroke-width="1.75"><rect x="1.75" y="4" width="20.5" height="16" rx="3"/>
+<text x="372" y="350" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Identity</text>
+<g transform="translate(524 284) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><rect x="1.75" y="4" width="20.5" height="16" rx="3"/>
   <path d="M1.75 9h20.5M6 15h4"/></g>
-<text x="540" y="350" font-size="20" font-weight="500" fill="#FFFFFF" text-anchor="middle">Payments</text>
-<g transform="translate(692 284) scale(1.33)" fill="none" stroke="#FFFFFF" stroke-width="1.75"><circle cx="10.5" cy="10.5" r="7.5"/>
+<text x="540" y="350" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Payments</text>
+<g transform="translate(692 284) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><circle cx="10.5" cy="10.5" r="7.5"/>
   <path d="m16 16 5.5 5.5"/></g>
-<text x="708" y="350" font-size="20" font-weight="500" fill="#FFFFFF" text-anchor="middle">Search</text>
-<g transform="translate(860 284) scale(1.33)" fill="none" stroke="#FFFFFF" stroke-width="1.75"><path d="M3 17c0-2 2.5-2 2.5-8a6.5 6.5 0 0 1 13 0c0 6 2.5 6 2.5 8ZM9.5 20.5a3 3 0 0 0 5 0"/></g>
-<text x="876" y="350" font-size="20" font-weight="500" fill="#FFFFFF" text-anchor="middle">Notifications</text>
-<g transform="translate(1028 284) scale(1.33)" fill="none" stroke="#FFFFFF" stroke-width="1.75"><path d="M2 6a2.5 2.5 0 0 1 2.5-2.5H9l3 3h7.5A2.5 2.5 0 0 1 22 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5Z"/></g>
-<text x="1044" y="350" font-size="20" font-weight="500" fill="#FFFFFF" text-anchor="middle">Files</text>
+<text x="708" y="350" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Search</text>
+<g transform="translate(860 284) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M3 17c0-2 2.5-2 2.5-8a6.5 6.5 0 0 1 13 0c0 6 2.5 6 2.5 8ZM9.5 20.5a3 3 0 0 0 5 0"/></g>
+<text x="876" y="350" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Notifications</text>
+<g transform="translate(1028 284) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><path d="M2 6a2.5 2.5 0 0 1 2.5-2.5H9l3 3h7.5A2.5 2.5 0 0 1 22 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5Z"/></g>
+<text x="1044" y="350" font-size="20" font-weight="500" fill="#15253B" text-anchor="middle">Files</text>
 <text x="168" y="460" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Runtime</text>
 <g transform="translate(482 412) scale(1.33)" fill="none" stroke="#304961" stroke-width="1.75"><circle cx="12" cy="12" r="7"/>
   <circle cx="12" cy="12" r="2"/>
