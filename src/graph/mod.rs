@@ -427,16 +427,15 @@ fn hugging(layout: &Layout) -> f64 {
     runs.map(|run| sides.iter().flat_map(|sides| sides.windows(2)).map(|side| cost(run, side)).sum::<f64>()).sum()
 }
 
-/// For each link, the groups that hold neither of its ends.
-pub fn foreign_groups(diagram: &Diagram) -> Vec<Vec<GroupId>> {
+/// For each link, the groups that hold this number of its ends.
+pub fn groups_by_ends(diagram: &Diagram, count: usize) -> Vec<Vec<GroupId>> {
     let holds = |group: GroupId, end: Endpoint| match end {
         Endpoint::Node(node) => diagram.group_contains(group, node),
         Endpoint::Group(other) => diagram.ancestors(Some(other)).any(|ancestor| ancestor == group),
     };
-    let foreign = |edge: &Edge| {
-        (0..diagram.groups.len()).filter(|&group| !holds(group, edge.from) && !holds(group, edge.to)).collect()
-    };
-    diagram.edges().map(foreign).collect()
+    let held = |group: GroupId, edge: &Edge| [edge.from, edge.to].iter().filter(|&&end| holds(group, end)).count();
+    let groups = |edge: &Edge| (0..diagram.groups.len()).filter(|&group| held(group, edge) == count).collect();
+    diagram.edges().map(groups).collect()
 }
 
 /// Links past the third one on the same side of an element, for each cell it covers.
@@ -653,6 +652,7 @@ fn place_labels(
         titles: &titles,
         frames: &layout.groups,
         foreign: &needs.foreign_groups,
+        entered: &needs.entered_groups,
         bounds: Rect::new(0.0, 0.0, layout.size.width, layout.size.height),
         between_labels: needs.between_labels,
     };

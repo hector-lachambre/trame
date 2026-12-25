@@ -142,5 +142,7 @@ mod tests {
     #[test]
     fn contrast_follows_wcag() {
         assert!((contrast("#000000", "#FFFFFF").unwrap() - 21.0).abs() < 1e-9);
+        // The darkest colours follow a line, the others a curve.
+        assert!((contrast("#0A0A0A", "#000000").unwrap() - 1.0607).abs() < 1e-4);
     }
 }
