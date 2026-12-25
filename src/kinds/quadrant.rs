@@ -33,6 +33,8 @@ const AXIS_WIDTH: f64 = 2.0;
 /// How far the axes go out of the frame, and the space before the names of their ends.
 const OVERHANG: f64 = 24.0;
 const END_GAP: f64 = 16.0;
+/// From where the body starts to the frame, under a name of one line.
+const UNDER_TITLE: f64 = 56.0;
 /// Clear space around a mark that stands on an axis.
 const CUT: f64 = 4.0;
 /// Less than this between two marks is not worth a piece of the axis.
@@ -196,7 +198,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
 
         let mut canvas = Canvas::new(theme, fonts);
         let (page, top) = canvas.header(diagram, width + 2.0 * (side - MARGIN));
-        let top = top + 40.0 + LABEL.line_height * (up.high.len() - 1) as f64;
+        let top = top + UNDER_TITLE + LABEL.line_height * (up.high.len() - 1) as f64;
         let plot = Plot { frame: Rect::new((page - width) / 2.0, top, width, height), corner };
         settle(&mut marks, &plot);
         for spot in &spots {
