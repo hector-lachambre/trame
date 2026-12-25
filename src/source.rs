@@ -41,6 +41,9 @@ const ARROWS: [(&str, bool, bool); 4] =
 /// Mermaid draws `-->` as a solid line, so accepting it as a dashed one would mislead.
 const REFUSED_ARROWS: [(&str, &str); 3] = [("<-->", "<..>"), ("-->", "..>"), ("<--", "..>")];
 
+/// Blocks inside each other. Every level is read by a call inside another one.
+pub const DEEPEST: usize = 32;
+
 /// Separates the cases of a block: `alt "…" { … } else "…" { … }`.
 pub const ELSE: &str = "else";
 /// Opens a part of a diagram that is read in order.
@@ -127,7 +130,7 @@ pub fn read(source: &str) -> Result<Vec<Statement>> {
             fonts.check(text).map_err(|error| Diagnostic { span: Some(*span), ..error })?;
         }
     }
-    let mut reader = Reader { tokens, position: 0 };
+    let mut reader = Reader { tokens, position: 0, depth: 0 };
     let statements = reader.statements()?;
     match reader.next() {
         Some((_, span)) => Err(Diagnostic::at(span, "there is nothing to close here").help("remove this `}`")),
@@ -284,6 +287,8 @@ fn is_time(chars: &[char], at: usize) -> bool {
 struct Reader {
     tokens: Vec<Spanned>,
     position: usize,
+    /// Blocks that are open.
+    depth: usize,
 }
 
 impl Reader {
@@ -348,7 +353,13 @@ impl Reader {
     }
 
     fn block(&mut self, opened: Span) -> Result<Vec<Statement>> {
+        if self.depth == DEEPEST {
+            return Err(Diagnostic::at(opened, format!("this is inside {DEEPEST} other blocks"))
+                .help("no drawing shows so many levels: split it into several diagrams"));
+        }
+        self.depth += 1;
         let block = self.statements()?;
+        self.depth -= 1;
         if self.take(&Token::CloseBrace) {
             return Ok(block);
         }
