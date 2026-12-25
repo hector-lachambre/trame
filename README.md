@@ -106,7 +106,8 @@ It also writes `photo-sharing.trame.lock`, which holds the composition. Commit i
 
 ## Kinds of diagrams
 
-The first word of a source is the kind of its diagram. Each page has a drawing and a source to copy.
+The first word of a source is the kind of its diagram. Each page has a drawing and a source to copy, and
+[one page](docs/kinds/README.md) shows a drawing of every kind.
 
 | Kind | Shows |
 |---|---|

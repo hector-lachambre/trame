@@ -13,8 +13,8 @@ cargo run -- build examples/order-processing.trame --theme dark --out docs/image
 
 Each kind is a module of [src/kinds/](src/kinds/mod.rs): its language (`Grammar`) and what the engine can do for it (`Traits`).
 The rest of the compiler reads both and never asks which kind it draws, which a test checks. To add a kind, write its module,
-add it to `ALL`, and give it a page in [docs/kinds/](docs/kinds), with a drawing and a source to copy, and a row in the table of the
-[README](README.md#kinds-of-diagrams).
+add it to `ALL`, and give it a page in [docs/kinds/](docs/kinds), with a drawing and a source to copy, a row in the table of the
+[README](README.md#kinds-of-diagrams) and its drawing among [the others](docs/kinds/README.md).
 
 Every push to `main` that adds a feature, fixes a bug or breaks something makes a release: once the tests pass, the
 [workflow](.github/workflows/ci.yml) reads the [Conventional Commits](https://www.conventionalcommits.org), sets the version, writes
