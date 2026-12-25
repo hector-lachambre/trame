@@ -5,6 +5,7 @@ use super::layout::Frames;
 use super::place::hubs;
 use crate::geometry::Size;
 use crate::model::{Diagram, Node, Tip};
+use crate::shapes::is_stretchable;
 
 /// The way a diagram is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +113,10 @@ pub struct Profile {
     pub alike_groups: bool,
 }
 
+/// Cost of each column that an element covers past its first one, even with room to spare: the size of a box tells how much
+/// it matters. A shape that a long side distorts pays more.
+const STRETCH: f64 = 4.0;
+const DISTORTION: f64 = 18.0;
 /// Elements from which a diagram needs a whole page.
 const LARGE: usize = 20;
 
@@ -142,7 +147,8 @@ impl Profile {
 
     /// Cost of each column that an element covers past its first one. The highlighted one deserves its size.
     pub fn widening(&self, node: &Node) -> f64 {
-        if node.highlighted { self.width / 4.0 } else { self.width }
+        let width = if node.highlighted { self.width / 4.0 } else { self.width };
+        width + if is_stretchable(node) { STRETCH } else { DISTORTION }
     }
 
     pub fn of(diagram: &Diagram) -> Self {

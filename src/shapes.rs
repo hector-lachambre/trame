@@ -88,6 +88,11 @@ pub fn keeps_own_size(node: &Node) -> bool {
         || node.role.is_disc()
 }
 
+/// Whether an element can cover several cells and still look like what it is. A long cylinder no longer reads as one.
+pub fn is_stretchable(node: &Node) -> bool {
+    !matches!(node.role, Role::Store | Role::Queue)
+}
+
 /// The empty part of an element above what is drawn: an icon has its text under it, and its box is as tall on both sides.
 pub fn headroom(node: &Node, size: Size) -> f64 {
     if node.role == Role::Icon { (size.height - ICON) / 2.0 } else { 0.0 }

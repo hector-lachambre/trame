@@ -4,7 +4,7 @@ Services, stores and queues, what they send to each other, and the groups they b
 
 | Kind | Elements | Composition |
 |---|---|---|
-| `architecture` | `service`, `store`, `queue`, `person`, `external` | Groups as bands, wide elements above what they lead to |
+| `architecture` | `service`, `store`, `queue`, `person`, `external` | Groups as bands, wide elements above what they lead to, a `store` or a `queue` only when it saves several turns |
 
 ![Order processing](../../examples/order-processing.svg)
 
