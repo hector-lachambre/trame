@@ -474,7 +474,19 @@ impl<'a> Dimensioner<'a> {
                 };
                 let width = extent(cells.x, &x, own.width, cell.width);
                 let height = extent(cells.y, &y, own.height, cell.height);
-                let center = cell.center();
+                // In the middle of several cells, an element that keeps its own size stands on the track of its links.
+                let middle =
+                    |range: Range, axis: &Axis, placed: &[Placed], tracks: &[Vec<usize>], slack: &[[f64; 2]]| {
+                        lane_position(axis, range.middle(), placed, tracks, &offsets, slack)
+                    };
+                let is_centered = |range: Range| self.needs.own_size[node] && range.first < range.last;
+                let mut center = cell.center();
+                if is_centered(cells.x) {
+                    center.x = middle(cells.x, &self.grid.x, &x, &self.columns, &slack.x);
+                }
+                if is_centered(cells.y) {
+                    center.y = middle(cells.y, &self.grid.y, &y, &self.rows, &slack.y);
+                }
                 Rect::new(center.x - width / 2.0, center.y - height / 2.0, width, height)
             })
             .collect();
@@ -651,8 +663,18 @@ impl<'a> Dimensioner<'a> {
             *size = size.max(boxes[track]);
         }
         let stretched = self.needs.nodes.iter().enumerate().filter(|(n, _)| own_cell(*n).is_none());
-        let mut wide: Vec<(Range, f64)> =
-            stretched.map(|(n, need)| (range(self.grid.nodes[n]), extent(*need))).collect();
+        let widened = |(node, need): (usize, &Size)| {
+            let range = range(self.grid.nodes[node]);
+            if !self.needs.own_size[node] {
+                return (range, extent(*need));
+            }
+            // Links go down in the middle of the outer cells, then turn towards the element.
+            let within = sizes[range.first + 1..range.last].iter().sum::<f64>();
+            let between = within + (sizes[range.first] + sizes[range.last]) / 2.0;
+            let missing = (extent(*need) + 2.0 * RUN - between).max(0.0);
+            (range, sizes[range.first..=range.last].iter().sum::<f64>() + 2.0 * missing)
+        };
+        let mut wide: Vec<(Range, f64)> = stretched.map(widened).collect();
         if horizontal {
             let titles = self.needs.group_titles.iter().enumerate();
             wide.extend(titles.map(|(g, title)| {

@@ -7,7 +7,7 @@ use crate::delta;
 use crate::geometry::{Point, Rect, Size, crossing, length};
 use crate::label;
 use crate::loops;
-use crate::model::{Change, Diagram, Edge, Endpoint, Node, Role};
+use crate::model::{Change, Diagram, Edge, Node, Role};
 use crate::numbers;
 use crate::phases::Brackets;
 use crate::pool;
@@ -130,7 +130,7 @@ pub fn render(diagram: &Diagram, drawing: &Drawing, contents: &[Content], theme:
         }
         let paint = if is_delta { delta::paint(node, theme) } else { Paint::of(node, theme) };
         shape(&mut canvas, node, *rect, &paint);
-        if is_final(diagram, node) {
+        if node.role == Role::Event && diagram.is_final(id) {
             let inner = rect.inflate(-6.0);
             let color = if node.highlighted { &theme.on_accent } else { paint.line };
             canvas.rect(inner, inner.height / 2.0, "none", Some((color, OUTLINE_WIDTH)));
@@ -353,14 +353,6 @@ fn shape(canvas: &mut Canvas, node: &Node, rect: Rect, paint: &Paint) {
         Role::Icon | Role::Start | Role::End => {}
         _ => canvas.rect(rect, shapes::corner_radius(node.role, rect), fill, stroke),
     }
-}
-
-/// An event the flow ends on.
-fn is_final(diagram: &Diagram, node: &Node) -> bool {
-    let is_node = |end: Endpoint| matches!(end, Endpoint::Node(n) if diagram.nodes[n].name == node.name);
-    node.role == Role::Event
-        && diagram.edges().any(|edge| is_node(edge.to))
-        && !diagram.edges().any(|edge| is_node(edge.from))
 }
 
 /// A diamond with rounded corners, drawn from one quadrant mirrored three times.
