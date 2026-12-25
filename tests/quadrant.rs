@@ -104,8 +104,8 @@ fn marks(svg: &str) -> ([f64; 4], Vec<(f64, f64, f64)>) {
 fn the_marks_follow_the_reference_drawing() {
     let example = std::fs::read_to_string("examples/quarterly-priorities.trame").unwrap();
     let (frame, marks) = marks(&svg(&example));
-    assert_eq!(frame, [184.0, 168.0, 1136.0, 640.0]);
-    for (mark, wanted) in [(0, (451.84, 334.4, 7.0)), (3, (526.88, 296.0, 9.0)), (13, (1212.96, 684.8, 7.0))] {
+    assert_eq!(frame, [184.0, 184.0, 1136.0, 640.0]);
+    for (mark, wanted) in [(0, (451.84, 350.4, 7.0)), (3, (526.88, 312.0, 9.0)), (13, (1212.96, 700.8, 7.0))] {
         let (x, y, radius) = marks[mark];
         assert!((x - wanted.0).abs() < 0.02 && (y - wanted.1).abs() < 0.02, "{x} {y}");
         assert_eq!(radius, wanted.2);

@@ -16,10 +16,10 @@
 <path d="M625 1112L720 1112" fill="none" stroke="#3E536B" stroke-width="2.75"/>
 <rect x="48" y="644" width="240" height="96" rx="20" fill="#244EDD" stroke="#244EDD" stroke-width="1.75"/>
 <text x="168" y="687" font-size="24" font-weight="600" fill="#FFFFFF" text-anchor="middle">New warehouse</text>
-<text x="168" y="715" font-size="20" font-weight="400" fill="#F3F6FF" text-anchor="middle">opens on 1 June</text>
+<text x="168" y="715" font-size="18" font-weight="400" fill="#F3F6FF" text-anchor="middle">opens on 1 June</text>
 <rect x="400" y="228" width="224" height="88" rx="20" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="512" y="267" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Site</text>
-<text x="512" y="294" font-size="20" font-weight="400" fill="#394E64" text-anchor="middle">Facilities</text>
+<text x="512" y="294" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">Facilities</text>
 <text x="736" y="183" font-size="20" font-weight="500" fill="#15253B">Sign the lease</text>
 <rect x="736" y="240" width="192" height="64" rx="16" fill="#FFFFFF" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="832" y="280" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Permits</text>
@@ -28,7 +28,7 @@
 <text x="736" y="375" font-size="20" font-weight="500" fill="#15253B">Racking and conveyors</text>
 <rect x="400" y="648" width="224" height="88" rx="20" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="512" y="687" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Systems</text>
-<text x="512" y="714" font-size="20" font-weight="400" fill="#394E64" text-anchor="middle">IT</text>
+<text x="512" y="714" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">IT</text>
 <rect x="736" y="536" width="192" height="96" rx="16" fill="#FFFFFF" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="832" y="578" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Warehouse</text>
 <text x="832" y="606" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">management</text>
@@ -44,11 +44,11 @@
 <text x="736" y="807" font-size="20" font-weight="500" fill="#15253B">Network and scanners</text>
 <rect x="400" y="940" width="224" height="88" rx="20" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="512" y="979" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Team</text>
-<text x="512" y="1006" font-size="20" font-weight="400" fill="#394E64" text-anchor="middle">Human resources</text>
+<text x="512" y="1006" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">Human resources</text>
 <text x="736" y="967" font-size="20" font-weight="500" fill="#15253B">Hire 24 operators</text>
 <text x="736" y="1015" font-size="20" font-weight="500" fill="#15253B">Safety training</text>
 <rect x="400" y="1068" width="224" height="88" rx="20" fill="#E6EEF6" stroke="#91A5BA" stroke-width="1.75"/>
 <text x="512" y="1107" font-size="22" font-weight="600" fill="#15253B" text-anchor="middle">Launch</text>
-<text x="512" y="1134" font-size="20" font-weight="400" fill="#394E64" text-anchor="middle">Operations</text>
+<text x="512" y="1134" font-size="18" font-weight="400" fill="#394E64" text-anchor="middle">Operations</text>
 <text x="736" y="1119" font-size="20" font-weight="500" fill="#15253B">Two-week pilot</text>
 </svg>

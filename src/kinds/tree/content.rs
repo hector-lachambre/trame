@@ -8,12 +8,11 @@ use crate::kinds::nesting::Nesting;
 use crate::model::{Change, Node};
 use crate::shapes::{Paint, ceil8};
 use crate::svg::{Anchor, Canvas};
-use crate::text::{Fonts, GROUP_TITLE, NAME, SUBTITLE, Style, Weight};
+use crate::text::{DESCRIPTION, Fonts, GROUP_TITLE, NAME, Style, Weight};
 
 const ROOT_NAME: Style = Style { size: 24.0, weight: Weight::SemiBold, line_height: 32.0 };
 /// The names of a column are close to each other, and lighter.
 const COLUMN_NAME: Style = Style { size: 20.0, weight: Weight::Medium, line_height: 28.0 };
-const DESCRIPTION: Style = Style { line_height: 24.0, ..SUBTITLE };
 /// Between the baselines of a name and of its description, for the root then for the others.
 const ROOT_DROP: f64 = 28.0;
 const DROP: f64 = 27.0;
