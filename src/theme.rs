@@ -132,6 +132,14 @@ mod tests {
     }
 
     #[test]
+    fn the_deepest_groups_share_the_last_colour() {
+        let theme = Theme::load("light", Path::new(".")).unwrap();
+        let last = theme.groups.len() - 1;
+        assert_eq!(theme.group(last), theme.groups[last]);
+        assert_eq!(theme.group(last + 1), theme.groups[last]);
+    }
+
+    #[test]
     fn contrast_follows_wcag() {
         assert!((contrast("#000000", "#FFFFFF").unwrap() - 21.0).abs() < 1e-9);
     }
