@@ -1,0 +1,27 @@
+quadrant "What to build next quarter"
+
+axis effort [from: "Low effort", to: "High effort"]
+axis value  [from: "Low value", to: "High value"]
+
+quarter first "Do first" [at: top-left]
+quarter plan             [at: top-right]
+quarter fill-in          [at: bottom-left]
+quarter drop             [at: bottom-right]
+
+item order-tracking  [effort: 22, value: 82]
+item stock-alerts    [effort: 18, value: 75]
+item saved-carts     [effort: 22, value: 67]
+item guest-checkout  [effort: 29, value: 90, highlight]
+item address-lookup  [effort: 29, value: 75]
+item delivery-dates  [effort: 26, value: 66]
+
+item returns-portal        [effort: 58, value: 92]
+item stock-by-store        [effort: 94, value: 78]
+item retry-failed-payments [effort: 67, value: 60]
+
+item wishlists                   [effort: 5, value: 36]
+item find-orders-by-phone-number [effort: 43, value: 23]
+item gift-wrapping               [effort: 13, value: 6]
+
+item live-chat            [effort: 60, value: 31]
+item virtual-fitting-room [effort: 93, value: 9]

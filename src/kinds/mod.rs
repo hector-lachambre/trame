@@ -12,6 +12,7 @@ pub mod git_graph;
 mod layers;
 mod mindmap;
 mod nesting;
+pub mod quadrant;
 mod sankey;
 mod sequence;
 mod states;
@@ -19,14 +20,14 @@ mod swimlane;
 pub mod timeline;
 mod tree;
 
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Diagnostic, Result};
 use crate::grammar::Grammar;
 use crate::graph::Traits;
 use crate::model::Diagram;
 use crate::text::Fonts;
 use crate::theme::Theme;
 
-pub static ALL: [&Kind; 13] = [
+pub static ALL: [&Kind; 14] = [
     &architecture::KIND,
     &flowchart::KIND,
     &aws::KIND,
@@ -40,7 +41,11 @@ pub static ALL: [&Kind; 13] = [
     &sankey::KIND,
     &tree::KIND,
     &mindmap::KIND,
+    &quadrant::KIND,
 ];
+
+/// Draws a whole diagram.
+pub type Render = fn(&Diagram, &Theme, &Fonts) -> Result<String>;
 
 /// What a diagram is about. Each kind has its vocabulary, its look and its idea of a good composition.
 #[derive(Debug)]
@@ -48,8 +53,8 @@ pub struct Kind {
     pub name: &'static str,
     pub grammar: Grammar,
     pub traits: Traits,
-    /// Draws the whole diagram, for a kind that leaves nothing to compose.
-    pub render: Option<fn(&Diagram, &Theme, &Fonts) -> String>,
+    /// For a kind that leaves nothing to compose.
+    pub render: Option<Render>,
     /// What compiles, but may confuse the reader.
     pub warnings: fn(&Diagram) -> Vec<Diagnostic>,
 }

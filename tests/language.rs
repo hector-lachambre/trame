@@ -374,7 +374,7 @@ fn what_is_in_the_wrong_place_is_explained() {
         "`subtitle` is not",
         "first line: `architecture \"…\" [subtitle: …]`",
     );
-    assert_error("architecture \"T\" [links: wavy]\nservice a", 1, "links cannot be `wavy`", "`curved`");
+    assert_error("architecture \"T\" [links: wavy]\nservice a", 1, "`links` cannot be `wavy`", "`curved`");
     assert_error("architecture \"T\"\nservice a\ngrid", 3, "expected `{` and the rows of the grid", "");
     let inside = "architecture \"T\"\ngroup g {\nservice a\nservice b\n}\nservice c\ngrid {\na c b\n}";
     assert_error(inside, 2, "`c` sits inside the frame of `g`", "a block of cells of their own");

@@ -122,7 +122,11 @@ impl Fonts {
     /// Breaks a text at its spaces: as few lines as possible, then lines as even as possible. A number stays with its unit
     /// when that takes no more lines.
     pub fn wrap(&self, text: &str, style: Style, limit: f64) -> Vec<String> {
-        let words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
+        let words: Vec<String> = text
+            .split(|c: char| c.is_whitespace() && c != '\u{a0}')
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect();
         let (whole, usual) =
             (self.even_lines(&with_units(&words), style, limit), self.even_lines(&words, style, limit));
         let fits = whole.len() <= usual.len() && self.widest(&whole, style) <= limit;

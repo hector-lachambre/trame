@@ -130,9 +130,14 @@ pub fn measure(node: &Node, tightness: f64, text_limit: f64, fonts: &Fonts) -> C
         Role::Entity if table::is_table(node) => table::measure(node, fonts),
         // With or without a description, states weigh the same.
         Role::State => boxed(Size { width: narrowest, height: height.max(88.0) }, 20.0),
-        Role::Service | Role::Step | Role::Person | Role::External | Role::Entity | Role::Period | Role::Component => {
-            boxed(Size { width: narrowest, height }, 20.0)
-        }
+        Role::Service
+        | Role::Step
+        | Role::Person
+        | Role::External
+        | Role::Entity
+        | Role::Period
+        | Role::Component
+        | Role::Item => boxed(Size { width: narrowest, height }, 20.0),
         Role::Queue => boxed(Size { width: narrowest, height }, 40.0),
         Role::Event => boxed(Size { width: 144.0, height: if description.is_empty() { 64.0 } else { 88.0 } }, 40.0),
         Role::Start | Role::End => unreachable!("a disc has no text"),

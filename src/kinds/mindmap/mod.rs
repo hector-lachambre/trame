@@ -11,6 +11,7 @@ mod subject;
 
 use super::Kind;
 use super::nesting::{Nesting, check_titles};
+use crate::diagnostic::Result;
 use crate::grammar::*;
 use crate::model::{Diagram, Role};
 use crate::svg::Canvas;
@@ -41,7 +42,7 @@ const GRAMMAR: Grammar = Grammar {
 const LINE_LENGTHS: [f64; 4] = [1.0, 0.875, 0.75, 0.625];
 const FIRST_LENGTHS: usize = 2;
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let nesting = Nesting::new(&diagram.nodes);
     let subject = Subject::new(diagram, fonts);
     let attempt = |length: &f64| {
@@ -67,5 +68,5 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
     for (idea, run) in ideas.iter().zip(&page.runs) {
         idea.draw(&mut canvas, *run);
     }
-    canvas.finish(diagram, page.size)
+    Ok(canvas.finish(diagram, page.size))
 }

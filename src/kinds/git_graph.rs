@@ -5,6 +5,7 @@ mod history;
 use std::collections::BTreeSet;
 
 use super::Kind;
+use crate::diagnostic::Result;
 use crate::geometry::{Point, Rect, Size};
 use crate::model::Diagram;
 use crate::shapes::ceil8;
@@ -320,7 +321,7 @@ struct Plan<'a> {
     names: Vec<f64>,
 }
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let history = &diagram.history;
     let turns = history.turns();
     let lanes = assign_lanes(history, &turns);
@@ -342,7 +343,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
     let columns: Vec<f64> = columns.into_iter().map(|x| left + x).collect();
     let shape = shape.moved_down(top);
     plan.draw(&mut canvas, &shape, &columns, &blocks, &places);
-    canvas.finish(diagram, Size { width, height: ceil8(shape.bottom + MARGIN) })
+    Ok(canvas.finish(diagram, Size { width, height: ceil8(shape.bottom + MARGIN) }))
 }
 
 fn descending((smallest, largest): (f64, f64), by: f64) -> impl Iterator<Item = f64> {

@@ -12,8 +12,8 @@ const OPTIONS: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 pub const GRAMMAR: Grammar = Grammar {
     options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
-        own("event", OPTIONS, |builder, statement| entry(builder, Role::Event, statement)),
-        own("period", OPTIONS, |builder, statement| entry(builder, Role::Period, statement)),
+        dated("event", |builder, statement| entry(builder, Role::Event, statement)),
+        dated("period", |builder, statement| entry(builder, Role::Period, statement)),
         own("section", &[], section),
     ]],
     link: None,
@@ -25,6 +25,10 @@ pub const GRAMMAR: Grammar = Grammar {
     finish,
     ..Grammar::GRAPH
 };
+
+const fn dated(word: &'static str, read: Read) -> Keyword {
+    Keyword { names: Names::None, ..own(word, OPTIONS, read) }
+}
 
 fn section(builder: &mut Builder, statement: Statement) -> Result<()> {
     builder.section(statement, |builder, title| {

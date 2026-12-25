@@ -7,6 +7,7 @@ mod language;
 mod scale;
 
 use super::Kind;
+use crate::diagnostic::Result;
 use crate::geometry::{Point, Rect, Size};
 use crate::model::{Diagram, Node, Role, Section};
 use crate::shapes::ceil8;
@@ -282,7 +283,7 @@ struct Layout<'a> {
     bottom: f64,
 }
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let mut canvas = Canvas::new(theme, fonts);
     let content = ceil8(WIDTHS.0 + (WIDTHS.1 - WIDTHS.0) * diagram.crowding());
     let (width, top) = canvas.header(diagram, content);
@@ -317,7 +318,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
         }
         part.bars.iter().for_each(|bar| draw_bar(&mut canvas, bar));
     }
-    canvas.finish(diagram, Size { width, height: (bottom + MARGIN).ceil() })
+    Ok(canvas.finish(diagram, Size { width, height: (bottom + MARGIN).ceil() }))
 }
 
 /// Places everything between the margins of a drawing of this `width`, from `top` down.

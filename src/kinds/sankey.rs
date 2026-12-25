@@ -11,6 +11,7 @@ mod ribbon;
 mod stack;
 
 use super::Kind;
+use crate::diagnostic::Result;
 use crate::geometry::{Point, Size};
 use crate::model::Diagram;
 use crate::svg::{Anchor, Canvas, MARGIN, num};
@@ -62,7 +63,7 @@ fn scale(network: &Network) -> f64 {
     if enough * largest <= HIGHEST { usual.max(enough) } else { usual }
 }
 
-fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
+fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
     let network = Network::new(diagram).ordered();
     // A long title can need more than the diagram.
     let usual = Layout::usual_width(network.stages.len());
@@ -84,7 +85,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> String {
             draw_label(&mut canvas, &layout, node, stage, diagram.nodes[node].highlighted);
         }
     }
-    canvas.finish(diagram, Size { width, height: (body + layout.height + MARGIN).ceil() })
+    Ok(canvas.finish(diagram, Size { width, height: (body + layout.height + MARGIN).ceil() }))
 }
 
 /// Writes the titles of the stages, and returns where the bars start.

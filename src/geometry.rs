@@ -15,6 +15,13 @@ impl Point {
         (self.x - other.x).hypot(self.y - other.y)
     }
 
+    /// Distance to the nearest point of the segment `a`-`b`.
+    pub fn distance_to_segment(self, a: Point, b: Point) -> f64 {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let along = ((self.x - a.x) * dx + (self.y - a.y) * dy) / (dx * dx + dy * dy).max(1e-9);
+        self.distance(a.lerp(b, along.clamp(0.0, 1.0)))
+    }
+
     pub fn lerp(self, other: Point, t: f64) -> Point {
         Point::new(self.x + (other.x - self.x) * t, self.y + (other.y - self.y) * t)
     }

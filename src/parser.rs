@@ -52,6 +52,8 @@ pub struct Builder {
     pub diagram: Diagram,
     pub grammar: &'static Grammar,
     names: HashMap<String, Endpoint>,
+    /// The names that are options of other statements, whatever their place in the source.
+    pub measures: Vec<String>,
     pending: Vec<PendingStep>,
     phases: Vec<PendingPhase>,
     /// Where `numbered` is written.
@@ -72,6 +74,12 @@ pub struct Builder {
 pub fn parse(source: &str) -> Result<Diagram> {
     let mut statements = source::read(source)?.into_iter();
     let mut builder = Builder::new(statements.next())?;
+    let measures = statements.as_slice().iter().filter_map(|statement| {
+        let mut words = statement.words.clone();
+        words.word().filter(|(word, _)| builder.grammar.measures() == Some(word))?;
+        words.word().map(|(name, _)| name)
+    });
+    builder.measures = measures.collect();
     builder.read(statements)?;
     builder.finish()
 }
@@ -103,7 +111,7 @@ impl Builder {
         let (grammar, options) = (&kind.grammar, &header.options);
         options.check(&format!("`{word}`"), grammar.options)?;
         let mut legends = Vec::new();
-        let mut legend = |choice: Choice| {
+        let mut legend = |choice: Choice<'static>| {
             legends.extend(options.span(choice.name).map(|span| (choice.name, span)));
             options.text(choice.name)
         };
@@ -115,8 +123,14 @@ impl Builder {
             subtitle: options.text(grammar::SUBTITLE.name),
             theme: options.text(grammar::THEME.name),
             unit: options.text(grammar::UNIT.name),
-            links: options.value(grammar::LINKS.name).map_or(Ok(LinkStyle::default()), link_style)?,
-            flow: options.value(grammar::DIRECTION.name).map(flow).transpose()?,
+            links: match options.text(grammar::LINKS.name).as_deref() {
+                Some("curved") => LinkStyle::Curved,
+                _ => LinkStyle::Orthogonal,
+            },
+            flow: options.text(grammar::DIRECTION.name).map(|direction| match direction.as_str() {
+                "right" => Flow::Rightward,
+                _ => Flow::Downward,
+            }),
             nodes: Vec::new(),
             groups: Vec::new(),
             steps: Vec::new(),
@@ -125,6 +139,7 @@ impl Builder {
             legend,
             grid: None,
             history: Default::default(),
+            quadrant: Default::default(),
         };
         let numbered = options.span(grammar::NUMBERED.name);
         Ok(Self {
@@ -132,6 +147,7 @@ impl Builder {
             diagram,
             grammar,
             names: HashMap::new(),
+            measures: Vec::new(),
             pending: Vec::new(),
             phases: Vec::new(),
             numbered,
@@ -161,7 +177,11 @@ impl Builder {
                 .help(format!("such as `{} name \"Title\"`", self.first_element())));
         };
         let Some(keyword) = self.grammar.keyword(&word) else { return Err(self.unknown_word(&word, span)) };
-        self.check_options(&statement.options, &format!("`{word}`"), keyword.options)?;
+        let choices = keyword.choices(self.measures.iter().map(String::as_str));
+        self.check_options(&statement.options, &format!("`{word}`"), &choices).map_err(|error| {
+            let Some(measure) = keyword.measures.filter(|_| self.measures.is_empty()) else { return error };
+            error.help(format!("declare its {measure} first, such as `{measure} effort`"))
+        })?;
         match keyword.meaning {
             Meaning::Element(role, icon) => {
                 let block = if self.grammar.is_nested { statement.block.take() } else { None };
@@ -799,23 +819,6 @@ pub fn change(options: &Options) -> Result<Option<Change>> {
         return Err(Diagnostic::at(span, format!("this is already `{name}`")).help("keep one of them"));
     }
     Ok(first.map(|(.., change)| change))
-}
-
-fn link_style((style, span): Word) -> Result<LinkStyle> {
-    match style.as_str() {
-        "curved" => Ok(LinkStyle::Curved),
-        "orthogonal" => Ok(LinkStyle::Orthogonal),
-        _ => Err(Diagnostic::at(span, format!("links cannot be `{style}`")).help("use `curved` or `orthogonal`")),
-    }
-}
-
-fn flow((direction, span): Word) -> Result<Flow> {
-    match direction.as_str() {
-        "down" => Ok(Flow::Downward),
-        "right" => Ok(Flow::Rightward),
-        _ => Err(Diagnostic::at(span, format!("a diagram cannot go `{direction}`"))
-            .help("use `down` or `right`, or remove the option to let the compiler choose")),
-    }
 }
 
 fn span_of(statement: &Statement) -> Span {

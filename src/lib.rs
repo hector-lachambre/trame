@@ -64,7 +64,7 @@ pub struct Compiled {
 pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled> {
     let (diagram, theme, fonts) = read(source, base, options.theme.as_deref())?;
     let (svg, lock) = match diagram.kind.render {
-        Some(render) => (render(&diagram, &theme, &fonts), None),
+        Some(render) => (render(&diagram, &theme, &fonts)?, None),
         None => {
             let Composition { contents, drawing, lock } = compose(source, &diagram, &fonts, options)?;
             (graph::render(&diagram, &drawing, &contents, &theme, &fonts), lock)
@@ -73,7 +73,8 @@ pub fn compile(source: &str, base: &Path, options: &Options) -> Result<Compiled>
     Ok(Compiled { svg, warnings: warnings(&diagram), lock })
 }
 
-/// What can be said about a source without composing it, which takes no time: everything but what a `grid` makes impossible.
+/// What can be said about a source without composing it, which takes no time: everything but what a `grid` makes impossible
+/// or what has no room.
 pub fn check(source: &str, base: &Path) -> Vec<Diagnostic> {
     read(source, base, None).map_or_else(|error| vec![error], |(diagram, ..)| warnings(&diagram))
 }
