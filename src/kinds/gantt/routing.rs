@@ -22,6 +22,8 @@ const LANE: f64 = 5.0;
 const LANES: usize = 7;
 /// Two places closer than this make a step that looks like a mistake: a link only knows one of them.
 const STEP: f64 = 3.0;
+/// The radius of the corners of a bar, when there is room.
+pub const CORNER: f64 = 4.0;
 /// From the end of a bar to where a link leaves it, or reaches it from above.
 const INSET: f64 = 6.0;
 /// The least of it, and the most: how far a bar can be left from its end, and reached from its start.
@@ -94,6 +96,14 @@ impl Shape {
             usual,
             off: OFF_BAR,
         })
+    }
+
+    /// The same, on the way to another shape. A diamond right after the end of a bar is reached straight on its point: the
+    /// link then goes along the edge of the bar.
+    fn exits_to(self, next: Shape) -> Ports {
+        let exits = self.exits();
+        let is_next = next.is_diamond && !self.is_diamond && (next.center() - self.right).abs() < EDGE;
+        if is_next { Ports { last: self.right, ..exits } } else { exits }
     }
 
     /// Where a link can reach it from above or from under.
@@ -273,6 +283,7 @@ struct Search<'a> {
     shapes: &'a [Shape],
     from: Shape,
     to: Shape,
+    exits: Ports,
     others: Others,
     graduations: &'a [f64],
     /// The lattice: the places where the link can go, on both axes.
@@ -287,7 +298,7 @@ impl<'a> Search<'a> {
             if from < to { (shapes[0], shapes[shapes.len() - 1]) } else { (shapes[shapes.len() - 1], shapes[0]) };
 
         // The places that the ends need, and those of the links that can be shared, come before the lanes.
-        let (exits, entries, beside) = (from.exits(), to.entries(), from.right + INSET);
+        let (exits, entries, beside) = (from.exits_to(to), to.entries(), from.right + INSET);
         let mut xs = vec![from.right, beside, to.left, to.left - LANDING, exits.usual, entries.usual];
         xs.push(exits.nearest(entries.usual));
         let kin = |parts: &[Part]| parts.iter().filter(|part| part.is_kin).map(|part| part.at).collect::<Vec<_>>();
@@ -308,7 +319,7 @@ impl<'a> Search<'a> {
         ys.extend(landings.into_iter().filter(|y| is_free(y) && is_between(y)));
         let shared = kin(&others.levels).into_iter().filter(|y| is_free(y) && is_between(y));
         keep_apart(&mut ys, shared.chain(between));
-        Self { shapes, from, to, others, graduations: &plot.graduations, xs, ys }
+        Self { shapes, from, to, exits, others, graduations: &plot.graduations, xs, ys }
     }
 
     /// The cheapest way, by Dijkstra's algorithm.
@@ -341,11 +352,10 @@ impl<'a> Search<'a> {
     /// Under or above the end of the first task, or beside it when no slack follows it.
     fn starts(&self) -> Vec<(State, u64)> {
         let row = index(&self.ys, self.from.middle);
-        let ports = self.from.exits();
-        let is_port = |(_, x): &(usize, &f64)| ports.contains(**x);
+        let is_port = |(_, x): &(usize, &f64)| self.exits.contains(**x);
         let upright = self.xs.iter().enumerate().filter(is_port);
         let mut starts: Vec<(State, u64)> =
-            upright.map(|(x, at)| ((x, row, false), hundredths(ports.cost(*at)))).collect();
+            upright.map(|(x, at)| ((x, row, false), hundredths(self.exits.cost(*at)))).collect();
         if self.from.slack.is_none() {
             starts.push(((index(&self.xs, self.from.right), row, true), 0));
         }
@@ -419,7 +429,7 @@ impl<'a> Search<'a> {
         let mut extra = if is_on_graduation { ON_GRADUATION * (to - from) } else { 0.0 };
         let is_met = |shape: &&Shape| shape.bottom() + CLEARANCE > from && shape.top() - CLEARANCE < to;
         for shape in self.shapes.iter().filter(is_met) {
-            let is_first = shape.middle == self.from.middle && self.from.exits().contains(x);
+            let is_first = shape.middle == self.from.middle && self.exits.contains(x);
             let is_last = shape.middle == self.to.middle && self.to.entries().contains(x);
             if is_last {
                 extra += self.to.entries().cost(x);
@@ -454,6 +464,10 @@ impl<'a> Search<'a> {
         let end = line.len() - 1;
         if !states[0].2 {
             line[0] = edge(line[0], line[1], self.from);
+            // Along the edge of a bar, it starts beside the round corner, which would leave a gap above it.
+            if line[0].x > self.from.right - ROUNDING && !self.from.is_diamond {
+                line[0].y -= CORNER * (line[1].y - self.from.middle).signum();
+            }
         }
         if !last.2 {
             line[end] = edge(line[end], line[end - 1], self.to);
