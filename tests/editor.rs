@@ -46,6 +46,7 @@ fn a_line_starts_with_a_statement_or_a_name() {
 fn a_link_goes_to_a_name() {
     assert_proposes(&format!("{SHOP}api -> |"), &["orders", "data", "api"], &["service"]);
     assert_proposes(&format!("{SHOP}api -> orders, |"), &["data"], &["service"]);
+    assert_proposes(&format!("{SHOP}api -> orders -> |"), &["data"], &["service"]);
     assert_proposes(&format!("api ..> or|\n{SHOP}"), &[], &["orders"]);
     assert_proposes("states \"T\"\nstate draft\ndraft -> |", &["draft", "end"], &[]);
     assert_proposes("git-graph \"T\"\nbranch main\ncommit |", &["main"], &["commit"]);

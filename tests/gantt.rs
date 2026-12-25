@@ -84,7 +84,7 @@ fn a_dependency_is_a_plain_link() {
     assert_error(&format!("{tasks}a ..> b"), 4, "is written `->`", "starts after it");
     assert_error(&format!("{tasks}a <-> b"), 4, "is written `->`", "starts after it");
     assert_error(&format!("{tasks}a -> b \"then\""), 4, "has no label", "`description`");
-    assert_error(&format!("{tasks}a -> b ->"), 4, "expected the task that starts next", "");
+    assert_error(&format!("{tasks}a -> b ->"), 4, "expected the element the link points to", "");
     assert_error(&format!("{tasks}a, b"), 4, "expected a link", "`a, b -> c`");
     assert_error(&format!("{tasks}a -> design"), 4, "`design` is not declared", "`task design`");
 }

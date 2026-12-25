@@ -41,6 +41,23 @@ fn error(before: &str, after: &str) -> (Version, Diagnostic) {
 }
 
 #[test]
+fn a_chain_is_compared_link_by_link() {
+    assert_merged(
+        "flowchart",
+        "step pick\nstep pack\nstep ship\npick -> pack -> ship",
+        "step pick\nstep pack\nstep weigh\nstep ship\npick -> pack -> weigh -> ship",
+        "step pick
+         step pack
+         step weigh [added]
+         step ship
+         pick -> pack
+         pack -> ship [removed]
+         pack -> weigh [added]
+         weigh -> ship [added]",
+    );
+}
+
+#[test]
 fn elements_and_links_come_and_go() {
     assert_merged(
         "architecture",

@@ -3,8 +3,8 @@
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::*;
 use crate::model::{Diagram, Edge, NodeId, Role};
-use crate::parser::Builder;
-use crate::source::{Choice, Statement, Token, Word};
+use crate::parser::{self, Builder};
+use crate::source::{Choice, Statement, Word};
 use crate::time::calendar::{self, DAY, Date, Minutes, Precision};
 
 use super::schedule::{Schedule, WEEK};
@@ -150,34 +150,23 @@ fn working_day(word: &str, span: Span) -> Result<Minutes> {
     )))
 }
 
-/// `a, b -> c -> d`: each one starts once those before it are finished.
-fn dependencies(builder: &mut Builder, mut statement: Statement) -> Result<()> {
-    let words = &mut statement.words;
-    let mut chain = vec![words.names("the task that comes first")?];
-    while let Some(token) = words.peek().filter(|token| token.is_link()) {
-        if !matches!(token, Token::Arrow { dashed: false, both_ways: false }) {
-            return Err(Diagnostic::at(words.here(), "a dependency is written `->`")
-                .help("it goes from a task to the one that starts after it: `design -> build`"));
-        }
-        words.arrow();
-        chain.push(words.names("the task that starts next")?);
-    }
+/// `a, b -> c`: the second one starts once those before it are finished.
+fn dependencies(builder: &mut Builder, statement: Statement) -> Result<()> {
     if let Some((_, span)) = statement.text {
         return Err(Diagnostic::at(span, "a dependency has no label")
             .help("say it in the `description` of the task that starts next"));
     }
-    if chain.len() == 1 {
-        return Err(Diagnostic::at(statement.words.here(), "expected a link").help("for example `a, b -> c`"));
-    }
-    statement.end()?;
-    for pair in chain.windows(2) {
-        for from in &pair[0] {
-            for to in &pair[1] {
-                builder.join(from, to, Edge::new(from.1))?;
+    parser::links(builder, statement, |words| {
+        let here = words.here();
+        match words.arrow() {
+            Some((false, false)) => Ok(Edge::new(here)),
+            None if words.peek().is_none_or(|token| !token.is_link()) => {
+                Err(Diagnostic::at(here, "expected a link").help("for example `a, b -> c`"))
             }
+            _ => Err(Diagnostic::at(here, "a dependency is written `->`")
+                .help("it goes from a task to the one that starts after it: `design -> build`")),
         }
-    }
-    Ok(())
+    })
 }
 
 fn own_dependency(diagram: &Diagram, edge: &Edge) -> Diagnostic {

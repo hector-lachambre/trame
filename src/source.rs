@@ -3,6 +3,8 @@
 //! A statement is made of words, then a text, options between brackets and other statements between braces:
 //! `service api "Order API" [icon: gateway]`. What the words mean is read elsewhere.
 
+use std::ops::Range;
+
 use crate::diagnostic::{Diagnostic, Result, Span, closest};
 use crate::kinds::Kind;
 use crate::model::Count;
@@ -488,7 +490,7 @@ impl Reader {
             if matches!(self.peek(), None | Some(Token::CloseBrace)) {
                 return Ok(statements);
             }
-            statements.push(self.statement()?);
+            statements.extend(self.statement()?.unchained()?);
         }
     }
 
@@ -674,9 +676,21 @@ fn misplaced(token: &Token, has_text: bool, span: Span) -> Diagnostic {
     }
 }
 
+/// The names that a link leads to and that the next one starts from: `b` in `a 1 -- * b 1 -- * c`.
+fn joint(tokens: &[Spanned], link: usize, next: usize) -> Option<Range<usize>> {
+    let is_name = |at: usize| matches!(&tokens[at].0, Token::Word(word) if !is_number(word));
+    let start = (link + 1..next).find(|&at| is_name(at))?;
+    let mut end = start + 1;
+    while end + 1 < next && tokens[end].0 == Token::Comma && is_name(end + 1) {
+        end += 2;
+    }
+    Some(start..end)
+}
+
 fn unexpected(span: Span) -> Diagnostic {
-    Diagnostic::at(span, "nothing is expected here")
-        .help("options go between brackets: `api \"Order API\" [icon: browser]`")
+    Diagnostic::at(span, "nothing is expected here").help(
+        "options go between brackets: `api \"Order API\" [icon: browser]`, and another statement goes on its own line",
+    )
 }
 
 impl Token {
@@ -723,6 +737,27 @@ pub fn quoted(text: &str) -> String {
 }
 
 impl Statement {
+    /// `a -> b -> c` is a way to write `a -> b` and `b -> c`: what reads the statements only knows single links.
+    fn unchained(self) -> Result<Vec<Self>> {
+        let tokens = &self.words.tokens;
+        let links: Vec<usize> = (0..tokens.len()).filter(|&at| tokens[at].0.is_link()).collect();
+        let joints: Option<Vec<Range<usize>>> = links.windows(2).map(|pair| joint(tokens, pair[0], pair[1])).collect();
+        // A link that leads nowhere is explained by what reads it.
+        let Some(joints) = joints.filter(|joints| !joints.is_empty()) else { return Ok(vec![self]) };
+        if let Some((_, span)) = self.text {
+            return Err(Diagnostic::at(span, "a chain of links has no label")
+                .help("write the link that has one on its own line: `a -> b \"…\"`"));
+        }
+        let starts = std::iter::once(0).chain(joints.iter().map(|joint| joint.start));
+        let ends = joints.iter().map(|joint| joint.end).chain([tokens.len()]);
+        let link = |(start, end): (usize, usize)| {
+            let after = tokens.get(end).map_or(self.words.end, |(_, span)| *span);
+            let words = Words { tokens: tokens[start..end].to_vec(), position: 0, end: after };
+            Self { words, span: tokens[start].1, ..self.clone() }
+        };
+        Ok(starts.zip(ends).map(link).collect())
+    }
+
     /// The text of the statement, whose place is taken by nothing else.
     pub fn text(&mut self) -> Option<String> {
         self.text.take().map(|(text, _)| text)
