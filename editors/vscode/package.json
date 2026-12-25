@@ -1,7 +1,7 @@
 {
   "name": "trame",
   "displayName": "trame",
-  "description": "Diagrams as code: highlighting, completion, errors and a live preview for .trame files",
+  "description": "Preview, completion, errors and highlighting for .trame files, compiled into finished diagrams",
   "version": "0.1.0",
   "publisher": "hector-lachambre",
   "license": "SEE LICENSE IN LICENSE",

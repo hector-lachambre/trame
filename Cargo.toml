@@ -2,7 +2,7 @@
 name = "trame"
 version = "0.3.0"
 edition = "2024"
-description = "Diagrams as code, compiled to finished SVG and PNG"
+description = "A deterministic compiler that turns a text file into a finished diagram, in SVG and PNG"
 repository = "https://github.com/hector-lachambre/trame"
 license = "Apache-2.0 AND CC-BY-ND-2.0 AND OFL-1.1"
 
