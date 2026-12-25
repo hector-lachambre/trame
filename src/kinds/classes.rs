@@ -149,6 +149,15 @@ fn read_literal(name: &str, class: &mut Class, statement: &Statement) -> Result<
     Ok(true)
 }
 
+/// Whether a word is a type of the usual languages, or a name written as the ones of classes.
+fn is_type(word: &str) -> bool {
+    const TYPES: [&str; 14] = [
+        "bool", "boolean", "byte", "char", "date", "decimal", "double", "float", "int", "integer", "long", "str",
+        "string", "void",
+    ];
+    word.starts_with(char::is_uppercase) || TYPES.contains(&word)
+}
+
 /// Public, private, protected and visible in its package.
 const SIGNS: [char; 5] = ['+', '-', '\u{2212}', '#', '~'];
 
@@ -194,8 +203,14 @@ fn member(builder: &Builder, statement: &mut Statement) -> Result<Member> {
         None => {
             let sign = visibility.map_or(String::new(), |sign| format!("{sign} "));
             let call = if parameters.is_some() { "()" } else { "" };
+            let written = match rest.trim_end() {
+                // `int id` or `void pay()`, as in Java.
+                after if is_type(name) && parameters.is_none() => format!("{after}: {name}"),
+                after if after.chars().all(char::is_alphanumeric) => format!("{name}{call}: {after}"),
+                _ => format!("{name}{call}: Money"),
+            };
             return Err(Diagnostic::at(at(rest), "the type of a member comes after a colon")
-                .help(format!("such as `{sign}{name}{call}: Money`")));
+                .help(format!("such as `{sign}{written}`")));
         }
     };
     let is_abstract = statement.options.has(ABSTRACT.name);

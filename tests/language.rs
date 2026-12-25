@@ -537,3 +537,17 @@ fn a_chain_is_a_way_to_write_several_links() {
     }
     assert_error("sankey \"T\"\nnode a\nnode b\nnode c\na -> b -> c 5", 5, "expected the quantity", "");
 }
+
+#[test]
+fn the_habits_of_databases_are_explained() {
+    let field = |field: &str| format!("entities \"T\"\nentity a {{\n  {field}\n}}");
+    assert_error(&field("id int primary key"), 3, "`primary` says nothing about a field", "`[key]`");
+    assert_error(&field("id int REFERENCES b"), 3, "`REFERENCES` says nothing", "`[ref: customer]`");
+    assert_error(&field("id int not null"), 3, "`not` says nothing", "`[null]`");
+    assert_error(&field("id int [pk]"), 3, "`pk` is not an option of a field", "did you mean `key`?");
+    assert_error(&field("id int [fk: b]"), 3, "`fk` is not an option of a field", "did you mean `ref`?");
+    assert_error(&field("id int [nullable]"), 3, "`nullable` is not an option", "did you mean `null`?");
+    // Only where the option exists: here, the list of what a step takes.
+    assert_error("flowchart \"T\"\nstep a [pk]", 2, "`pk` is not an option of `step`", "its options are");
+    assert_error("tree \"T\"\nroot a", 2, "`root` is not a statement of `tree`", "write `node`");
+}
