@@ -340,3 +340,67 @@ fn empty_stretches(marks: &[Mark]) -> Vec<(Minutes, Minutes)> {
 pub fn finest(dates: impl Iterator<Item = Date>) -> Precision {
     dates.map(|date| date.precision).min().unwrap_or(Precision::Year)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::time::calendar::month_start;
+
+    /// Twelve graduations always have enough room here, and more of them never do.
+    const WIDTH: f64 = 1080.0;
+
+    fn first_two(scale: &Scale) -> String {
+        let labels: Vec<String> = scale.ticks().into_iter().take(2).map(|tick| tick.label).collect();
+        labels.join(", ")
+    }
+
+    #[test]
+    fn graduations_suit_the_span() {
+        let start = month_start(12 * 2000);
+        let minutes = [
+            (1, "00:00, 00:01"),
+            (2, "00:00, 00:02"),
+            (5, "00:00, 00:05"),
+            (10, "00:00, 00:10"),
+            (15, "00:00, 00:15"),
+            (30, "00:00, 00:30"),
+            (HOUR, "00:00, 01:00"),
+            (2 * HOUR, "00:00, 02:00"),
+            (3 * HOUR, "00:00, 03:00"),
+            (6 * HOUR, "00:00, 06:00"),
+            (12 * HOUR, "00:00, 12:00"),
+            (DAY, "1, 2"),
+            // The first of January 2000 is a Saturday.
+            (WEEK, "27 Dec, 3 Jan"),
+        ];
+        let months = [
+            (1, "Jan, Feb"),
+            (3, "Q1, Q2"),
+            (12, "2000, 2001"),
+            (24, "2000, 2002"),
+            (60, "2000, 2005"),
+            (120, "2000, 2010"),
+            (240, "2000, 2020"),
+            (600, "2000, 2050"),
+            (1200, "2000, 2100"),
+            (6000, "2000, 2500"),
+            (12000, "2000, 3000"),
+        ];
+        let end_of = |count: i64| month_start(calendar::month_of(start) + 12 * count);
+        let ends = minutes.map(|(length, labels)| (start + 12 * length, labels)).into_iter();
+        for (end, labels) in ends.chain(months.map(|(count, labels)| (end_of(count), labels))) {
+            let mark = Mark { from: start, to: end, text: None };
+            assert_eq!(first_two(&Scale::new(&[mark], Precision::Minute, WIDTH)), labels);
+        }
+    }
+
+    #[test]
+    fn days_without_dates_are_counted_by_whole_weeks() {
+        let steps = [1, 5, 10, 20, 50, 100, 250, 500, 2500, 5000];
+        for step in steps {
+            let scale = Scale::of_days((0, 12 * step * DAY), false, WIDTH);
+            let expected = if step == 1 { "1, 2".to_owned() } else { format!("Week 1, Week {}", step / 5 + 1) };
+            assert_eq!(first_two(&scale), expected);
+        }
+    }
+}
