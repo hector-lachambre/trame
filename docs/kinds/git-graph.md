@@ -35,5 +35,6 @@ as it is written, and a text gives the real one when it holds other characters: 
 The compiler refuses a history that git could not hold, or that the drawing could not tell: a merge that brings nothing new, a
 tag given twice, a branch without a commit, or a branch that leaves another one before its first commit.
 
-The first branch stays at the top, and the others are ordered to avoid crossings. A git graph has no `grid` and needs no lock
-file. Up to 30 commits, its texts stay readable on a page of 1200 pixels, as long as the names of the branches are short.
+The first branch stays at the top, and the others are ordered to avoid crossings. The name of a branch stands above the start of its
+line. A git graph has no `grid` and needs no lock file. Up to 30 commits, its texts stay readable on a page of 1200 pixels, as long
+as the names of the branches are short.
