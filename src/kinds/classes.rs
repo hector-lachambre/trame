@@ -20,6 +20,7 @@ const ENUMERATION: &[Choice] = &[IMPLEMENTS, HIGHLIGHT];
 
 pub static KIND: Kind = Kind {
     name: "classes",
+    page: include_str!("../../docs/kinds/classes.md"),
     grammar: GRAMMAR,
     traits: Traits {
         weights: Profile {

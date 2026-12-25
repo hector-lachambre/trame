@@ -18,7 +18,13 @@ use labels::{BRACKET_RADIUS, CLUSTER_RADIUS, Label, Mark, RING, Spot, TURN, TURN
 pub use language::Quadrant;
 use language::{Axis, Corner, GRAMMAR};
 
-pub static KIND: Kind = Kind { name: "quadrant", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "quadrant",
+    page: include_str!("../../docs/kinds/quadrant.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    ..Kind::GRAPH
+};
 
 /// The widest lines of the ends of the axis that goes across, of the one that goes up, and of the names of the quarters.
 const SIDE_LIMIT: f64 = 160.0;

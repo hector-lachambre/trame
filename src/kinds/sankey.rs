@@ -22,6 +22,7 @@ use network::Network;
 
 pub static KIND: Kind = Kind {
     name: "sankey",
+    page: include_str!("../../docs/kinds/sankey.md"),
     grammar: language::GRAMMAR,
     render: Some(render),
     warnings: language::warnings,

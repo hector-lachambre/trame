@@ -86,24 +86,14 @@ pub fn parse(source: &str) -> Result<Diagram> {
 
 impl Builder {
     fn new(header: Option<Statement>) -> Result<Self> {
-        let kinds = || {
-            let kinds: Vec<_> = kinds::ALL.iter().map(|kind| format!("`{}`", kind.name)).collect();
-            kinds.join(", ")
-        };
         let nowhere = Span { line: 1, column: 1, length: 1 };
         let span = header.as_ref().map_or(nowhere, |header| header.span);
         let word = header.and_then(|mut header| Some((header.words.word()?.0, header)));
         let Some((word, mut header)) = word else {
             return Err(Diagnostic::at(span, "a diagram starts with its kind and its title")
-                .help(format!("for example `architecture \"Order processing\"`. The kinds are {}", kinds())));
+                .help(format!("for example `architecture \"Order processing\"`. The kinds are {}", Kind::names())));
         };
-        let kind = Kind::named(&word).ok_or_else(|| {
-            let error = Diagnostic::at(span, format!("`{word}` is not a kind of diagram"));
-            match Kind::close_to(&word) {
-                Some(kind) => error.help(format!("did you mean `{} \"…\"`?", kind.name)),
-                None => error.help(format!("the first line is a kind and a title. The kinds are {}", kinds())),
-            }
-        })?;
+        let kind = Kind::find(&word).map_err(|error| Diagnostic { span: Some(span), ..error })?;
         if header.words.peek().is_none() && header.block.is_some() {
             return Err(
                 Diagnostic::at(span, "the diagram has no braces").help("write its statements on the lines that follow")

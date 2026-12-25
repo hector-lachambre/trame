@@ -55,6 +55,8 @@ pub type Render = fn(&Diagram, &Theme, &Fonts) -> Result<String>;
 #[derive(Debug)]
 pub struct Kind {
     pub name: &'static str,
+    /// Its documentation, with a source to copy.
+    pub page: &'static str,
     pub grammar: Grammar,
     pub traits: Traits,
     /// For a kind that leaves nothing to compose.
@@ -67,6 +69,7 @@ impl Kind {
     /// Elements in groups and links between them, composed by the engine.
     const GRAPH: Kind = Kind {
         name: "",
+        page: "",
         grammar: Grammar::GRAPH,
         traits: Traits::STANDARD,
         render: None,
@@ -75,6 +78,27 @@ impl Kind {
 
     pub fn named(name: &str) -> Option<&'static Kind> {
         ALL.into_iter().find(|kind| kind.name == name)
+    }
+
+    /// The kind that the author asks for, or what to write instead.
+    pub fn find(word: &str) -> Result<&'static Kind> {
+        Kind::named(word).ok_or_else(|| {
+            Diagnostic::new(format!("`{word}` is not a kind of diagram")).help(match Kind::close_to(word) {
+                Some(kind) => format!("did you mean `{}`?", kind.name),
+                None => format!("the first word of a source is its kind. The kinds are {}", Kind::names()),
+            })
+        })
+    }
+
+    pub fn names() -> String {
+        ALL.map(|kind| format!("`{}`", kind.name)).join(", ")
+    }
+
+    /// The source to copy of its page.
+    pub fn starter(&self) -> &'static str {
+        let mut blocks = self.page.split("```").skip(1).step_by(2).map(str::trim);
+        let start = format!("{} \"", self.name);
+        blocks.find(|block| block.starts_with(&start)).expect("every page has a source to copy")
     }
 
     /// The kind that the author may have meant: another name for it, or the same one with a typing mistake.

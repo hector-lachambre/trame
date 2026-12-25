@@ -22,7 +22,13 @@ pub use language::Plan;
 use routing::{Plot, Shape, snap};
 use schedule::{Schedule, Slot, WEEK};
 
-pub static KIND: Kind = Kind { name: "gantt", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "gantt",
+    page: include_str!("../../docs/kinds/gantt.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    ..Kind::GRAPH
+};
 
 const NAME: Style = Style { size: 19.0, weight: Weight::SemiBold, line_height: 24.0 };
 const DATE: Style = Style { size: 17.0, weight: Weight::Medium, line_height: 23.0 };

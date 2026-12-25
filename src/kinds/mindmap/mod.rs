@@ -21,7 +21,13 @@ use crate::theme::Theme;
 use page::Page;
 use subject::Subject;
 
-pub static KIND: Kind = Kind { name: "mindmap", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "mindmap",
+    page: include_str!("../../../docs/kinds/mindmap.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    ..Kind::GRAPH
+};
 
 const GRAMMAR: Grammar = Grammar {
     options: &[SUBTITLE, THEME],

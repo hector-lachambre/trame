@@ -11,6 +11,7 @@ use crate::parser::Builder;
 
 pub static KIND: Kind = Kind {
     name: "states",
+    page: include_str!("../../docs/kinds/states.md"),
     grammar: GRAMMAR,
     traits: Traits {
         weights: Profile {

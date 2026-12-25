@@ -29,13 +29,13 @@ fn a_typo_is_suggested() {
 #[test]
 fn the_words_of_other_tools_lead_to_the_right_ones() {
     let kinds = [
-        ("graph TD", "`flowchart \"…\"`"),
-        ("erDiagram", "`entities \"…\"`"),
-        ("stateDiagram-v2", "`states \"…\"`"),
-        ("sequenceDiagram", "`sequence \"…\"`"),
-        ("gitGraph", "`git-graph \"…\"`"),
-        ("state \"T\"", "`states \"…\"`"),
-        ("flowchrt \"T\"", "`flowchart \"…\"`"),
+        ("graph TD", "`flowchart`"),
+        ("erDiagram", "`entities`"),
+        ("stateDiagram-v2", "`states`"),
+        ("sequenceDiagram", "`sequence`"),
+        ("gitGraph", "`git-graph`"),
+        ("state \"T\"", "`states`"),
+        ("flowchrt \"T\"", "`flowchart`"),
     ];
     for (source, help) in kinds {
         assert_error(source, 1, "is not a kind of diagram", help);

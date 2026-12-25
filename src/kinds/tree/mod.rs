@@ -25,7 +25,13 @@ use crate::theme::Theme;
 use content::Content;
 use fork::Piece;
 
-pub static KIND: Kind = Kind { name: "tree", grammar: GRAMMAR, render: Some(render), ..Kind::GRAPH };
+pub static KIND: Kind = Kind {
+    name: "tree",
+    page: include_str!("../../../docs/kinds/tree.md"),
+    grammar: GRAMMAR,
+    render: Some(render),
+    ..Kind::GRAPH
+};
 
 const GRAMMAR: Grammar = Grammar {
     aliases: &["orgchart", "hierarchy", "organisation", "organization"],

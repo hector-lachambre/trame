@@ -19,6 +19,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Write a first source to change, for one kind of diagram: `trame new gantt plan.trame`.
+    New { kind: String, source: PathBuf },
     /// Compile sources to SVG, next to each source.
     Build(Build),
     /// Compile again each time a source changes.
@@ -84,6 +86,7 @@ struct Output {
 
 fn main() -> ExitCode {
     let succeeded = match Cli::parse().command {
+        Command::New { kind, source } => handle(&source, "", |_| start(&kind, &source)),
         Command::Build(build) => build.run(),
         Command::Watch(build) => watch(&build),
         Command::Diff(diff) => diff.run(),
@@ -107,6 +110,15 @@ fn main() -> ExitCode {
         }
     };
     if succeeded { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// Writes a first source, and never over another one.
+fn start(kind: &str, path: &Path) -> trame::Result<()> {
+    let source = trame::starter(kind)?;
+    if path.exists() {
+        return Err(Diagnostic::new(format!("{} exists already", path.display())).help("choose another name"));
+    }
+    write(path, format!("{source}\n").as_bytes())
 }
 
 impl Build {

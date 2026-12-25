@@ -16,6 +16,7 @@ const LABEL: Choice = Choice::text("label");
 
 pub static KIND: Kind = Kind {
     name: "entities",
+    page: include_str!("../../docs/kinds/entities.md"),
     grammar: GRAMMAR,
     traits: Traits {
         weights: Profile {
