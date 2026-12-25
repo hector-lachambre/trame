@@ -55,8 +55,8 @@ milestone is reached at the end of that last day, and what depends on it starts 
 A date written on a task or on a milestone is imposed. The compiler refuses it when what comes before is not finished by then, and
 gives the first date that is possible.
 
-Each row has the name of the task, its dates and the tasks it waits for, beside the bar or around it. The day when everything is
-finished stands at the top on the right, over the name of what finishes last.
+Each row has the name of the task and its dates, beside the bar or around it. The day when everything is finished stands at the
+top on the right, over the name of what finishes last.
 
 Without a `start` on the first line, the schedule has no date at all: its days are counted, `Days 4 to 8`, or its weeks when every
 task takes whole ones. This suits a plan whose first day is not decided.
@@ -75,8 +75,9 @@ The compiler refuses tasks that wait for each other, and names them.
 ## Limits
 
 A dependency always goes from the end of a task to the start of another one, and has no label. The progress of the tasks and the
-people who do them are not drawn: a `description` can say who. The dependencies are written and not drawn, because lines between
-the rows of a long schedule cannot be followed.
+people who do them are not drawn: a `description` can say who. The dependencies are not drawn either, because lines between the
+rows of a long schedule cannot be followed. They decide the dates, and a browser that opens the SVG file itself names the tasks a
+row waits for when the pointer is on it.
 
 The dates decide where everything goes: a schedule has no groups and no `grid`. The rows keep the order of the source, so tasks
 written in the order of their dependencies read from the top left to the bottom right.

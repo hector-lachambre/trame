@@ -115,6 +115,8 @@ struct Row {
     right: f64,
     is_critical: bool,
     texts: Vec<String>,
+    /// What a browser shows under the pointer.
+    title: String,
 }
 
 impl Row {
@@ -123,9 +125,8 @@ impl Row {
     }
 
     /// The names of the tasks it waits for.
-    fn before(&self) -> String {
-        let word = self.texts.iter().position(|text| text == "After");
-        word.map_or_else(String::new, |word| self.texts[word + 1..].join(" "))
+    fn before(&self) -> &str {
+        self.title.strip_prefix("After ").unwrap_or_default()
     }
 }
 
@@ -147,12 +148,22 @@ fn rows(svg: &str) -> Vec<Row> {
         let half: f64 = half.split(' ').next()?.parse().ok()?;
         Some((x - half, x + half))
     };
+    let plain = |text: &str| text.replace("&amp;", "&");
     let mut rows: Vec<Row> = Vec::new();
+    let mut title = String::new();
     for line in svg.lines() {
-        if let Some((left, right)) = shape(line) {
-            rows.push(Row { left, right, is_critical: line.contains("fill=\"#244EDD\""), texts: Vec::new() });
+        if let Some(text) = line.strip_prefix("<g><title>") {
+            title = plain(text.trim_end_matches("</title>"));
+        } else if let Some((left, right)) = shape(line) {
+            rows.push(Row {
+                left,
+                right,
+                is_critical: line.contains("fill=\"#244EDD\""),
+                texts: Vec::new(),
+                title: std::mem::take(&mut title),
+            });
         } else if let (Some(text), Some(row)) = (line.strip_prefix("<text"), rows.last_mut()) {
-            row.texts.push(text.split_once('>').unwrap().1.trim_end_matches("</text>").replace("&amp;", "&"));
+            row.texts.push(plain(text.split_once('>').unwrap().1.trim_end_matches("</text>")));
         }
     }
     rows.retain(|row| row.texts[0] != "Critical path" && !row.texts[0].starts_with("With slack"));
@@ -186,7 +197,8 @@ fn each_task_starts_when_the_last_one_before_it_is_finished() {
     let network = "8 to 19 Mar, 10 days of slack";
     assert_eq!(dates(&svg), ["1 to 5 Mar", "8 Mar to 2 Apr", network, "5 to 7 Apr", "7 Apr"]);
     assert_eq!(critical(&svg), [true, true, false, true, true]);
-    let before: Vec<String> = rows(&svg).iter().map(Row::before).collect();
+    let rows = rows(&svg);
+    let before: Vec<&str> = rows.iter().map(Row::before).collect();
     assert_eq!(before, ["", "Lease", "Lease", "Works, Network", "Move"]);
     assert_eq!(end(&svg), ("7 Apr 2027".to_owned(), "Opening".to_owned()));
 }

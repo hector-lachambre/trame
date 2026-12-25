@@ -176,6 +176,14 @@ impl<'a> Canvas<'a> {
         let _ = writeln!(self.body, r#"<path d="{data}" {paint} opacity="{opacity}"><title>{title}</title></path>"#);
     }
 
+    /// What `draw` draws, with a `title` that a browser shows under the pointer.
+    pub fn explained(&mut self, title: Option<&str>, draw: impl FnOnce(&mut Self)) {
+        let Some(title) = title else { return draw(self) };
+        let _ = writeln!(self.body, "<g><title>{}</title>", escape(title));
+        draw(self);
+        self.body.push_str("</g>\n");
+    }
+
     fn stroke(&mut self, stroke: Option<(&str, f64)>) {
         if let Some((color, width)) = stroke {
             let _ = write!(self.body, r#" stroke="{color}" stroke-width="{}""#, num(width));

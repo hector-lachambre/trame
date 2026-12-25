@@ -208,7 +208,7 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 - The drawing is 1104 wide up to 10 tasks and 1504 from 22 on. The scale counts working days one after the other, without the weekends. Its columns are days up to 10 of them, then weeks, months and years, one in two shaded in `group.1`. It is repeated at the bottom when the rows are 640 high or more.
 - A row is a bar and its text, 60 high at least up to 8 tasks and 46 from 30 on. A bar is 10 high with a radius of 3: solid `accent` on the critical path, otherwise `shape` with an outline of 1.25 in `link`. A milestone is a diamond of 9 from its middle to its points, solid or outlined in the same way.
 - The text is 14 to the right of the bar, or to its left when it takes less height there. Without room on either side, the name and the dates stand 5 over the bar and the rest 5 under it.
-- It has the name (18 SemiBold in `ink`), 12 further the dates and the slack (16 Regular in `secondary`), then the description and the tasks it waits for after a SemiBold "After". No link is drawn. A highlighted name is in `accent`, over its meaning.
+- It has the name (18 SemiBold in `ink`), 12 further the dates and the slack (16 Regular in `secondary`), then the description. No link is drawn: the tasks it waits for are in a `title` around the row, which a browser shows under the pointer. A highlighted name is in `accent`, over its meaning.
 - A section is a band in `shape`, 12 wider than the scale on both sides, with its title and its dates.
 - The end of the schedule stands at the top on the right, as large as the title and in `accent`, over the name of what finishes last. The legend is on the left, and says that the slack is in working days.
 
