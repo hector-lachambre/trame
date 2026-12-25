@@ -47,6 +47,8 @@ icons![
 
 /// One `<symbol>` per line, sorted by name. See `assets/aws/import.py`.
 const AWS_ICONS: &str = include_str!("../assets/aws/icons.svg");
+/// The full name of a service, then its short one, which its icon has.
+const AWS_SHORT_NAMES: &str = include_str!("../assets/aws/short-names.txt");
 const AWS_PREFIX: &str = "aws/";
 const AWS_GROUP_PREFIX: &str = "group-";
 /// Ends the name of the version that AWS draws for dark backgrounds.
@@ -86,9 +88,11 @@ pub fn aws_names() -> impl Iterator<Item = &'static str> {
         .filter(|name| !name.starts_with(AWS_GROUP_PREFIX) && !name.ends_with(AWS_DARK_SUFFIX))
 }
 
-/// AWS icons whose name holds `text`, shortest first.
+/// AWS icons whose name holds `text`, or whose service does in full, shortest first.
 pub fn aws_matches(text: &str) -> Vec<&'static str> {
-    let mut found: Vec<_> = aws_names().filter(|name| name.contains(text)).collect();
+    let services = AWS_SHORT_NAMES.lines().filter_map(|line| line.split_once(' '));
+    let known: Vec<_> = services.filter(|(full, _)| full.contains(text)).map(|(_, short)| short).collect();
+    let mut found: Vec<_> = aws_names().filter(|name| name.contains(text) || known.contains(name)).collect();
     found.sort_by_key(|name| (name.len(), *name));
     found
 }
@@ -113,5 +117,14 @@ mod tests {
     fn every_aws_icon_can_be_found() {
         assert!(aws_names().count() > 700);
         assert!(aws_names().step_by(40).all(|name| find(&format!("aws/{name}")).is_some()));
+    }
+
+    #[test]
+    fn a_service_is_found_by_its_full_name() {
+        for line in AWS_SHORT_NAMES.lines() {
+            let (full, short) = line.split_once(' ').unwrap();
+            assert_eq!(aws_matches(full)[0], short);
+        }
+        assert_eq!(aws_matches("simple-queue"), ["sqs"]);
     }
 }
