@@ -29,7 +29,9 @@ pub const DELTA: Choice = Choice::flag("delta");
 pub const NUMBERED: Choice = Choice::flag("numbered");
 
 /// Words of other tools, and the statement that says the same here.
-const SYNONYMS: [(&str, &str); 20] = [
+const SYNONYMS: [(&str, &str); 27] = [
+    ("action", "step"),
+    ("activity", "step"),
     ("actor", "person"),
     ("api", "service"),
     ("bucket", "store"),
@@ -40,14 +42,19 @@ const SYNONYMS: [(&str, &str); 20] = [
     ("database", "store"),
     ("datastore", "store"),
     ("db", "store"),
+    ("end", "event"),
+    ("final", "end"),
+    ("initial", "start"),
     ("node", "service"),
     ("participant", "service"),
     ("process", "step"),
     ("server", "service"),
+    ("start", "event"),
     ("subgraph", "group"),
     ("system", "service"),
     ("table", "entity"),
     ("task", "step"),
+    ("terminator", "event"),
     ("topic", "queue"),
     ("user", "person"),
 ];

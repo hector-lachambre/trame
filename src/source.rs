@@ -47,6 +47,19 @@ const ARROWS: [(&str, bool, bool); 4] =
 /// Mermaid draws `-->` as a solid line, so accepting it as a dashed one would mislead.
 const REFUSED_ARROWS: [(&str, &str); 3] = [("<-->", "<..>"), ("-->", "..>"), ("<--", "..>")];
 
+/// The arrows of UML and of data models in other tools, and how to say the same here. `a --* b` would otherwise be read as
+/// "many", when everyone who writes it means a composition.
+const NOTATIONS: [(&[&str], &str); 5] = [
+    (&["<|--", "--|>"], "a class names its parent in its options: `class Circle [extends: Shape]`"),
+    (&["<|..", "..|>"], "a class names its interface in its options: `class Circle [implements: Shape]`"),
+    (&["*--", "--*"], "a composition is an option, and the whole comes first: `Order 1 -- * Line [composition]`"),
+    (&["o--", "--o"], "an aggregation is an option, and the whole comes first: `Drawing -- Shape [aggregation]`"),
+    (
+        &["||--", "|o--", "}o--", "}|--", "||..", "|o..", "}o..", "}|.."],
+        "how many there are is a count: `customer 1 -- * order`",
+    ),
+];
+
 /// Blocks inside each other. Every level is read by a call inside another one.
 pub const DEEPEST: usize = 32;
 
@@ -183,6 +196,9 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
             i += length;
             tokens.push((Token::Member(rest[..length].iter().collect()), span(start, length)));
             continue;
+        }
+        if let Some((symbol, help)) = notation(rest) {
+            return Err(Diagnostic::at(span(start, symbol.len()), format!("`{symbol}` is not a link")).help(help));
         }
         // `1` is a count on its own, and the start of a word in `1st`.
         let count = Count::ALL.into_iter().find(|(symbol, _)| {
@@ -403,6 +419,15 @@ fn symbol(chars: &[char], follows_a_date: bool, span: impl Fn(usize) -> Span) ->
     } else {
         Diagnostic::at(span(1), "this is not a link").help("links are written `->`, `..>` (dashed), `<->` or `<..>`")
     })
+}
+
+/// The arrow of another tool that stands here. One that ends with a letter or a star has nothing glued to it.
+fn notation(chars: &[char]) -> Option<(&'static str, &'static str)> {
+    let is_whole = |symbol: &str| {
+        let ends_alone = !symbol.ends_with(['o', '*']) || chars.get(symbol.len()).is_none_or(|c| c.is_whitespace());
+        starts_with(chars, symbol) && ends_alone
+    };
+    NOTATIONS.iter().find_map(|(symbols, help)| Some((*symbols.iter().find(|symbol| is_whole(symbol))?, *help)))
 }
 
 fn starts_with(chars: &[char], prefix: &str) -> bool {

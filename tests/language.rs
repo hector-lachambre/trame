@@ -44,6 +44,8 @@ fn the_words_of_other_tools_lead_to_the_right_ones() {
         ("architecture", "database orders", "write `store`"),
         ("architecture", "subgraph platform", "write `group`"),
         ("flowchart", "process pay", "write `step`"),
+        ("flowchart", "start request", "write `event`"),
+        ("flowchart", "end closed", "write `event`"),
         ("entities", "table orders", "write `entity`"),
         ("aws", "database orders", "`service orders [icon: aws/dynamodb]`"),
         // Nothing here says the same: the message lists what this kind has.
@@ -52,6 +54,35 @@ fn the_words_of_other_tools_lead_to_the_right_ones() {
     for (kind, line, help) in statements {
         assert_error(&format!("{kind} \"T\"\n{line}"), 2, "is not a statement", help);
     }
+}
+
+/// Those of UML and of data models. None of them can be read as something else.
+#[test]
+fn the_arrows_of_other_tools_lead_to_the_right_words() {
+    let classes = |link: &str| format!("classes \"T\"\nclass A\nclass B\nA {link} B");
+    for (arrow, help) in [
+        ("<|--", "[extends: Shape]"),
+        ("--|>", "[extends: Shape]"),
+        ("<|..", "[implements: Shape]"),
+        ("..|>", "[implements: Shape]"),
+        ("*--", "[composition]"),
+        ("--*", "[composition]"),
+        ("o--", "[aggregation]"),
+        ("--o", "[aggregation]"),
+    ] {
+        assert_error(&classes(arrow), 4, &format!("`{arrow}` is not a link"), help);
+    }
+    for arrow in ["||--o{", "}o--||", "|o..o|", "}|..|{"] {
+        let source = format!("entities \"T\"\nentity a\nentity b\na {arrow} b : places");
+        assert_error(&source, 4, "is not a link", "`customer 1 -- * order`");
+    }
+    // What looks like them and is right.
+    let options = Options::default();
+    for link in ["-- *", "1 -- 1..*", "* -- 1"] {
+        assert!(compile(&classes(link), Path::new("."), &options).is_ok(), "{link}");
+    }
+    let names = "classes \"T\"\nclass o\nclass order\no--order\n";
+    assert!(!compile(names, Path::new("."), &options).is_err_and(|error| error.message.contains("--o")));
 }
 
 #[test]
