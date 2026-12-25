@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/hector-lachambre/trame/compare/v0.9.0...v0.9.1) (2026-12-25)
+
+### Bug Fixes
+
+* **flowchart:** keep the main path straight and let the loops go around it ([db9ed17](https://github.com/hector-lachambre/trame/commit/db9ed17fc5642bf41d2b1e890e0bfed08e920d57))
+* **language:** explain the characters and the comments of other tools ([575aabd](https://github.com/hector-lachambre/trame/commit/575aabd0027166460ebfc329e05bdd2c60adfdc5))
+
 ## [0.9.0](https://github.com/hector-lachambre/trame/compare/v0.8.0...v0.9.0) (2026-12-25)
 
 ### Features
