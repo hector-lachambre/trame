@@ -156,3 +156,17 @@ fn damaged_versions_are_compared_or_refused() {
         }
     }
 }
+
+#[test]
+fn blocks_have_a_limited_depth() {
+    let deep = |open: &str, count: usize| format!("{}{}", format!("{open} {{\n").repeat(count), "}\n".repeat(count));
+    for (header, open) in [("sequence \"T\"\nservice a\n", "opt \"x\""), ("architecture \"T\"\n", "group g")] {
+        for count in [33, 40_000] {
+            let source = format!("{header}{}", deep(open, count));
+            let found = check(&source, Path::new("."));
+            assert!(found[0].message.contains("inside 32 other blocks"), "{:?}", found[0]);
+            assert_eq!(found[0].span.map(|span| span.line), Some(header.lines().count() + 33));
+            symbols(&source);
+        }
+    }
+}

@@ -98,7 +98,7 @@ pub fn symbols(source: &str) -> Vec<Symbol> {
     for piece in pieces(&tokens) {
         let symbol = symbol(&piece, &kind.grammar).filter(|_| !piece.is_header);
         match piece.end {
-            Some(Token::OpenBrace) => open.push(symbol),
+            Some(Token::OpenBrace) => open.push(symbol.filter(|_| open.len() < source::DEEPEST)),
             end => {
                 if let Some(symbol) = symbol {
                     place(&mut open, &mut roots, symbol);
@@ -187,8 +187,8 @@ fn is_in_text_or_comment(line: &str) -> bool {
 struct Piece<'a> {
     tokens: &'a [Spanned],
     is_header: bool,
-    /// The words that open the blocks around it, from the outermost one.
-    around: Vec<&'a str>,
+    /// The word that opens the block it is in.
+    opener: Option<&'a str>,
     end: Option<&'a Token>,
     end_line: usize,
 }
@@ -214,13 +214,13 @@ impl<'a> Piece<'a> {
 
     /// Whether it is a row of names, as in a grid.
     fn is_row(&self, grammar: &Grammar) -> bool {
-        let opener = self.around.last().and_then(|word| grammar.keyword(word));
+        let opener = self.opener.and_then(|word| grammar.keyword(word));
         opener.is_some_and(|keyword| keyword.names == Names::Lists)
     }
 
     /// Whether it is a field of an element, whose words are free.
     fn is_field(&self, grammar: &Grammar) -> bool {
-        let opener = self.around.last().and_then(|word| grammar.keyword(word));
+        let opener = self.opener.and_then(|word| grammar.keyword(word));
         !grammar.fields.is_empty() && opener.is_some_and(|keyword| matches!(keyword.meaning, Meaning::Own(_)))
     }
 
@@ -240,7 +240,7 @@ impl<'a> Piece<'a> {
 
 fn pieces(tokens: &[Spanned]) -> Vec<Piece<'_>> {
     let mut pieces = Vec::new();
-    let mut around = Vec::new();
+    let mut openers = Vec::new();
     let (mut start, mut is_bracket) = (0, false);
     for (at, (token, span)) in tokens.iter().enumerate() {
         match token {
@@ -252,13 +252,13 @@ fn pieces(tokens: &[Spanned]) -> Vec<Piece<'_>> {
                 let piece = Piece {
                     tokens: &tokens[start..at],
                     is_header: start == 0,
-                    around: around.clone(),
+                    opener: openers.last().copied(),
                     end: Some(token),
                     end_line: span.line,
                 };
                 match token {
-                    Token::OpenBrace => around.push(piece.word(0).map_or("", |(word, _)| word)),
-                    Token::CloseBrace => drop(around.pop()),
+                    Token::OpenBrace => openers.push(piece.word(0).map_or("", |(word, _)| word)),
+                    Token::CloseBrace => drop(openers.pop()),
                     _ => {}
                 }
                 pieces.push(piece);
@@ -268,7 +268,13 @@ fn pieces(tokens: &[Spanned]) -> Vec<Piece<'_>> {
         }
     }
     let end_line = tokens.last().map_or(1, |(_, span)| span.line);
-    pieces.push(Piece { tokens: &tokens[start..], is_header: start == 0, around, end: None, end_line });
+    pieces.push(Piece {
+        tokens: &tokens[start..],
+        is_header: start == 0,
+        opener: openers.last().copied(),
+        end: None,
+        end_line,
+    });
     pieces
 }
 
