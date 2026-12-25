@@ -9,6 +9,9 @@ use std::path::Path;
 use common::{Random, spans, texts};
 use trame::{Options, compile, grid};
 
+/// How many random processes are drawn.
+const SEEDS: u64 = 24;
+
 /// The rows and the columns of one element.
 fn place(grid: &str, name: &str) -> (Range<usize>, Range<usize>) {
     let (rows, columns) = spans(grid, &[&[name]]);
@@ -223,11 +226,121 @@ approve -> correct \"no\"
 correct -> approve
 ";
     let svg = compile(source, Path::new("."), &Options::default()).unwrap().svg;
-    let titles = texts(&svg).1;
-    let area = |title: &str| titles.iter().find(|text| text.content == title).expect("the element is drawn").area;
-    let (decision, correction) = (area("Within budget?"), area("Correct the claim"));
-    assert!(correction.left() > decision.right());
-    // The way back arrives by the side where the correction is.
-    let is_way_back = |&(x, _, angle): &(f64, f64, f64)| angle == 180.0 && x > f64::from(decision.right());
-    assert!(arrowheads(&svg).iter().any(is_way_back), "{svg}");
+    let [decision] = &decisions(&svg)[..] else { panic!("one decision") };
+    // The way back joins the link that enters the decision already, instead of going around it.
+    assert!(link_paths(&svg).iter().flatten().all(|&(x, _)| x > decision.0), "{svg}");
+}
+
+/// Every pair of numbers of a path.
+fn points(data: &str) -> Vec<(f64, f64)> {
+    let numbers = data.split(|c: char| !(c.is_ascii_digit() || "-.".contains(c))).filter_map(|n| n.parse().ok());
+    let numbers: Vec<f64> = numbers.collect();
+    numbers.as_chunks::<2>().0.iter().map(|pair| (pair[0], pair[1])).collect()
+}
+
+fn path_data(line: &str) -> Option<&str> {
+    Some(line.strip_prefix("<path d=\"")?.split_once('"')?.0)
+}
+
+/// The left, the top, the right and the bottom of each decision.
+fn decisions(svg: &str) -> Vec<(f64, f64, f64, f64)> {
+    let is_diamond = |data: &&str| data.matches('Q').count() == 8 && data.matches('L').count() == 4;
+    let around = |data: &str| {
+        let start = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        points(data).iter().fold(start, |(l, t, r, b), &(x, y)| (l.min(x), t.min(y), r.max(x), b.max(y)))
+    };
+    svg.lines().filter_map(path_data).filter(is_diamond).map(around).collect()
+}
+
+/// The points of each link, from its start to the back of its arrowhead. The ends of an arc come after its radii.
+fn link_paths(svg: &str) -> Vec<Vec<(f64, f64)>> {
+    let is_link = |line: &&str| line.contains("stroke-width=\"2.75\"") && line.contains("fill=\"none\"");
+    let corners = |data: &str| {
+        let pieces = data.split_inclusive(|c: char| c.is_ascii_uppercase()).collect::<Vec<_>>();
+        let ends = pieces.iter().filter_map(|piece| {
+            let numbers: Vec<f64> =
+                piece.split([' ', ',']).filter_map(|n| n.trim_matches(char::is_alphabetic).parse().ok()).collect();
+            let count = numbers.len();
+            (count >= 2).then(|| (numbers[count - 2], numbers[count - 1]))
+        });
+        ends.collect()
+    };
+    svg.lines().filter(is_link).filter_map(path_data).map(corners).collect()
+}
+
+/// What breaks the rule: each side of a decision has a single line, on the tip of its vertex, that goes one way.
+fn misplaced_ends(svg: &str) -> Vec<String> {
+    let links = link_paths(svg);
+    let ends: Vec<((f64, f64), bool)> =
+        links.iter().flat_map(|link| [(link[0], true), (link[link.len() - 1], false)]).collect();
+    let mut defects = Vec::new();
+    for (left, top, right, bottom) in decisions(svg) {
+        let middle = (f64::midpoint(left, right), f64::midpoint(top, bottom));
+        let is_near = |&&((x, y), _): &&((f64, f64), bool)| {
+            (left - 20.0..right + 20.0).contains(&x) && (top - 20.0..bottom + 20.0).contains(&y)
+        };
+        let mut exits = Vec::new();
+        let mut entries = Vec::new();
+        for &((x, y), is_exit) in ends.iter().filter(is_near) {
+            if (x - middle.0).abs() > 1.0 && (y - middle.1).abs() > 1.0 {
+                defects.push(format!("an end at {x}, {y}, beside the vertices of the decision in {middle:?}"));
+            }
+            let side = (x > middle.0 + 1.0, x < middle.0 - 1.0, y > middle.1 + 1.0, y < middle.1 - 1.0);
+            if exits.contains(&side) || (is_exit && entries.contains(&side)) {
+                defects.push(format!("two links at {x}, {y}"));
+            }
+            if is_exit { exits.push(side) } else { entries.push(side) }
+        }
+    }
+    defects
+}
+
+/// A process with one to three decisions, that send back to an earlier step or go on.
+fn random_process(seed: u64) -> String {
+    let random = &mut Random(seed.wrapping_mul(0x9E37_79B9) + 11);
+    let is_swimlane = random.below(2) == 0;
+    let count = 4 + random.below(5);
+    let is_decision: Vec<bool> = (0..count).map(|step| step > 0 && step + 1 < count && random.below(3) == 0).collect();
+    let mut lanes = [String::new(), String::new(), String::new()];
+    let mut links = String::new();
+    for (step, &is_decision) in is_decision.iter().enumerate() {
+        let word = if is_decision { "decision" } else { "step" };
+        let name = random.pick(&["Check", "Send the form", "Within budget?", "Archive the request"]);
+        let _ = writeln!(lanes[random.below(3)], "{word} n{step} \"{name}\"");
+        if step + 1 < count {
+            let label = if is_decision { " \"yes\"" } else { "" };
+            let _ = writeln!(links, "n{step} -> n{}{label}", step + 1);
+        }
+        if is_decision {
+            let _ = writeln!(lanes[random.below(3)], "step fix{step} \"Correct the form\"");
+            let _ =
+                writeln!(links, "n{step} -> fix{step} \"no\"\nfix{step} -> n{}", random.pick(&[step, step, step - 1]));
+        }
+    }
+    let kind = if is_swimlane { "swimlane" } else { "flowchart" };
+    let mut source = format!("{kind} \"Random {seed}\"\n");
+    for (lane, elements) in lanes.iter().enumerate().filter(|(_, elements)| !elements.is_empty()) {
+        let _ = if is_swimlane {
+            write!(source, "lane l{lane} \"Team {lane}\" {{\n{elements}}}\n")
+        } else {
+            write!(source, "{elements}")
+        };
+    }
+    source + &links
+}
+
+#[test]
+fn a_vertex_of_a_decision_has_a_single_line() {
+    let mut failures = Vec::new();
+    for seed in 0..SEEDS {
+        let source = random_process(seed);
+        let svg = compile(&source, Path::new("."), &Options::default())
+            .unwrap_or_else(|error| panic!("{}", error.render("test.trame", &source)))
+            .svg;
+        let defects = misplaced_ends(&svg);
+        if !defects.is_empty() {
+            failures.push(format!("{source}{}", defects.join("\n")));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {SEEDS}\n{}", failures.len(), failures.join("\n\n"));
 }

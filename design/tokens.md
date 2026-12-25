@@ -172,7 +172,7 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 - The titles stand on a band filled with `group` at depth 2: at the left when the process reads from left to right, at the top when it reads downward. They use the style of the group titles in `symbol`, centred, and wrap from 152 on. The band keeps 24 on the sides of the widest title and 16 above and below the highest one. An icon of 32 stands above its title, with a gap of 6.
 - A lane keeps 32 around its elements. It is as high as its highest stack of elements, and takes one row more only when the drawing gets clearly better with it, for example to give a link its way.
 - A link that enters another lane opens a doorway of 24 in the line between them. It goes straight across a lane it has nothing to do with, unless a detour there saves a crossing.
-- The texts of the elements wrap from 184 on, whatever the size of the diagram. A link reaches a decision at the tip of its vertex.
+- The texts of the elements wrap from 184 on, whatever the size of the diagram. Each side of a decision has a single line, on the tip of its vertex: what comes in does not share it with an outcome, and links that enter by the same side join before it, under one arrowhead. A link with a text keeps a line of its own.
 - The process reads downward when its lanes side by side give a clearly better drawing, in particular when the other layout is wider than 1960, where the labels fall under 11 on a page of 1200.
 - Parallel steps are entered from one side and left by the opposite one, and the links that gather them are nested. When one branch of a step ends in its lane and another goes on in it, the one that goes on runs straight ahead.
 - The labels of the links stay out of the band of the titles.

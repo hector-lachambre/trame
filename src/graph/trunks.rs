@@ -2,6 +2,7 @@
 //! trunk. The elements they come from stand in rows under it.
 
 use crate::model::{Diagram, Edge, NodeId};
+use crate::shapes;
 
 use super::families::node_links;
 
@@ -15,28 +16,50 @@ pub fn is_branch(diagram: &Diagram, edge: &Edge) -> bool {
     diagram.kind.traits.trunk.is_some_and(|tip| edge.points_with(tip))
 }
 
-/// The trunk that each link belongs to, named after its first link.
+/// Whether a link can end on the line of another one: a decision has a single point on each side, and what arrives
+/// there from several elements reads as one way in. A link with a text keeps a line of its own.
+fn can_merge(diagram: &Diagram, edge: &Edge) -> bool {
+    shapes::is_decision(diagram, edge.to) && edge.label.is_none() && !edge.both_ways
+}
+
+/// The links that share a line, each group named after its first link.
 #[derive(Debug, Clone)]
-pub struct Trunks(Vec<Option<usize>>);
+pub struct Trunks {
+    /// The branches of a trunk, which always join.
+    branches: Vec<Option<usize>>,
+    /// The links that join when they arrive by the same side.
+    merges: Vec<Option<usize>>,
+}
 
 impl Trunks {
     pub fn new(diagram: &Diagram) -> Self {
         let edges: Vec<&Edge> = diagram.edges().collect();
-        let trunk = |edge: &&Edge| {
-            let is_same =
-                |other: &&Edge| other.to == edge.to && other.dashed == edge.dashed && is_branch(diagram, other);
-            edges.iter().position(is_same).filter(|_| is_branch(diagram, edge))
+        let groups = |takes: fn(&Diagram, &Edge) -> bool| {
+            let first = |edge: &&Edge| {
+                let is_same = |other: &&Edge| {
+                    (other.to, other.dashed, other.change) == (edge.to, edge.dashed, edge.change)
+                        && takes(diagram, other)
+                };
+                edges.iter().position(is_same).filter(|_| takes(diagram, edge))
+            };
+            edges.iter().map(first).collect()
         };
-        Self(edges.iter().map(trunk).collect())
+        Self { branches: groups(is_branch), merges: groups(can_merge) }
     }
 
+    /// The trunk that a link is a branch of.
     pub fn of(&self, link: usize) -> Option<usize> {
-        self.0[link]
+        self.branches[link]
     }
 
     /// Whether two links are branches of the same trunk.
+    pub fn are_branches(&self, a: usize, b: usize) -> bool {
+        self.branches[a].is_some() && self.branches[a] == self.branches[b]
+    }
+
+    /// Whether two links share the parts of their ways that run together.
     pub fn join(&self, a: usize, b: usize) -> bool {
-        self.0[a].is_some() && self.0[a] == self.0[b]
+        self.are_branches(a, b) || (self.merges[a].is_some() && self.merges[a] == self.merges[b])
     }
 }
 

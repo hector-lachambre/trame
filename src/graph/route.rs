@@ -23,8 +23,6 @@ const SIDEWAYS_EXIT: u32 = 34;
 const AWAY_EXIT: u32 = 90;
 const SHARED_SIDE: u32 = 6;
 const SHARED_VERTEX: u32 = 900;
-/// Two links between a decision and one step read as one round trip.
-const ROUND_TRIP: u32 = 120;
 const TITLE_STRIP: u32 = 60;
 const OFF_AXIS: u32 = 60;
 const UNMATCHED: u32 = 50;
@@ -91,6 +89,8 @@ struct Router<'a> {
     trunks: Trunks,
     /// What the link that is searched has to join, when it is the branch of a trunk.
     trunk: Option<Trunk>,
+    /// Whether it has to: other links only save on the parts that they share.
+    is_branch: bool,
 }
 
 /// The way of the other branches: each tile, with the direction of travel.
@@ -150,6 +150,7 @@ pub fn route(diagram: &Diagram, grid: &TrackGrid, preference: Preference) -> Opt
                 router.count(route, false);
             }
             router.trunk = router.trunk_of(e, &routes);
+            router.is_branch = router.trunks.of(e).is_some();
             let sides = router.taken_sides(&edges, &routes, e);
             let discs = if router.passing.contains(&e) { [Some(links[e].0), Some(links[e].1)] } else { [None; 2] };
             let route = router.search(edges[e].from, edges[e].to, &sides, discs)?;
@@ -230,6 +231,7 @@ impl<'a> Router<'a> {
             passing: passages(diagram).into_iter().flat_map(|(before, after)| [before, after]).collect(),
             trunks: Trunks::new(diagram),
             trunk: None,
+            is_branch: false,
         }
     }
 
@@ -256,7 +258,6 @@ impl<'a> Router<'a> {
     }
 
     fn trunk_of(&self, link: usize, routes: &[Option<Route>]) -> Option<Trunk> {
-        self.trunks.of(link)?;
         let mut trunk = Trunk::default();
         let others = routes.iter().enumerate().filter(|&(other, _)| other != link && self.trunks.join(other, link));
         for route in others.filter_map(|(_, route)| route.as_ref()) {
@@ -264,12 +265,12 @@ impl<'a> Router<'a> {
             trunk.door = tiles.clone().next_back();
             trunk.steps.extend(tiles.zip(route.directions.iter().copied()));
         }
-        Some(trunk)
+        (self.trunks.of(link).is_some() || trunk.door.is_some()).then_some(trunk)
     }
 
     /// A branch goes up from its element, and reaches the bottom of the other one where the others do.
     fn branch_cost(&self, (x, y): (usize, usize), side: Side, is_exit: bool) -> u32 {
-        let Some(trunk) = &self.trunk else { return 0 };
+        let Some(trunk) = self.trunk.as_ref().filter(|_| self.is_branch) else { return 0 };
         let is_expected = side == if is_exit { Side::Top } else { Side::Bottom };
         let is_shared = is_exit || trunk.door.is_none_or(|door| door == y * self.width + x);
         if is_expected && is_shared { 0 } else { STRAY }
@@ -321,11 +322,10 @@ impl<'a> Router<'a> {
         let others = |&(e, _): &(usize, &Option<Route>)| e != current && !self.trunks.join(e, current);
         for (e, route) in routes.iter().enumerate().filter(others) {
             let Some(route) = route else { continue };
-            let is_round_trip = edges[e].from == edges[current].to && edges[e].to == edges[current].from;
             for (endpoint, side) in [(edges[e].from, route.exit()), (edges[e].to, route.entry())] {
                 for (slot, own) in [edges[current].from, edges[current].to].into_iter().enumerate() {
                     if own == endpoint {
-                        taken[slot].0[side as usize] += self.share_cost(own, is_round_trip);
+                        taken[slot].0[side as usize] += self.share_cost(own);
                         if self.branches.contains(&(e.min(current), e.max(current))) {
                             taken[slot].1 = Some(side);
                         }
@@ -337,17 +337,9 @@ impl<'a> Router<'a> {
     }
 
     /// The cost of a side of an element that another link already holds.
-    fn share_cost(&self, endpoint: Endpoint, is_round_trip: bool) -> u32 {
-        match endpoint {
-            Endpoint::Node(node) if is_pointed(self.diagram.nodes[node].role) => {
-                if is_round_trip {
-                    ROUND_TRIP
-                } else {
-                    SHARED_VERTEX
-                }
-            }
-            _ => SHARED_SIDE,
-        }
+    fn share_cost(&self, endpoint: Endpoint) -> u32 {
+        let is_pointed = matches!(endpoint, Endpoint::Node(node) if is_pointed(self.diagram.nodes[node].role));
+        if is_pointed { SHARED_VERTEX } else { SHARED_SIDE }
     }
 
     /// `inner` holds the elements inside both ends that the link should be in line with, when they are groups.

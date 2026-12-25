@@ -34,3 +34,6 @@ article     -> closed
 The main path is the longest one, and it runs as straight as it can: a step that leads back stands beside it, as in
 [a refund request](../../examples/refund-request.svg). An end that several branches reach stands after all of them, in the middle
 or in line with the main path. The answer of a decision is written where its branch leaves.
+
+Each corner of a decision has a single line. A step that leads back to it takes a free corner, or joins the link that already
+comes in: only links with a text of their own, or more than three answers, can make two lines share a side.
