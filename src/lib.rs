@@ -30,6 +30,7 @@ mod svg;
 mod table;
 mod text;
 mod theme;
+mod time;
 
 use std::path::Path;
 

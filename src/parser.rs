@@ -126,6 +126,7 @@ impl Builder {
             subtitle: options.text(grammar::SUBTITLE.name),
             theme: options.text(grammar::THEME.name),
             unit: options.text(grammar::UNIT.name),
+            start: options.value(grammar::START.name),
             links: match options.text(grammar::LINKS.name).as_deref() {
                 Some("curved") => LinkStyle::Curved,
                 _ => LinkStyle::Orthogonal,
@@ -143,6 +144,7 @@ impl Builder {
             grid: None,
             history: Default::default(),
             quadrant: Default::default(),
+            plan: Default::default(),
         };
         let numbered = options.span(grammar::NUMBERED.name);
         Ok(Self {

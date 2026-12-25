@@ -1,0 +1,44 @@
+gantt "Website redesign" [
+  start: 2027-01-11
+  subtitle: "Public library, from the first interviews to the launch"
+  legend-highlight: "Opening to the public"
+]
+
+section "Research" {
+  task interviews "Reader interviews" [duration: 2w, description: "24 readers in 3 branches"]
+  task analytics "Traffic analysis" [duration: 1w]
+  task inventory "Content inventory" [duration: 2w]
+  milestone scope "Scope approved"
+}
+
+section "Design" {
+  task structure "Page structure" [duration: 2w]
+  task visual "Visual design" [duration: 3w]
+  task accessibility "Accessibility review" [duration: 4d]
+}
+
+section "Content" {
+  task rewriting "Rewrite the main pages" [duration: 5w, description: "opening hours, cards, events"]
+  task photographs "Photographs of the branches" [duration: 1w]
+}
+
+section "Development" {
+  task catalogue "Catalogue search" [duration: 6w]
+  task accounts "Reader accounts" [duration: 4w]
+  task templates "Page templates" [duration: 3w]
+  task import "Content import" [duration: 1w]
+}
+
+section "Launch" {
+  task trial "Trial in one branch" [duration: 2w]
+  task corrections "Corrections" [duration: 1w]
+  milestone launch "New website online" [highlight]
+}
+
+interviews, analytics, inventory -> scope
+scope -> structure -> visual -> accessibility -> templates -> import
+scope -> rewriting -> import
+scope -> photographs -> import
+scope -> catalogue -> trial
+structure -> accounts -> trial
+import -> trial -> corrections -> launch

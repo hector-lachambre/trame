@@ -1,0 +1,12 @@
+gantt "Office move" [start: 2027-03-01, legend-highlight: "What the team waits for"]
+
+task lease "Sign the lease" [duration: 1w]
+task works "Fit out the rooms" [duration: 4w, description: "walls, lighting, kitchen"]
+task network "Install the network" [duration: 2w]
+task furniture "Order the furniture" [duration: 3w]
+task move "Move the desks" [duration: 3d]
+milestone opening "Opening day" [highlight]
+
+lease -> works -> move -> opening
+lease -> network -> move
+lease -> furniture -> move

@@ -1,16 +1,16 @@
 //! Events and periods, whose dates stand where the other kinds have a name.
 
-use super::calendar::{Date, Dates};
 use crate::diagnostic::{Diagnostic, Result, Span};
 use crate::grammar::*;
 use crate::model::{Node, Role, Section};
 use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Token, Words};
+use crate::time::calendar::{Date, Dates};
 
 const OPTIONS: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 
 pub const GRAMMAR: Grammar = Grammar {
-    aliases: &["roadmap", "gantt"],
+    aliases: &["roadmap"],
     options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
         dated("event", |builder, statement| entry(builder, Role::Event, statement)),

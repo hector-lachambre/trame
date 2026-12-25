@@ -49,7 +49,18 @@ enum Sample {
     Highlight,
     Dashed,
     Change(Change),
+    Own(fn(&mut Canvas, Point)),
 }
+
+/// A sign that a kind explains itself, and what it means.
+#[derive(Debug, Clone, Copy)]
+pub struct Sign<'a> {
+    /// From the middle of its left side, in a box of [`SIGN_WIDTH`].
+    pub draw: fn(&mut Canvas, Point),
+    pub meaning: &'a str,
+}
+
+pub const SIGN_WIDTH: f64 = 32.0;
 
 impl Sample {
     /// Space it takes, up to its meaning.
@@ -58,8 +69,17 @@ impl Sample {
             Self::Highlight => 40.0,
             Self::Dashed => 72.0,
             Self::Change(_) => 30.0,
+            Self::Own(_) => SIGN_WIDTH + 10.0,
         }
     }
+}
+
+/// What the legend of a diagram explains, and its meaning.
+fn legend_entries(diagram: &Diagram) -> Vec<(Sample, &str)> {
+    let legend = &diagram.legend;
+    let changes = delta::legend(diagram).into_iter().map(|change| (Sample::Change(change), Some(change.meaning())));
+    let written = [(Sample::Highlight, legend.highlight.as_deref()), (Sample::Dashed, legend.dashed.as_deref())];
+    changes.chain(written).filter_map(|(sample, meaning)| Some((sample, meaning?))).collect()
 }
 
 /// The legend is written like the labels.
@@ -277,11 +297,24 @@ impl<'a> Canvas<'a> {
 
     /// Title, subtitle and legend. Returns the width of the drawing and where its content starts.
     pub fn header(&mut self, diagram: &Diagram, content: f64) -> (f64, f64) {
+        self.header_with(diagram, content, &legend_entries(diagram))
+    }
+
+    /// The same, where the legend explains these signs and nothing else.
+    pub fn header_of(&mut self, diagram: &Diagram, content: f64, signs: &[Sign]) -> (f64, f64) {
+        let entries: Vec<_> = signs.iter().map(|sign| (Sample::Own(sign.draw), sign.meaning)).collect();
+        self.header_with(diagram, content, &entries)
+    }
+
+    fn header_with(&mut self, diagram: &Diagram, content: f64, entries: &[(Sample, &str)]) -> (f64, f64) {
         let limit = content.max(NARROWEST_HEADER);
         let title = self.fonts.wrap(&diagram.title, TITLE, limit);
         let subtitle = diagram.subtitle.as_deref().map(|s| self.fonts.wrap(s, SUBTITLE, limit)).unwrap_or_default();
-        let entries = self.legend_entries(diagram);
-        let legend = entries.iter().map(|e| e.2).sum::<f64>() + 32.0 * entries.len().saturating_sub(1) as f64;
+        let style = legend_style(diagram);
+        let widths: Vec<f64> = (entries.iter())
+            .map(|(sample, meaning)| sample.width() + (self.fonts.width(meaning, style) / 2.0).ceil() * 2.0)
+            .collect();
+        let legend = widths.iter().sum::<f64>() + 32.0 * entries.len().saturating_sub(1) as f64;
         let title_width = self.fonts.widest(&title, TITLE);
         let inner = ceil8(content.max(title_width).max(self.fonts.widest(&subtitle, SUBTITLE)).max(legend));
         let width = inner + 2.0 * MARGIN;
@@ -298,27 +331,12 @@ impl<'a> Canvas<'a> {
             let mut at =
                 if beside { Point::new(width - MARGIN - legend, 64.0) } else { Point::new(MARGIN, 112.0 + shift) };
             shift += if beside { 0.0 } else { 40.0 };
-            for (sample, meaning, entry_width) in entries {
-                self.legend_entry(sample, meaning, at, legend_style(diagram));
-                at.x += entry_width + 32.0;
+            for (&(sample, meaning), width) in entries.iter().zip(widths) {
+                self.legend_entry(sample, meaning, at, style);
+                at.x += width + 32.0;
             }
         }
         (width, HEADER + shift)
-    }
-
-    fn legend_entries<'d>(&self, diagram: &'d Diagram) -> Vec<(Sample, &'d str, f64)> {
-        let legend = &diagram.legend;
-        let changes = delta::legend(diagram).into_iter().map(|change| (Sample::Change(change), Some(change.meaning())));
-        let written = [(Sample::Highlight, legend.highlight.as_deref()), (Sample::Dashed, legend.dashed.as_deref())];
-        let entry = |(sample, meaning): (Sample, Option<&'d str>)| {
-            let meaning = meaning?;
-            Some((
-                sample,
-                meaning,
-                sample.width() + (self.fonts.width(meaning, legend_style(diagram)) / 2.0).ceil() * 2.0,
-            ))
-        };
-        changes.chain(written).filter_map(entry).collect()
     }
 
     fn legend_entry(&mut self, sample: Sample, meaning: &str, at: Point, style: Style) {
@@ -329,6 +347,7 @@ impl<'a> Canvas<'a> {
                 let tip = Point::new(at.x + 54.0, at.y);
                 self.link(&Link::angular(&[at, tip], 0.0, true, false));
             }
+            Sample::Own(draw) => draw(self, at),
             Sample::Change(change) => delta::draw_sign(self, change, Point::new(at.x + 11.0, at.y), 11.0),
         }
         self.text(meaning, Point::new(at.x + sample.width(), at.y + 6.0), style, &theme.ink, Anchor::Start);

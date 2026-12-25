@@ -159,6 +159,12 @@ pub fn short_day(at: Minutes) -> String {
     format!("{} {}", day_of_month(at), &month_name(at)[..3])
 }
 
+/// `2026-03-15`, as a source writes it.
+pub fn iso_day(at: Minutes) -> String {
+    let month = month_of(at);
+    format!("{:04}-{:02}-{:02}", month.div_euclid(12), month.rem_euclid(12) + 1, day_of_month(at))
+}
+
 pub fn clock(at: Minutes) -> String {
     let minute = at.rem_euclid(DAY);
     format!("{:02}:{:02}", minute / HOUR, minute % HOUR)
@@ -257,6 +263,7 @@ mod tests {
             assert_eq!(month_of(month_start(month + 1) - 1), month);
         }
         assert_eq!(short_day(week_start(date("2026-12-24").start)), "21 Dec");
+        assert_eq!(iso_day(date("2024-02-29").start), "2024-02-29");
     }
 
     #[test]

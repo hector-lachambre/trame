@@ -15,6 +15,9 @@ grid {
 }
 event 2026-03-01 "Launch"
 period 2026-03..2026-05 "Pilot"
+task design "Design" [duration: 2w, start: 2027-03-01]
+milestone launch [date: 2027-03-19]
+review, design -> build -> launch
 entity order "Order" {
   id uuid [key]
   total decimal(10,2)

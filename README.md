@@ -118,6 +118,7 @@ The first word of a source is the kind of its diagram. Each page has a drawing a
 | [`swimlane`](docs/kinds/swimlane.md) | A process, with one lane for each participant |
 | [`states`](docs/kinds/states.md) | The life of an object, from state to state |
 | [`timeline`](docs/kinds/timeline.md) | Events and periods, on a scale proportional to time |
+| [`gantt`](docs/kinds/gantt.md) | The schedule of a project, with its dates, its critical path and its slack |
 | [`git-graph`](docs/kinds/git-graph.md) | Branches, commits and merges |
 | [`layers`](docs/kinds/layers.md) | What a system stands on, one layer above the other |
 | [`sankey`](docs/kinds/sankey.md) | Where a quantity comes from and where it goes |
