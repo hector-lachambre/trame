@@ -74,6 +74,9 @@ fn tasks_that_wait_for_each_other_are_named() {
     // Whatever the order of the links, the circle starts at its first task, and its last link is the one underlined.
     assert_error(&format!("{tasks}a -> b -> c -> d\nd -> b"), 7, circle, "remove one of these");
     assert_error(&format!("{tasks}d -> b\nc -> d\na, b -> c"), 6, circle, "remove one of these");
+    let circle = "`a -> b -> c -> d -> a`";
+    assert_error(&format!("{tasks}a -> b\nb -> c\nc -> d\nd -> a"), 9, circle, "remove one of these");
+    assert_error(&format!("{tasks}d -> a\na -> b\nb -> c\nc -> d"), 6, circle, "remove one of these");
     assert_error(&format!("{tasks}a -> b\nb -> a"), 7, "`a -> b -> a`", "remove one of these");
     assert_error(&format!("{tasks}a -> a"), 6, "`a` cannot depend on itself", "`design -> build`");
 }
@@ -316,6 +319,10 @@ fn positions_are_proportional_to_time() {
     // 5 days of work, then 12 days with the weekend in the middle, then 1.
     assert!((width(shapes[0]) / 5.0 - width(shapes[1]) / 12.0).abs() < 0.05, "{shapes:?}");
     assert!((width(shapes[0]) / 5.0 - width(shapes[2])).abs() < 0.05, "{shapes:?}");
+    // Without a date there is no weekend.
+    let undated = self::shapes(&self::svg("gantt \"T\"\ntask a [duration: 1w]\ntask b [duration: 2w]\na -> b"));
+    assert!((2.0 * width(undated[0]) - width(undated[1])).abs() < 0.05, "{undated:?}");
+    assert!((undated[0].right - undated[1].left).abs() < 0.05, "{undated:?}");
 }
 
 #[test]
