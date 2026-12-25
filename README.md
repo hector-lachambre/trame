@@ -123,6 +123,7 @@ The first word of a source is the kind of its diagram. Each page has a drawing a
 | [`sankey`](docs/kinds/sankey.md) | Where a quantity comes from and where it goes |
 | [`tree`](docs/kinds/tree.md) | A hierarchy where each element has one parent |
 | [`mindmap`](docs/kinds/mindmap.md) | The ideas around one subject |
+| [`quadrant`](docs/kinds/quadrant.md) | Items on two axes, such as effort and value |
 
 <table>
   <tr>
