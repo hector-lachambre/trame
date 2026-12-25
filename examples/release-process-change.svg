@@ -62,13 +62,13 @@
 <rect x="472" y="872" width="224" height="64" rx="32" fill="#FFFFFF" stroke="#6F8399" stroke-width="1.75"/>
 <rect x="478" y="878" width="212" height="52" rx="26" fill="none" stroke="#6F8399" stroke-width="1.75"/>
 <text x="584" y="912" font-size="22" font-weight="600" fill="#394E64" text-anchor="middle">In production</text>
-<rect x="191" y="654" width="20" height="20" rx="10" fill="#B4281E"/>
-<path d="M196 664L206 664" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="166" y="654" width="20" height="20" rx="10" fill="#B4281E"/>
+<path d="M171 664L181 664" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="325.84" y="731" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M330.84 741L340.84 741" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="352.84" y="747.48" font-size="18" font-weight="500" fill="#15253B">approved</text>
-<rect x="354.03" y="539" width="20" height="20" rx="10" fill="#12703F"/>
-<path d="M359.03 549L369.03 549M364.03 544L364.03 554" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="354.03" y="558" width="20" height="20" rx="10" fill="#12703F"/>
+<path d="M359.03 568L369.03 568M364.03 563L364.03 573" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="599" y="666" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M604 676L614 676M609 671L609 681" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="626" y="682.48" font-size="18" font-weight="500" fill="#15253B">yes</text>

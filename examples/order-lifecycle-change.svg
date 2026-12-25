@@ -84,8 +84,8 @@
 <rect x="663" y="738" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M668 748L678 748" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="690" y="754.48" font-size="18" font-weight="500" fill="#15253B">return</text>
-<rect x="663" y="919" width="20" height="20" rx="10" fill="#B4281E"/>
-<path d="M668 929L678 929" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="638" y="919" width="20" height="20" rx="10" fill="#B4281E"/>
+<path d="M643 929L653 929" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <path d="M345 318L368 318A16 16 0 0 1 384 334L384 338A16 16 0 0 1 368 354L356 354" fill="none" stroke="#6F8399" stroke-width="2.25"/>
 <path d="M0 0L-13 6.5Q-14.5 7 -14 5.5L-12 0L-14 -5.5Q-14.5 -7 -13 -6.5Z" transform="translate(345 354) rotate(180)" fill="#6F8399"/>
 <text x="396" y="342.48" font-size="18" font-weight="500" fill="#394E64">add an item</text>

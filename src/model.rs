@@ -226,6 +226,11 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// Whether the link shows the sign of its change without a text.
+    pub fn has_bare_sign(&self) -> bool {
+        self.change.is_some() && self.label.is_none() && self.number.is_none()
+    }
+
     /// A plain link, whose ends are not known yet.
     pub fn new(span: Span) -> Self {
         Self {

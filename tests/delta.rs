@@ -223,6 +223,22 @@ fn the_new_version_stands_beside_the_old_one() {
 }
 
 #[test]
+fn a_sign_without_a_text_stands_on_its_link() {
+    let sign = |source: &str| {
+        let svg = compiled(source).svg;
+        // The last sign drawn is the one of the link.
+        let (_, rest) = svg.rsplit_once("<rect x=\"").unwrap();
+        let (_, path) = svg.split_once("<path d=\"M").unwrap().1.split_once("<path d=\"M").unwrap();
+        let number = |text: &str| -> f64 { text.split(['"', ' ', 'L']).next().unwrap().parse().unwrap() };
+        let line = number(path.split_once(' ').unwrap().1);
+        number(rest.split_once("y=\"").unwrap().1) + 10.0 - line
+    };
+    let source = "architecture \"T\" [delta]\nservice a\nservice b\na -> b [added]";
+    assert_eq!(sign(source), 0.0);
+    assert!(sign(&source.replace(" [added]", " \"reads\" [added]")) < -10.0);
+}
+
+#[test]
 fn a_link_stays_in_the_group_of_its_ends() {
     let svg = compiled(include_str!("../examples/checkout-migration.trame")).svg;
     // The frame opens where a link goes through: once for the customer, the carrier and the card processor.

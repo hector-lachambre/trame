@@ -54,7 +54,7 @@ pub fn audit(diagram: &Diagram, drawing: &Drawing) -> Vec<String> {
     }
     for (link, label) in drawing.labels.iter().enumerate() {
         let Some(label) = label else { continue };
-        if touches_anything(link, *label, drawing) {
+        if touches_anything(link, *label, drawing, edges[link].has_bare_sign()) {
             defects.push(format!("the label of `{}` touches something", link_name(link)));
         }
     }
@@ -77,10 +77,11 @@ fn core(rect: Rect, share: f64) -> Rect {
     Rect::centered(rect.center(), rect.width * share, rect.height * share)
 }
 
-fn touches_anything(link: usize, label: Rect, drawing: &Drawing) -> bool {
+fn touches_anything(link: usize, label: Rect, drawing: &Drawing, is_on_its_link: bool) -> bool {
     let near = label.inflate(3.0);
     let others = drawing.labels.iter().enumerate().filter(|(other, _)| *other != link).filter_map(|(_, label)| *label);
+    let mut links = drawing.links.iter().enumerate().filter(|(other, _)| !(is_on_its_link && *other == link));
     drawing.nodes.iter().chain(&drawing.titles).copied().chain(others).any(|rect| near.overlaps(rect))
-        || drawing.links.iter().any(|path| near.hit_by_line(&path.drawn()))
+        || links.any(|(_, path)| near.hit_by_line(&path.drawn()))
         || drawing.groups.iter().any(|frame| near.hit_by_line(&outline(*frame)))
 }

@@ -638,6 +638,7 @@ fn place_labels(
     let obstacles = labels::Obstacles {
         labels: &loops.iter().map(|own| own.label).collect::<Vec<_>>(),
         symbols: &symbols,
+        bare_signs: &needs.bare_signs,
         nodes: &layout.nodes,
         titles: &titles,
         frames: &layout.groups,

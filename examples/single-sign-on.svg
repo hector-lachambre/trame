@@ -90,10 +90,10 @@
 <rect x="770" y="685" width="26" height="26" rx="13" fill="#B4281E"/>
 <path d="M776.5 698L789.5 698" fill="none" stroke="#FFFFFF" stroke-width="2.6"/>
 <text x="80" y="413" font-size="21" font-weight="600" fill="#304961">Internal tools</text>
-<rect x="223" y="706" width="20" height="20" rx="10" fill="#B4281E"/>
-<path d="M228 716L238 716" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<rect x="679" y="617.93" width="20" height="20" rx="10" fill="#B4281E"/>
-<path d="M684 627.93L694 627.93" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="198" y="706" width="20" height="20" rx="10" fill="#B4281E"/>
+<path d="M203 716L213 716" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="654" y="617.93" width="20" height="20" rx="10" fill="#B4281E"/>
+<path d="M659 627.93L669 627.93" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="329.11" y="706" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M334.11 716L344.11 716M339.11 711L339.11 721" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="356.11" y="722.48" font-size="18" font-weight="500" fill="#15253B">OIDC</text>
