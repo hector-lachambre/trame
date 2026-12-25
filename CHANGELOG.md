@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2](https://github.com/hector-lachambre/trame/compare/v0.2.1...v0.2.2) (2026-12-25)
+
+### Bug Fixes
+
+* finish the links, the titles of the lanes and the captions of the commits ([5a07a8b](https://github.com/hector-lachambre/trame/commit/5a07a8bbc26d26036947905072d9674a35d31f6b))
+* refuse a letter that the font lacks where it is written, in every text ([d686168](https://github.com/hector-lachambre/trame/commit/d686168114cbf35509040c423bf84cb08a46ff3e))
+* **sequence:** keep a call to itself on the page ([08e2390](https://github.com/hector-lachambre/trame/commit/08e239037e76bd4da02dd1100246ff7195cc3c07))
+
 ## [0.2.1](https://github.com/hector-lachambre/trame/compare/v0.2.0...v0.2.1) (2026-12-24)
 
 ### Performance Improvements
