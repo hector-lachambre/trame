@@ -1,0 +1,10 @@
+architecture "Photo sharing"
+
+person visitor
+service app "Web application"
+store accounts [description: "PostgreSQL"]
+store photos [description: "object storage"]
+
+visitor -> app "HTTPS"
+app -> accounts "signs in"
+app -> photos "uploads"

@@ -1,0 +1,33 @@
+# Composition
+
+## Lock file
+
+The first compilation writes the composition it found in `diagram.trame.lock`, next to the source. Commit it: the next
+compilations reuse it, which takes a few milliseconds, and the drawing stays the same on every machine and after an update of
+`trame`.
+
+A new title, icon, highlight or theme keeps the composition. A new element, group, link or phase makes the compiler look for another
+one, as does `trame build --recompose`. A source with a `grid` needs no lock, and the kinds without a `grid`
+never write one.
+
+## Spacing
+
+Distance says what belongs together. The compiler deduces families from the links (parallel branches, an element that only
+serves another one, siblings, steps of a chain) and sizes each gap from them: 40 between siblings, 112 between strangers. Each
+level of nested groups also has more air than the groups it holds, inside and around its frame.
+
+## Steps of the compiler
+
+1. **Composition** (`graph/place.rs`, `graph/profile.rs`): simulated annealing from fixed seeds explores hundreds of thousands
+   of placements against an estimate of the final quality, with the weights of the kind of diagram.
+2. **Routing** (`graph/route.rs`): each link takes the cheapest path through the lanes between cells. Nothing has a size yet.
+3. **Dimensions** (`graph/layout.rs`, `graph/families.rs`, `graph/labels.rs`): gaps follow the families, lanes get the room
+   their links need, and grow until every label fits.
+4. **Choice** (`graph/mod.rs`): the drawings are scored on crossings, bends, parallel links, links through foreign groups,
+   length, proportions, width and empty areas. The best ones are then modified and drawn again, as long as the score improves.
+5. **Relaxation** (`graph/relax.rs`): curved links become elastic ropes, pushed away by elements and by each other.
+6. **Audit** (`graph/audit.rs`): a drawing where a link runs over an element, or where a label touches anything, is refused.
+
+Steps 1 to 4 use every core. The results are compared in a fixed order, so the number of cores changes nothing.
+
+Text is measured with the embedded Inter fonts, which are also written in the SVG. A glyph they lack is an error.
