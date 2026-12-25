@@ -192,30 +192,45 @@ pub fn tokenize(line: &str, number: usize, tokens: &mut Vec<Spanned>) -> Result<
     Ok(())
 }
 
+/// A block that stands on one line.
+#[derive(Default)]
+struct OneLineBlock {
+    /// The word that opens its first statement.
+    opener: Option<Token>,
+    /// Where its last statement starts.
+    start: usize,
+}
+
 /// Ends each statement of a block that stands on one line: `{ component api  component worker }`. The word that opens the
-/// first one opens the others.
+/// first one opens the others. After a `}`, any word does.
 fn separated(line: Vec<Spanned>) -> Vec<Spanned> {
     let mut tokens: Vec<Spanned> = Vec::with_capacity(line.len());
-    // This word, and where the last statement starts.
-    let mut block: Option<(Token, usize)> = None;
+    let mut blocks: Vec<OneLineBlock> = Vec::new();
     let mut is_bracket = false;
     for (token, span) in line {
         let last = tokens.last().map(|(token, _)| token);
         match &token {
             Token::OpenBracket => is_bracket = true,
             Token::CloseBracket => is_bracket = false,
-            Token::OpenBrace | Token::CloseBrace => block = None,
-            Token::Word(_) if last == Some(&Token::OpenBrace) => block = Some((token.clone(), tokens.len())),
-            Token::Word(_) if !is_bracket => {
-                let is_over = matches!(last, Some(Token::Word(_) | Token::Text(_) | Token::CloseBracket));
+            Token::OpenBrace => blocks.push(OneLineBlock::default()),
+            Token::CloseBrace => drop(blocks.pop()),
+            Token::Word(word) if !is_bracket => {
                 let end = tokens.len();
-                if let Some((opener, start)) = &mut block
-                    && *opener == token
-                    // The word that follows it is a name, whatever it is.
-                    && is_over && end > *start + 1
-                {
-                    tokens.push((Token::NewLine, span));
-                    *start = end + 1;
+                if let Some(block) = blocks.last_mut() {
+                    let is_over = match last {
+                        Some(Token::CloseBrace) => word != ELSE,
+                        // The word that follows the first one is a name, whatever it is.
+                        Some(Token::Word(_) | Token::Text(_) | Token::CloseBracket) => {
+                            block.opener.as_ref() == Some(&token) && end > block.start + 1
+                        }
+                        _ => false,
+                    };
+                    if last == Some(&Token::OpenBrace) {
+                        *block = OneLineBlock { opener: Some(token.clone()), start: end };
+                    } else if is_over {
+                        tokens.push((Token::NewLine, span));
+                        block.start = end + 1;
+                    }
                 }
             }
             _ => {}

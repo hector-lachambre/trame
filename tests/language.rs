@@ -125,6 +125,14 @@ fn blocks_can_stand_on_one_line() {
     let lines = "architecture \"T\"\ngroup g {\nservice a \"A\"\nservice service [icon: key]\nservice c\n}";
     let one = "architecture \"T\"\ngroup g { service a \"A\" service service [icon: key]  service c }";
     assert_eq!(svg(lines), svg(one));
+    let lines = "tree \"T\"\nnode a {\nnode b {\nnode c\nnode node\n}\nnode d {\nnode e\n}\nnode f\n}";
+    let one = "tree \"T\"\nnode a { node b { node c  node node } node d { node e }  node f }";
+    assert_eq!(svg(lines), svg(one));
+    let lines = "architecture \"T\"\ngroup g {\ngroup h {\nservice a\n}\nservice b\na -> b\n}";
+    assert_eq!(svg(lines), svg("architecture \"T\"\ngroup g { group h { service a } service b\na -> b }"));
+    let lines = "sequence \"T\"\nservice a\nservice b\nopt \"x\" {\nalt \"y\" {\na -> b\n} else \"z\" {\nb -> a\n}\n}";
+    let one = "sequence \"T\"\nservice a\nservice b\nopt \"x\" { alt \"y\" { a -> b } else \"z\" { b -> a } }";
+    assert_eq!(svg(lines), svg(one));
     // Outside a block, a line is one statement.
     assert_error("architecture \"T\"\nservice a  service b", 2, "nothing is expected here", "");
 }

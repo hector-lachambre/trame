@@ -79,8 +79,9 @@ api ..> events
 - **Text:** what the drawing shows. Without it, `order-events` reads `Order events` and `api-key` reads `API key`.
 - **Options:** between brackets, in any order, separated by commas or by new lines. Some stand alone (`highlight`), the others have
   a value (`icon: browser`, `description: "…"`).
-- **Braces:** what the statement holds, for a group, a table, a section or an element of a tree. A short block fits on one line, where the word that
-  opens its first statement also opens the next ones: `{ service api  service worker }`.
+- **Braces:** what the statement holds, for a group, a table, a section or an element of a tree. A short block fits on one line,
+  where the word that opens its first statement also opens the next ones: `{ service api  service worker }`. After a `}`, any
+  statement can follow: `{ node b { node c }  node d }`.
 
 | Statement | Meaning |
 |---|---|
