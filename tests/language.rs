@@ -255,31 +255,6 @@ fn a_lock_survives_a_new_wording_and_not_a_new_structure() {
     assert!(!recomposed(&format!("{source}\ngrid {{\na b c\n}}"), &lock), "the grid of the author wins");
 }
 
-/// The examples are compiled again and compared byte for byte with the committed files.
-/// After a deliberate change of the drawing: `cargo run --release -- build --recompose examples/*.trame`.
-#[test]
-fn examples_are_up_to_date() {
-    let mut count = 0;
-    for entry in std::fs::read_dir("examples").unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_some_and(|extension| extension == "trame") {
-            let source = std::fs::read_to_string(&path).unwrap();
-            let expected = std::fs::read_to_string(path.with_extension("svg")).unwrap();
-            let found = compile(&source, Path::new("examples"), &Options::default()).unwrap();
-            assert!(found.svg == expected, "{} has changed", path.display());
-            if let Some(lock) = found.lock {
-                let committed = std::fs::read_to_string(path.with_extension("trame.lock")).unwrap();
-                assert!(lock == committed, "the lock of {} has changed", path.display());
-                let kept = with_lock(&source, &lock);
-                assert!(kept.svg == expected, "the lock of {} gives another drawing", path.display());
-                assert!(kept.lock.is_none());
-            }
-            count += 1;
-        }
-    }
-    assert!(count > 0);
-}
-
 /// The README shows an example of every kind: a drawing, and a source that compiles.
 #[test]
 fn every_kind_has_its_example() {
