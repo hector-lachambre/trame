@@ -134,14 +134,14 @@
 <path d="M268 432L278 432M273 427L273 437" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="290" y="437" font-size="18" font-weight="500" fill="#15253B">lives at</text>
 <text x="575" y="411" font-size="18" font-weight="500" fill="#15253B">places</text>
-<rect x="512.75" y="567" width="20" height="20" rx="10" fill="#12703F"/>
-<path d="M517.75 577L527.75 577M522.75 572L522.75 582" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<text x="539.75" y="582" font-size="18" font-weight="500" fill="#15253B">ships to</text>
+<rect x="510.02" y="567" width="20" height="20" rx="10" fill="#12703F"/>
+<path d="M515.02 577L525.02 577M520.02 572L520.02 582" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<text x="537.02" y="582" font-size="18" font-weight="500" fill="#15253B">receives</text>
 <rect x="887" y="398" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M892 408L902 408M897 403L897 413" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<text x="930" y="413" font-size="18" font-weight="500" fill="#15253B">settles</text>
-<path d="M919 402.5L924 412.5L914 412.5Z" fill="#12703F"/>
+<text x="914" y="413" font-size="18" font-weight="500" fill="#15253B">is paid by</text>
+<path d="M1006.65 402L1012.15 413L1001.15 413Z" fill="#12703F"/>
 <rect x="887" y="742" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M892 752L902 752" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
-<text x="914" y="757" font-size="18" font-weight="500" fill="#15253B">reduces</text>
+<text x="914" y="757" font-size="18" font-weight="500" fill="#15253B">is reduced by</text>
 </svg>

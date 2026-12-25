@@ -6,5 +6,6 @@ grid {
   triage   .
   known    investigate
   article  fixable
-  closed   fix
+  .        fix
+  closed   closed
 }

@@ -91,6 +91,6 @@
 <text x="920" y="236" font-size="21" font-weight="600" fill="#304961" text-anchor="middle">Candidate</text>
 <text x="783.6" y="650" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">CV</text>
 <text x="543.01" y="834" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">shortlist</text>
-<text x="440.19" y="1026" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">yes</text>
-<text x="265.85" y="1188.81" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">no</text>
+<text x="428.41" y="1026" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">yes</text>
+<text x="265.85" y="1153.2" font-size="18" font-weight="500" fill="#15253B" text-anchor="middle">no</text>
 </svg>

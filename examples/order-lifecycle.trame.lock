@@ -5,5 +5,6 @@ grid {
   start      .
   draft      .
   submitted  cancelled
-  paid       end
+  paid       .
+  end        .
 }

@@ -3,7 +3,7 @@
 structure 196a9cc67bdd0b24
 grid {
   phone  .          .
-  api    originals  originals
+  api    originals  .
   .      uploads    resizer
   .      .          catalogue
 }
