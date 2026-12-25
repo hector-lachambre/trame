@@ -193,7 +193,7 @@ The signs contrast with `canvas` by at least 6.15:1 in light and 8.65:1 in dark.
 
 - The scale is 1104 wide up to 10 entries and 1504 from 22 on, less the column of the section titles. It is proportional to time and starts on a graduation. The finest graduation with room for its labels is taken, never finer than the dates of the source: minutes, hours, days, weeks from Monday, months, quarters, years and up to thousands of years.
 - Its labels stand once, at the top: 16 Regular in `secondary`, under the day, month or year they belong to (16 SemiBold in `ink`). An instant has its label on its graduation, a month in the middle of its column.
-- Each section starts under a rule of 1.5 in `frame`, 24 above its content. Its title is level with its first line, 20 SemiBold in `ink`, at most 176 wide.
+- Each section starts under a rule of 1.5 in `frame`, 24 above its content. Its title is level with its first line, 21 SemiBold in `ink`, at most 176 wide.
 - A line is 2 wide in `outline`, with graduations of 1.25 that are 10 high. The ones that would touch a bar or a pin are left out.
 - A period is a bar on the line, at its exact width: `unchanged`, square ends, 10 high, and down to 4 when it is narrower than 20. Under 2 it is not drawn. From 20 wide on its text stands right under it. A narrower one has a stem of 1.75 in `lifeline` to its text, which ends with its duration. A gap of 2 in `canvas` parts two bars that touch.
 - Periods that overlap are on several lines, and never more of them than periods at the same time.
