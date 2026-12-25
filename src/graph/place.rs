@@ -32,6 +32,10 @@ const DISORDER: f64 = 1.0;
 /// the main path.
 const EARLY: f64 = 40.0;
 const OFF_CENTER: f64 = 10.0;
+/// Cost of a numbered step that is before the previous one across or down the page, and of one that is before it in both
+/// directions.
+const ASIDE_IN_ORDER: f64 = 20.0;
+const BACK_IN_ORDER: f64 = 110.0;
 /// Cost of a way through a disc that the eye would not follow.
 const MISREAD: f64 = 36.0;
 
@@ -194,6 +198,8 @@ pub struct Problem<'a> {
     returning: Vec<bool>,
     /// Elements that each element is linked to.
     neighbours: Vec<Vec<NodeId>>,
+    /// In a numbered diagram, elements that are met one after the other. Going back to a known one breaks no order.
+    in_order: Vec<(NodeId, NodeId)>,
     /// The ends that several elements lead to, with these elements.
     shared_ends: Vec<(NodeId, Vec<NodeId>)>,
     /// Links that leave the same element: one to an element that only leads back, the other one onwards.
@@ -369,6 +375,7 @@ impl<'a> Problem<'a> {
             ranks: ranks(diagram, &links),
             loops: loops(&links, &backward, &returning),
             returning,
+            in_order: if diagram.is_numbered() { in_order(&links) } else { Vec::new() },
             shared_ends,
             neighbours: (0..count).map(|node| neighbours_of(node, &links)).collect(),
             resources: resources(&links),
@@ -801,6 +808,7 @@ impl<'a> Problem<'a> {
         cost += self.scattering(read)
             + self.climbs(spots)
             + self.misplaced_ends(spots)
+            + self.reversed_steps(spots)
             + self.misreadings(spots)
             + self.eccentricity(spots)
             + self.proportions(spots)
@@ -1041,6 +1049,20 @@ impl<'a> Problem<'a> {
             steps(spots[from].y, spots[to].y) < 0
         };
         self.profile.climb * self.spine.iter().filter(goes_up).count() as f64
+    }
+
+    /// A numbered step comes after the previous one, whether the page is read by rows or by columns.
+    fn reversed_steps(&self, spots: &[Spot]) -> f64 {
+        let cost = |&(before, after): &(NodeId, NodeId)| {
+            let across = steps(spots[before].x, spots[after].x);
+            let down = steps(spots[before].y, spots[after].y);
+            match (across.min(down) < 0, across.max(down) > 0) {
+                (false, _) => 0.0,
+                (true, true) => ASIDE_IN_ORDER,
+                (true, false) => BACK_IN_ORDER,
+            }
+        };
+        self.in_order.iter().map(cost).sum()
     }
 
     /// An end that several branches reach stands after all of them, down or across the page: in the middle, or in line with
@@ -1326,6 +1348,21 @@ pub fn alike_groups(diagram: &Diagram) -> Vec<(GroupId, GroupId)> {
             a.len() == b.len() && a.iter().zip(&b).all(same)
         })
         .collect()
+}
+
+/// Each element that the links reach for the first time, after the one they leave and after the last one reached so.
+fn in_order(links: &[(NodeId, NodeId)]) -> Vec<(NodeId, NodeId)> {
+    let mut known = BTreeSet::new();
+    let mut pairs = BTreeSet::new();
+    let mut last = None;
+    for &(from, to) in links {
+        known.insert(from);
+        if known.insert(to) {
+            pairs.extend([(from, to), (last.unwrap_or(from), to)]);
+            last = Some(to);
+        }
+    }
+    pairs.into_iter().collect()
 }
 
 /// The place of an end after several elements: in the middle of them, between two cells when it falls there.
