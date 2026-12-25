@@ -307,7 +307,7 @@ impl<'a> Canvas<'a> {
 /// The geometry of a drawn link.
 #[derive(Debug, Clone)]
 pub struct Link {
-    data: String,
+    pub data: String,
     length: f64,
     dashed: bool,
     /// Tip and angle of each arrowhead.

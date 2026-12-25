@@ -15,6 +15,7 @@ mod sequence;
 mod states;
 mod swimlane;
 pub mod timeline;
+mod tree;
 
 use crate::diagnostic::Diagnostic;
 use crate::grammar::Grammar;
@@ -23,7 +24,7 @@ use crate::model::Diagram;
 use crate::text::Fonts;
 use crate::theme::Theme;
 
-pub static ALL: [&Kind; 11] = [
+pub static ALL: [&Kind; 12] = [
     &architecture::KIND,
     &flowchart::KIND,
     &aws::KIND,
@@ -35,6 +36,7 @@ pub static ALL: [&Kind; 11] = [
     &swimlane::KIND,
     &layers::KIND,
     &sankey::KIND,
+    &tree::KIND,
 ];
 
 /// What a diagram is about. Each kind has its vocabulary, its look and its idea of a good composition.

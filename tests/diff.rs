@@ -245,6 +245,42 @@ fn the_other_kinds_are_compared_too() {
 }
 
 #[test]
+fn a_tree_keeps_its_branches() {
+    // Going up a level is a move. What arrives in a new element has the link to say it.
+    assert_merged(
+        "tree",
+        "node a {\nnode b [description: \"Lead\"] {\nnode c\nnode d\nnode e\n}\nnode f\n}",
+        "node a {\nnode b [description: \"Head\"] {\nnode c\n}\nnode d\nnode f {\nnode g\n}\n}",
+        "node a {
+         node b [changed, description: \"Lead to Head\"] {
+         node c
+         node e [removed]
+         }
+         node d [changed, description: \"moved from B\"]
+         node f {
+         node g [added]
+         }
+         }",
+    );
+    // What a removed element held goes away with it, except what is still there.
+    assert_merged(
+        "tree",
+        "node a {\nnode b {\nnode c {\nnode d\n}\n}\nnode e\n}",
+        "node a {\nnode e {\nnode d\n}\n}",
+        "node a {
+         node b [removed] {
+         node c [removed]
+         }
+         node e {
+         node d [changed, description: \"moved from C\"]
+         }
+         }",
+    );
+    let (_, root) = error("tree \"T\"\nnode a {\nnode c\n}", "tree \"T\"\nnode b {\nnode c\n}");
+    assert!(root.message.contains("a tree has one root"), "{root:?}");
+}
+
+#[test]
 fn the_first_line_is_the_one_of_the_new_version() {
     let before = "architecture \"Old\" [subtitle: \"x\", legend-dashed: \"later\"]\nservice a\nservice b\na ..> b";
     let after = "architecture \"New\" [theme: dark]\nservice a\nservice b\na -> b\ngrid {\na b\n}";
@@ -331,9 +367,10 @@ fn version(source: &str, absent: &str) -> String {
             continue;
         }
         if closes && open.pop().is_some_and(|start| start == lines.len()) {
-            // Every message of this fragment belongs to the other version. A table can do without its fields.
+            // Every message of this fragment belongs to the other version. A table and an element can do without a block.
             let opening = lines.pop().unwrap();
-            lines.extend(opening.strip_suffix('{').filter(|line| line.starts_with("entity")).map(str::to_owned));
+            let can_be_empty = |line: &&str| ["entity", "node"].iter().any(|word| line.starts_with(word));
+            lines.extend(opening.strip_suffix('{').filter(can_be_empty).map(str::to_owned));
             if opens {
                 panic!("the test does not know how to empty a case: {line}");
             }
@@ -599,6 +636,49 @@ fn random_sequences_have_a_difference() {
         };
         assert_eq!(without("removed"), exchange(&after), "{before}\n{after}\n{source}");
         assert_eq!(without("added"), exchange(&before), "{before}\n{after}\n{source}");
+    }
+}
+
+/// A tree whose elements stand anywhere under the same root.
+fn random_tree(random: &mut Random) -> String {
+    let mut held: Vec<Vec<usize>> = vec![Vec::new(); 14];
+    let mut present = vec![0];
+    for id in 1..14 {
+        if random.below(4) > 0 {
+            held[random.pick(&present)].push(id);
+            present.push(id);
+        }
+    }
+    fn write(id: usize, held: &[Vec<usize>], source: &mut String) {
+        let _ = write!(source, "node n{id}");
+        if !held[id].is_empty() {
+            source.push_str(" {\n");
+            held[id].iter().for_each(|&child| write(child, held, source));
+            source.push('}');
+        }
+        source.push('\n');
+    }
+    let mut source = "tree \"T\"\n".to_owned();
+    write(0, &held, &mut source);
+    source
+}
+
+#[test]
+fn random_trees_have_a_difference() {
+    for seed in 0..100 {
+        let random = &mut Random(u64::wrapping_mul(seed, 0x9E37_79B9) + 3);
+        let (before, after) = (random_tree(random), random_tree(random));
+        if structure(&before) == structure(&after) {
+            continue;
+        }
+        let source = merged(&before, &after).source;
+        assert_eq!(structure(&version(&source, "removed")), structure(&after), "{before}\n{after}\n{source}");
+        let names = |source: &str| -> BTreeSet<String> {
+            structure(source).iter().map(|line| line.split(' ').next().unwrap().to_owned()).collect()
+        };
+        // An added element can hold some that were already there.
+        assert!(names(&before).is_subset(&names(&source)), "{before}\n{after}\n{source}");
+        compiled(&source);
     }
 }
 

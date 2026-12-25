@@ -1,0 +1,36 @@
+tree "What a web page weighs"
+
+node load "Initial load" [description: "2,400 kB", highlight] {
+  node images [description: "1,520 kB", icon: image] {
+    node photos "Product photos" {
+      node main "Main product image" [description: "780 kB"]
+      node views "Side and rear views" [description: "396 kB"]
+      node thumbnails [description: "64 kB"]
+    }
+    node graphics {
+      node banner "Promotional banner" [description: "279 kB"]
+      node logo [description: "1 kB"]
+    }
+  }
+  node code [description: "640 kB", icon: code] {
+    node scripts "JavaScript" {
+      node framework "Framework and shared modules" [description: "352 kB"]
+      node configurator "Product configurator" [description: "164 kB"]
+    }
+    node markup "HTML and CSS" {
+      node document [description: "28 kB"]
+      node stylesheets [description: "96 kB"]
+    }
+  }
+  node fonts [description: "240 kB", icon: font] {
+    node serif "Source Serif" {
+      node roman [description: "50 kB"]
+      node italic [description: "52 kB"]
+    }
+    node inter {
+      node regular [description: "44 kB"]
+      node medium [description: "46 kB"]
+      node semibold [description: "48 kB"]
+    }
+  }
+}

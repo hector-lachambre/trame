@@ -1,0 +1,33 @@
+tree "Opening a second warehouse" [subtitle: "Work breakdown, from the lease to the first parcel"]
+
+node warehouse "New warehouse" [description: "opens on 1 June", highlight] {
+  node site [description: "Facilities"] {
+    node lease "Sign the lease"
+    node permits {
+      node fire "Fire safety inspection"
+      node environment "Environmental review"
+    }
+    node racking "Racking and conveyors"
+  }
+  node systems [description: "IT"] {
+    node management "Warehouse management" {
+      node stock "Stock model" {
+        node locations "Shelf codes"
+        node import "Stock import"
+      }
+      node picking "Picking routes"
+      node carriers "Carrier labels" {
+        node domestic "Domestic carriers"
+        node export "Export documents"
+      }
+    }
+    node network "Network and scanners"
+  }
+  node team [description: "Human resources"] {
+    node hiring "Hire 24 operators"
+    node training "Safety training"
+  }
+  node launch [description: "Operations"] {
+    node pilot "Two-week pilot"
+  }
+}

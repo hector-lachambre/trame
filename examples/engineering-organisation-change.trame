@@ -1,0 +1,23 @@
+tree "Engineering organisation, next year" [delta]
+
+node clara "Clara Bennett" [description: "VP of Engineering", highlight] {
+  node felix "Felix Morgan" [description: "Data engineering lead"] {
+    node nora "Nora Walsh" [description: "Data engineer"]
+    node leo "Leo Martin" [description: "Data scientist"]
+    node ravi "Ravi Kumar" [removed, description: "ML engineer"]
+    node iris "Iris Kim" [description: "BI developer"]
+    node ada "Ada Lane" [added, description: "ML engineer"]
+  }
+  node nadia "Nadia Chen" [changed, description: "Web engineering lead"] {
+    node jon "Jon Bell" [description: "Frontend engineer"]
+    node maya "Maya Patel" [description: "Backend engineer"]
+    node sam "Sam Okafor" [description: "QA engineer"]
+  }
+  node omar "Omar Haddad" [added, description: "Mobile engineering lead"] {
+    node lena "Lena Ortiz" [changed, description: "from Nadia Chen"]
+    node ben "Ben Carter" [changed, description: "from Nadia Chen"]
+  }
+  node elena "Elena Rossi" [removed, description: "Platform engineering lead"] {
+    node eva "Eva Fischer" [removed, description: "Site reliability engineer"]
+  }
+}

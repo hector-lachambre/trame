@@ -38,6 +38,7 @@ fn a_line_starts_with_a_statement_or_a_name() {
     assert_proposes("timeline \"T\"\n  |", &["event", "period", "section"], &["group"]);
     assert_proposes("layers \"T\"\n|", &["layer", "across", "component"], &["group", "grid"]);
     assert_proposes("sankey \"T\"\n|", &["node", "stage"], &["group", "grid"]);
+    assert_proposes("tree \"T\"\nnode a {\n  |", &["node"], &["group", "grid", "service"]);
 }
 
 #[test]
@@ -69,6 +70,7 @@ fn an_option_proposes_its_values() {
     assert_proposes(&format!("{SHOP}queue events [icon: |]"), &["browser", "none", "aws/lambda"], &["highlight"]);
     assert_proposes("architecture \"T\" [theme: |", &["light", "dark"], &[]);
     assert_proposes("architecture \"T\" [links: |", &["curved", "orthogonal"], &[]);
+    assert_proposes("tree \"T\" [direction: |", &["down", "right"], &["curved"]);
     assert_proposes("entities \"T\"\nentity a\nentity b {\n  a_id uuid [ref: |]\n}", &["a", "b"], &[]);
 }
 
@@ -111,6 +113,7 @@ fn a_name_is_found_everywhere() {
     let flows = "sankey \"T\"\nnode a|\nnode b\na -> b 12";
     assert_eq!(places(flows), [(2, 6, true), (4, 1, false)]);
     assert_eq!(places("sankey \"T\"\nnode a\nnode b\na -> b 1|2\n"), []);
+    assert_eq!(places("tree \"T\"\nnode a {\n  node b|\n}"), [(3, 8, true)]);
     assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
 }
 
@@ -134,6 +137,8 @@ fn the_outline_follows_the_blocks() {
         titles(&symbols("sankey \"T\"\nstage one \"First\" {\n  node a \"A\"\n}\nstage two {")),
         "First (A), two"
     );
+    let tree = "tree \"T\"\nnode a {\n  node b \"B\" {\n    node c\n  }\n  node d\n}";
+    assert_eq!(titles(&symbols(tree)), "a (B (c), d)");
     // A description is not a title.
     assert_eq!(titles(&symbols("architecture \"T\"\nstore orders [description: \"PostgreSQL\"]")), "orders");
     let group = &symbols(SHOP)[1];

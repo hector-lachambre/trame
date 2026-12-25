@@ -111,6 +111,7 @@ fn every_kind_of_graph_shows_two_versions() {
         ("states", "state a\nstate b [added]\nstart -> a\na -> b [added]\nb -> b \"retry\" [added]\nb -> end [added]"),
         ("entities", "entity a\nentity b [added]\na 1 -- * b [added]"),
         ("aws", "service a [icon: aws/s3]\nservice b [added, icon: aws/lambda]\na -> b [added]"),
+        ("tree", "node a {\nnode b\nnode c [added]\n}"),
         ("sequence", "service a\nservice b [added]\na -> b [added]\nb ..> a [added]"),
     ] {
         let source = format!("{kind} \"T\" [delta]\n{body}");
