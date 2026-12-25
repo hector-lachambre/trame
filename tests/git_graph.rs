@@ -306,3 +306,40 @@ fn a_name_stays_with_its_own_line() {
     let own = ends.into_iter().fold(f64::MAX, f64::min);
     assert!(number(name("support"), "x") > own, "the name follows the curve that leads to it");
 }
+
+/// The line of each branch: its height, and where it starts and stops.
+fn lines(svg: &str) -> Vec<(f64, f64, f64)> {
+    let line = |element: &str| {
+        let (x, rest) = attribute(element, "d").strip_prefix('M')?.split_once(' ')?;
+        let (y, end) = rest.split_once('H')?;
+        Some((y.parse().ok()?, x.parse().ok()?, end.parse().ok()?))
+    };
+    svg.lines().filter(|element| element.starts_with("<path")).filter_map(line).collect()
+}
+
+/// A line is taken again once its branch is over, never before, and none is left empty.
+#[test]
+fn branches_share_the_lines_without_meeting() {
+    let mut shared = 0;
+    for seed in 0..150 {
+        // Without any text on the commits, all the lines are at the same distance.
+        let is_text = |line: &str| line.starts_with("git-graph") || line.starts_with("branch");
+        let bare =
+            |line: &str| if is_text(line) { line.to_owned() } else { line.split(" \"").next().unwrap().to_owned() };
+        let source = random_history(seed).lines().map(bare).collect::<Vec<_>>().join("\n");
+        let mut lines = lines(&drawn(&source).unwrap());
+        lines.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let mut gaps = Vec::new();
+        for pair in lines.windows(2) {
+            if pair[0].0 == pair[1].0 {
+                shared += 1;
+                assert!(pair[0].2 < pair[1].1, "two branches meet: {pair:?}\n{source}");
+            } else {
+                gaps.push(pair[1].0 - pair[0].0);
+            }
+        }
+        let (least, most) = gaps.iter().fold((f64::MAX, 0.0), |(a, b), &gap| (f64::min(a, gap), f64::max(b, gap)));
+        assert!(most <= 1.1 * least, "a line is left empty: {lines:?}\n{source}");
+    }
+    assert!(shared > 50, "{shared}");
+}
