@@ -24,6 +24,10 @@ const CONDITION_REACH: f64 = 64.0;
 pub const LABEL_CLEARANCE: Size = Size { width: 6.0, height: 6.0 };
 /// Room kept free of labels at both ends of a link.
 const END: f64 = 10.0;
+/// Shortest distance from a sign on its link to both ends, where the arrowheads are.
+const SIGN_END: f64 = 28.0;
+/// Cost of a sign beside its link instead of on it.
+const ASIDE: f64 = 60.0;
 /// Cost of a label on two lines that could take one.
 const BROKEN: f64 = 5.0;
 
@@ -35,6 +39,8 @@ pub struct Obstacles<'a> {
     pub labels: &'a [Rect],
     /// The symbols at the ends of the links.
     pub symbols: &'a [Rect],
+    /// For each link, whether its label is a sign without a text, which stands on the line.
+    pub bare_signs: &'a [bool],
     /// For each link, the frames that hold neither of its ends.
     pub foreign: &'a [Vec<usize>],
     /// The drawing without its labels.
@@ -126,6 +132,7 @@ struct Space<'a> {
     size: Size,
     /// A narrow label is on two lines to fit beside its link, where nothing is comfortable.
     is_narrow: bool,
+    is_bare_sign: bool,
     sampled: Vec<Point>,
     /// What stands close enough to the link to touch its label.
     nodes: Vec<Rect>,
@@ -156,6 +163,7 @@ impl<'a> Space<'a> {
             link,
             size,
             is_narrow,
+            is_bare_sign: obstacles.bare_signs[link],
             sampled: resample(own.points, SAMPLING),
             nodes: near(obstacles.nodes),
             titles: near(obstacles.titles),
@@ -171,8 +179,10 @@ impl<'a> Space<'a> {
         let line = &self.sampled;
         let (start, end) = (line[0], line[line.len() - 1]);
         let stride = line.windows(2).map(|pair| pair[0].distance(pair[1])).fold(1.0, f64::max);
+        let on_the_line = self.positions_on_the_line(strict);
+        let aside = if self.is_bare_sign { ASIDE } else { 0.0 };
         let inner = move |(_, anchor): &(usize, &Point)| anchor.distance(start) >= END && anchor.distance(end) >= END;
-        line.iter().enumerate().filter(inner).flat_map(move |(i, &anchor)| {
+        let beside = line.iter().enumerate().filter(inner).flat_map(move |(i, &anchor)| {
             let ways = around(anchor, self.size, line, stride).into_iter().skip(if self.is_narrow { 2 } else { 0 });
             ways.filter_map(move |(penalty, rect)| {
                 // A label far from the point it annotates reads as someone else's.
@@ -185,8 +195,29 @@ impl<'a> Space<'a> {
                     return None;
                 }
                 let is_ambiguous = self.is_ambiguous(rect);
+                let penalty = penalty + aside;
                 (!(strict && is_ambiguous)).then_some(Position { anchor: i, rect, penalty, detachment, is_ambiguous })
             })
+        });
+        on_the_line.chain(beside)
+    }
+
+    /// The straight parts of the link where a sign without a text can stand.
+    fn positions_on_the_line(&self, strict: bool) -> impl Iterator<Item = Position> {
+        let line = &self.sampled;
+        let (start, end) = (line[0], line[line.len() - 1]);
+        let is_straight = move |anchor: Point| {
+            let mut around = line.iter().filter(|point| point.distance(anchor) <= 2.0 * self.size.width);
+            around.clone().all(|point| (point.x - anchor.x).abs() < 0.5)
+                || around.all(|point| (point.y - anchor.y).abs() < 0.5)
+        };
+        let anchors = line.iter().enumerate().filter(|_| self.is_bare_sign);
+        anchors.filter_map(move |(i, &anchor)| {
+            let rect = Rect::centered(anchor, self.size.width, self.size.height);
+            let is_ambiguous = self.is_ambiguous(rect);
+            let is_inside = anchor.distance(start) >= SIGN_END && anchor.distance(end) >= SIGN_END;
+            let is_valid = is_inside && is_straight(anchor) && self.is_clear(rect) && !(strict && is_ambiguous);
+            is_valid.then_some(Position { anchor: i, rect, penalty: 0.0, detachment: 0.0, is_ambiguous })
         })
     }
 
@@ -220,6 +251,11 @@ impl<'a> Space<'a> {
     }
 
     fn is_free(&self, rect: Rect) -> bool {
+        !self.own.hits(rect.inflate(LINK_CLEARANCE)) && self.is_clear(rect)
+    }
+
+    /// Whether nothing but the link itself touches the label.
+    fn is_clear(&self, rect: Rect) -> bool {
         let near_node = rect.inflate(NODE_CLEARANCE);
         if self.nodes.iter().chain(&self.titles).any(|node| node.overlaps(near_node)) {
             return false;
@@ -228,7 +264,7 @@ impl<'a> Space<'a> {
             return false;
         }
         let near_line = rect.inflate(LINK_CLEARANCE);
-        if self.own.hits(near_line) || self.others.iter().any(|link| link.hits(near_line)) {
+        if self.others.iter().any(|link| link.hits(near_line)) {
             return false;
         }
         !self.touches_frame(rect.inflate(FRAME_CLEARANCE))

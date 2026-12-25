@@ -112,14 +112,14 @@
 <rect x="743" y="562.3" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M748 572.3L758 572.3" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="770" y="578.78" font-size="18" font-weight="500" fill="#15253B">yes</text>
-<rect x="758.4" y="1035" width="20" height="20" rx="10" fill="#B4281E"/>
-<path d="M763.4 1045L773.4 1045" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="790.17" y="1054" width="20" height="20" rx="10" fill="#B4281E"/>
+<path d="M795.17 1064L805.17 1064" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="915.88" y="435" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M920.88 445L930.88 445M925.88 440L925.88 450" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="942.88" y="451.48" font-size="18" font-weight="500" fill="#15253B">yes</text>
 <rect x="1087" y="938.36" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M1092 948.36L1102 948.36M1097 943.36L1097 953.36" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="1114" y="954.84" font-size="18" font-weight="500" fill="#15253B">valid</text>
-<rect x="1206" y="835" width="20" height="20" rx="10" fill="#12703F"/>
-<path d="M1211 845L1221 845M1216 840L1216 850" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="1206" y="854" width="20" height="20" rx="10" fill="#12703F"/>
+<path d="M1211 864L1221 864M1216 859L1216 869" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 </svg>

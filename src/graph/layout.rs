@@ -88,6 +88,8 @@ pub struct Needs {
     /// The empty part of each node, above what it shows.
     pub headrooms: Vec<f64>,
     pub labels: Vec<Option<Size>>,
+    /// For each link, whether its label is the sign of a change without a text.
+    pub bare_signs: Vec<bool>,
     /// The same labels on two lines, for the ones that can stand so beside an upright link.
     pub narrow_labels: Vec<Option<Size>>,
     /// The transitions of a state to itself: the state, and the size of the label.

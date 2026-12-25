@@ -103,13 +103,13 @@
 <rect x="343.93" y="763" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M348.93 773L358.93 773M353.93 768L353.93 778" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="370.93" y="779.48" font-size="18" font-weight="500" fill="#15253B">reads keys</text>
-<rect x="1200.53" y="267" width="20" height="20" rx="10" fill="#B4281E"/>
-<path d="M1205.53 277L1215.53 277" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="1176.76" y="286" width="20" height="20" rx="10" fill="#B4281E"/>
+<path d="M1181.76 296L1191.76 296" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="1271" y="617.53" width="20" height="20" rx="10" fill="#B4281E"/>
 <path d="M1276 627.53L1286 627.53" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="1298" y="634.01" font-size="18" font-weight="500" fill="#15253B">SQL</text>
-<rect x="975" y="377.33" width="20" height="20" rx="10" fill="#12703F"/>
-<path d="M980 387.33L990 387.33M985 382.33L985 392.33" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
+<rect x="950" y="369.43" width="20" height="20" rx="10" fill="#12703F"/>
+<path d="M955 379.43L965 379.43M960 374.43L960 384.43" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <rect x="975" y="617.53" width="20" height="20" rx="10" fill="#12703F"/>
 <path d="M980 627.53L990 627.53M985 622.53L985 632.53" fill="none" stroke="#FFFFFF" stroke-width="2.25"/>
 <text x="1002" y="634.01" font-size="18" font-weight="500" fill="#15253B">read only</text>

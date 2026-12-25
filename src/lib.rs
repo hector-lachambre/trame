@@ -165,6 +165,7 @@ fn lay_out(diagram: &Diagram, fonts: &Fonts) -> Result<(Vec<Content>, Drawing)> 
             .map(|(node, content)| shapes::headroom(node, content.size))
             .collect(),
         labels: diagram.edges().map(measure).collect(),
+        bare_signs: diagram.edges().map(Edge::has_bare_sign).collect(),
         narrow_labels: diagram
             .edges()
             .map(|edge| label_size(edge, &text::narrow_label(edge.label.as_ref()?, traits.label_limit, fonts)?))
