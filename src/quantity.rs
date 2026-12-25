@@ -4,6 +4,7 @@ use std::fmt;
 use std::iter::Sum;
 
 use crate::diagnostic::{Diagnostic, Result, Span};
+use crate::words::Words;
 
 /// Digits kept after the point, and allowed before it.
 const DECIMALS: usize = 6;
@@ -35,6 +36,11 @@ impl Quantity {
 
     pub fn value(self) -> f64 {
         self.0 as f64 / ONE as f64
+    }
+
+    /// The same number, for the reader.
+    pub fn write(self, words: &Words) -> String {
+        self.to_string().replace('.', &words.decimal_point.to_string())
     }
 
     /// The same number, as an author writes it.

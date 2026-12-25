@@ -303,7 +303,7 @@ fn render(diagram: &Diagram, theme: &Theme, fonts: &Fonts) -> Result<String> {
 fn lay_out<'a>(diagram: &'a Diagram, (width, top): (f64, f64), is_beside: bool, fonts: &Fonts) -> Layout<'a> {
     let entries = || diagram.sections.iter().flat_map(|section| &section.entries);
     let dates: Vec<Dates> = entries().map(|entry| entry.1).collect();
-    let common = Common::of(&dates);
+    let common = Common::of(&dates, diagram.language);
     // Without sections, the scale is the line of the events. Otherwise it stands above all of them.
     let is_shared = diagram.sections[0].title.is_some() || diagram.sections.len() > 1;
     let titles: Vec<Vec<String>> = (diagram.sections.iter())
@@ -325,7 +325,7 @@ fn lay_out<'a>(diagram: &'a Diagram, (width, top): (f64, f64), is_beside: bool, 
         .collect();
     let finest = scale::finest(dates.iter().flat_map(|dates| [dates.from, dates.to]));
     let scale = Scale::new(&marks, finest, width - MARGIN - left);
-    let axis = Axis::new(scale, left, &diagram.title);
+    let axis = Axis::new(scale, left, diagram);
     let legend = axis.height();
 
     let mut scale_line = top;
@@ -497,7 +497,7 @@ fn draw_grid(canvas: &mut Canvas, axis: &Axis, part: &Part, top: f64) {
     obstacles.extend(texts.map(|(at, size)| Rect::new(at.x, at.y, size.width, size.height)));
 
     let mut data = String::new();
-    for tick in axis.scale.ticks() {
+    for tick in axis.scale.ticks(axis.words) {
         let x = axis.left + tick.from;
         let is_crossed = |area: &&Rect| x > area.x - 8.0 && x < area.right() + 8.0;
         let mut hidden: Vec<(f64, f64)> =

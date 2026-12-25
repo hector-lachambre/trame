@@ -17,6 +17,7 @@ use crate::theme::Theme;
 use crate::time::axis::Axis;
 use crate::time::calendar::{self, Common, DAY, Dates};
 use crate::time::scale::Scale;
+use crate::words::Language;
 use language::GRAMMAR;
 pub use language::Plan;
 use routing::{Plot, Shape, snap};
@@ -183,10 +184,11 @@ impl<'a> Columns<'a> {
         let description =
             |node: &&Node| node.description.iter().flat_map(|text| wrap_description(text, fonts)).collect();
         let descriptions: Vec<Vec<String>> = nodes.iter().map(description).collect();
-        let dates = written_dates(schedule);
+        let words = diagram.language.words();
+        let dates = written_dates(schedule, diagram.language);
         let widest = |texts: &[Vec<String>], style| texts.iter().map(|t| fonts.widest(t, style)).fold(0.0, f64::max);
-        let name = widest(&names, NAME).max(widest(&descriptions, DESCRIPTION)).max(fonts.width("Task", COLUMN));
-        let date = fonts.widest(&dates, DATE).max(fonts.width("Dates", COLUMN));
+        let name = widest(&names, NAME).max(widest(&descriptions, DESCRIPTION)).max(fonts.width(words.task, COLUMN));
+        let date = fonts.widest(&dates, DATE).max(fonts.width(words.dates, COLUMN));
         let right = (MARGIN + name + COLUMN_GAP + date).ceil();
         Self { nodes, names, descriptions, dates, right }
     }
@@ -223,7 +225,7 @@ impl<'a> Table<'a> {
         let end = moments.iter().map(|moments| moments[1]).max().unwrap_or(0);
         let left = columns.right + PLOT_GAP;
         let scale = Scale::of_days((plan.start.unwrap_or(0), end), schedule.calendar.is_dated(), right - left);
-        let axis = Axis::new(scale, left, &diagram.title);
+        let axis = Axis::new(scale, left, diagram);
 
         let rows_top = top + axis.height() + UNDER_AXIS;
         let (mut rows, mut bands) = (Vec::new(), Vec::new());
@@ -259,9 +261,10 @@ impl<'a> Table<'a> {
         if self.is_tall() {
             self.axis.draw(canvas, self.bottom);
         }
+        let words = self.axis.words;
         let level = self.top + self.axis.height() - 11.0;
-        canvas.text("Task", Point::new(MARGIN, level), COLUMN, &theme.secondary, Anchor::Start);
-        canvas.text("Dates", Point::new(self.dates_right, level), COLUMN, &theme.secondary, Anchor::End);
+        canvas.text(words.task, Point::new(MARGIN, level), COLUMN, &theme.secondary, Anchor::Start);
+        canvas.text(words.dates, Point::new(self.dates_right, level), COLUMN, &theme.secondary, Anchor::End);
 
         let right = num(self.axis.right());
         let rule = |canvas: &mut Canvas, y: f64, color: &str| {
@@ -288,7 +291,7 @@ impl<'a> Table<'a> {
         let plot = Plot {
             left: left - routing::MARGIN,
             right: self.axis.right() + 0.75 * MARGIN,
-            graduations: self.axis.scale.ticks().iter().map(|tick| left + tick.from).collect(),
+            graduations: self.axis.scale.ticks(self.axis.words).iter().map(|tick| left + tick.from).collect(),
         };
         let shapes: Vec<Shape> = self.rows.iter().map(Row::obstacle).collect();
         let lines = routing::route(&shapes, &schedule.links, &plot);
@@ -302,10 +305,11 @@ impl<'a> Table<'a> {
 
 /// What the legend explains: only what the drawing shows, and the critical path only when some task is out of it.
 fn signs<'d>(diagram: &'d Diagram, schedule: &Schedule) -> Vec<Sign<'d>> {
+    let words = diagram.language.words();
     let mut signs = Vec::new();
     if schedule.slots.iter().any(|slot| !slot.is_critical()) {
-        signs.push(Sign { draw: |canvas, at| draw_sample(canvas, at, false), meaning: "Critical path" });
-        signs.push(Sign { draw: |canvas, at| draw_slack(canvas, at.x, at.x + SIGN_WIDTH, at.y), meaning: "Slack" });
+        signs.push(Sign { draw: |canvas, at| draw_sample(canvas, at, false), meaning: words.critical_path });
+        signs.push(Sign { draw: |canvas, at| draw_slack(canvas, at.x, at.x + SIGN_WIDTH, at.y), meaning: words.slack });
     }
     let highlight = diagram.legend.highlight.as_deref();
     signs.extend(highlight.map(|meaning| Sign { draw: |canvas, at| draw_sample(canvas, at, true), meaning }));
@@ -324,22 +328,25 @@ fn draw_sample(canvas: &mut Canvas, at: Point, highlighted: bool) {
 }
 
 /// The dates of each task. Without a calendar, its days, or its weeks when every task lasts whole ones.
-fn written_dates(schedule: &Schedule) -> Vec<String> {
+fn written_dates(schedule: &Schedule, language: Language) -> Vec<String> {
     let days: Vec<(i64, i64)> = schedule.slots.iter().map(|slot| slot.days()).collect();
     if schedule.calendar.is_dated() {
         let dates: Vec<Dates> = days.into_iter().map(|days| schedule.calendar.dates(days)).collect();
-        let common = Common::of(&dates);
+        let common = Common::of(&dates, language);
         return dates.into_iter().map(|dates| common.write(dates)).collect();
     }
+    let words = language.words();
     let is_whole = schedule.slots.iter().all(|slot| slot.start % WEEK == 0 && slot.finish % WEEK == 0);
-    let (unit, length) = if is_whole { ("Week", WEEK) } else { ("Day", 1) };
+    let (unit, length) = if is_whole { (words.week, WEEK) } else { (words.day, 1) };
     days.into_iter()
         .map(|(first, last)| (first / length + 1, last / length + 1))
-        .map(
-            |(first, last)| {
-                if first == last { format!("{unit} {first}") } else { format!("{unit}s {first} to {last}") }
-            },
-        )
+        .map(|(first, last)| {
+            if first == last {
+                format!("{} {first}", unit[0])
+            } else {
+                format!("{} {first} {} {last}", unit[1], words.to)
+            }
+        })
         .collect()
 }
 
@@ -355,7 +362,7 @@ fn draw_grid(canvas: &mut Canvas, axis: &Axis, (top, bottom): (f64, f64), schedu
         }
     }
     let line = |x: f64| format!("M{} {}V{}", num(axis.left + x), num(top), num(bottom));
-    let data: String = axis.scale.ticks().iter().map(|tick| line(tick.from)).collect();
+    let data: String = axis.scale.ticks(axis.words).iter().map(|tick| line(tick.from)).collect();
     canvas.path(&data, "none", Some((&theme.frame, RULE)));
 }
 

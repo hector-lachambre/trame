@@ -9,6 +9,7 @@ use crate::kinds::quadrant::Quadrant;
 use crate::quantity::Quantity;
 use crate::source::Word;
 use crate::time::calendar::Dates;
+use crate::words::Language;
 
 pub type NodeId = usize;
 pub type GroupId = usize;
@@ -93,15 +94,6 @@ impl Change {
 
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|(_, change)| *change == self).map_or("", |(name, _)| name)
-    }
-
-    /// What the legend calls it.
-    pub fn meaning(self) -> &'static str {
-        match self {
-            Self::Added => "Added",
-            Self::Removed => "Removed",
-            Self::Changed => "Changed",
-        }
     }
 }
 
@@ -409,6 +401,7 @@ pub struct Diagram {
     pub title: String,
     pub subtitle: Option<String>,
     pub theme: Option<String>,
+    pub language: Language,
     /// The unit of its quantities, written after each of them.
     pub unit: Option<String>,
     pub links: LinkStyle,

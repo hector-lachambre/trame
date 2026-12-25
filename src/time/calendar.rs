@@ -1,6 +1,7 @@
 //! Dates: how they are read from a source, what stretch of time each one names, how they are written for the reader.
 
 use crate::diagnostic::{Diagnostic, Result, Span};
+use crate::words::{Language, Words};
 
 /// Minutes since the start of 1970, without time zone.
 pub type Minutes = i64;
@@ -11,20 +12,6 @@ pub const WEEK: Minutes = 7 * DAY;
 /// The first Monday of 1970.
 const MONDAY: Minutes = 4 * DAY;
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
 const FORMS: &str = "a date is written `2026`, `2026-03`, `2026-03-15` or `2026-03-15T14:30`, and `14:30` alone \
                      when everything happens in one day";
 
@@ -81,7 +68,7 @@ impl Date {
         let (first, next) = (month_start(12 * year + month - 1), month_start(12 * year + month));
         let day = parts.get(2).copied().unwrap_or(1);
         if !(1..=(next - first) / DAY).contains(&day) {
-            let month = MONTHS[month as usize - 1];
+            let month = Language::English.words().months[month as usize - 1];
             return refuse(
                 format!("`{word}` does not exist"),
                 &format!("{month} {year} has {} days", (next - first) / DAY),
@@ -150,13 +137,27 @@ pub fn day_of_month(at: Minutes) -> i64 {
     (at - month_start(month_of(at))).div_euclid(DAY) + 1
 }
 
-pub fn month_name(at: Minutes) -> &'static str {
-    MONTHS[month_of(at).rem_euclid(12) as usize]
+/// `March`.
+pub fn month_name(at: Minutes, words: &Words) -> &'static str {
+    words.months[month_of(at).rem_euclid(12) as usize]
+}
+
+/// `Mar`.
+pub fn short_month(at: Minutes, words: &Words) -> &'static str {
+    words.short_months[month_of(at).rem_euclid(12) as usize]
+}
+
+/// The day of a month in a date: French has a word for the first one.
+pub fn day(at: Minutes, words: &Words) -> String {
+    match day_of_month(at) {
+        1 => words.first_of_month.to_owned(),
+        day => day.to_string(),
+    }
 }
 
 /// `15 Mar`.
-pub fn short_day(at: Minutes) -> String {
-    format!("{} {}", day_of_month(at), &month_name(at)[..3])
+pub fn short_day(at: Minutes, words: &Words) -> String {
+    format!("{} {}", day(at, words), short_month(at, words))
 }
 
 /// `2026-03-15`, as a source writes it.
@@ -173,18 +174,19 @@ pub fn clock(at: Minutes) -> String {
 /// What the dates of a diagram leave out, because they share it and the scale says it.
 #[derive(Debug, Clone, Copy)]
 pub struct Common {
+    words: &'static Words,
     year: bool,
     day: bool,
 }
 
 impl Common {
-    pub fn of(dates: &[Dates]) -> Self {
+    pub fn of(dates: &[Dates], language: Language) -> Self {
         let shared = |unit: fn(Minutes) -> i64| {
             let mut units = dates.iter().flat_map(|dates| [unit(dates.from.start), unit(last_minute(dates.to))]);
             let first = units.next();
             units.all(|unit| Some(unit) == first)
         };
-        Self { year: shared(year_of), day: shared(|at| at.div_euclid(DAY)) }
+        Self { words: language.words(), year: shared(year_of), day: shared(|at| at.div_euclid(DAY)) }
     }
 
     /// `12 Feb 2026`, `Feb to Apr`, `12 to 15 Feb`, `12 Feb, 14:05 to 14:30`.
@@ -196,15 +198,17 @@ impl Common {
         let both = |precision| from.precision == precision && to.precision == precision;
         let same_day = start.div_euclid(DAY) == end.div_euclid(DAY);
         if both(Precision::Minute) && same_day {
-            return format!("{} to {}", self.write_date(from), clock(to.end));
+            return format!("{} {} {}", self.write_date(from), self.words.to, clock(to.end));
         }
         let from = if both(Precision::Day) && month_of(start) == month_of(end) {
-            day_of_month(start).to_string()
+            day(start, self.words)
         } else {
             let same_year = year_of(start) == year_of(end);
             Common { year: self.year || same_year, ..self }.write_date(from)
         };
-        format!("{from} to {}", self.write_date(to))
+        // A day is always written with its month, and a time with its day unless they all share it.
+        let is_day = to.precision == Precision::Day || to.precision == Precision::Minute && !self.day;
+        format!("{from} {} {}", if is_day { self.words.to_day } else { self.words.to }, self.write_date(to))
     }
 
     fn write_date(self, date: Date) -> String {
@@ -212,9 +216,9 @@ impl Common {
         let year = if self.year { String::new() } else { format!(" {}", year_of(at)) };
         match date.precision {
             Precision::Year => year_of(at).to_string(),
-            Precision::Month => format!("{}{year}", &month_name(at)[..3]),
-            Precision::Day => format!("{}{year}", short_day(at)),
-            Precision::Minute if !self.day => format!("{}{year}, {}", short_day(at), clock(at)),
+            Precision::Month => format!("{}{year}", short_month(at, self.words)),
+            Precision::Day => format!("{}{year}", short_day(at, self.words)),
+            Precision::Minute if !self.day => format!("{}{year}, {}", short_day(at, self.words), clock(at)),
             Precision::Minute | Precision::Clock => clock(at),
         }
     }
@@ -226,21 +230,21 @@ fn last_minute(date: Date) -> Minutes {
 }
 
 /// `7 months`, `over 29 days`: the time between two instants, in its largest unit that counts at least two.
-pub fn duration(from: Minutes, to: Minutes) -> String {
+pub fn duration(from: Minutes, to: Minutes, words: &Words) -> String {
     let offset = |at: Minutes| at - month_start(month_of(at));
     let months = month_of(to) - month_of(from) - i64::from(offset(to) < offset(from));
     let is_whole = offset(to) == offset(from);
     let length = to - from;
     let (count, unit, is_exact) = if months >= 24 {
-        (months / 12, "years", is_whole && months % 12 == 0)
+        (months / 12, words.years, is_whole && months % 12 == 0)
     } else if months >= 2 {
-        (months, "months", is_whole)
+        (months, words.months_long, is_whole)
     } else {
-        let units = [(DAY, "days"), (HOUR, "hours"), (1, "minutes")];
-        let (unit, name) = units.into_iter().find(|(unit, _)| length >= 2 * unit).unwrap_or((1, "minutes"));
+        let units = [(DAY, words.days_long), (HOUR, words.hours), (1, words.minutes)];
+        let (unit, name) = units.into_iter().find(|(unit, _)| length >= 2 * unit).unwrap_or((1, words.minutes));
         (length / unit, name, length % unit == 0)
     };
-    format!("{}{count} {unit}", if is_exact { "" } else { "over " })
+    if is_exact { format!("{count} {unit}") } else { format!("{} {count} {unit}", words.over) }
 }
 
 #[cfg(test)]
@@ -262,7 +266,7 @@ mod tests {
             assert_eq!(month_of(month_start(month)), month);
             assert_eq!(month_of(month_start(month + 1) - 1), month);
         }
-        assert_eq!(short_day(week_start(date("2026-12-24").start)), "21 Dec");
+        assert_eq!(short_day(week_start(date("2026-12-24").start), Language::English.words()), "21 Dec");
         assert_eq!(iso_day(date("2024-02-29").start), "2024-02-29");
     }
 
@@ -277,7 +281,7 @@ mod tests {
 
     #[test]
     fn a_duration_says_when_it_is_rounded() {
-        let between = |from: &str, to: &str| duration(date(from).start, date(to).start);
+        let between = |from: &str, to: &str| duration(date(from).start, date(to).start, Language::English.words());
         assert_eq!(between("2019", "2026"), "7 years");
         assert_eq!(between("2019", "2021-06"), "over 2 years");
         assert_eq!(between("2019", "2021-01-15"), "over 2 years");
@@ -290,7 +294,7 @@ mod tests {
     #[test]
     fn dates_are_written_without_what_they_share() {
         let write = |from: &str, to: &str, year: bool, day: bool| {
-            Common { year, day }.write(Dates { from: date(from), to: date(to) })
+            Common { words: Language::English.words(), year, day }.write(Dates { from: date(from), to: date(to) })
         };
         assert_eq!(write("2026-02", "2026-04", false, false), "Feb to Apr 2026");
         assert_eq!(write("2026-11", "2027-01", false, false), "Nov 2026 to Jan 2027");
@@ -306,7 +310,7 @@ mod tests {
     fn dates_share_a_year_or_a_day_when_all_of_them_are_in_it() {
         let shared = |words: &[&str]| {
             let dates: Vec<Dates> = words.iter().map(|word| Dates { from: date(word), to: date(word) }).collect();
-            let Common { year, day } = Common::of(&dates);
+            let Common { year, day, .. } = Common::of(&dates, Language::English);
             (year, day)
         };
         assert_eq!(shared(&["2026-02-12T14:05", "2026-02-12T23:59"]), (true, true));

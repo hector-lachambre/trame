@@ -27,7 +27,7 @@ pub static KIND: Kind = Kind {
 const GRAMMAR: Grammar = Grammar {
     aliases: &["bpmn", "swimlanes"],
     // Its links always have right angles.
-    options: &[DELTA, NUMBERED, SUBTITLE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+    options: &[DELTA, NUMBERED, SUBTITLE, LANGUAGE, THEME, LEGEND_DASHED, LEGEND_HIGHLIGHT],
     keywords: &[&[STEP, DECISION, EVENT, STORE, LANE, PHASE, GRID]],
     hints: &[("group", "a swimlane has none: a `lane` gathers the steps of one person, team or system")],
     check_place,

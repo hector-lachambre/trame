@@ -4,6 +4,7 @@ use crate::diagnostic::{Result, Span};
 use crate::model::{Diagram, Edge, Frame, Group, Role};
 use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Value};
+use crate::words::Language;
 
 pub const DESCRIPTION: Choice = Choice::text("description");
 pub const ICON: Choice = Choice::word("icon", "browser");
@@ -12,6 +13,8 @@ pub const HIGHLIGHT: Choice = Choice::flag("highlight");
 pub const REF: Choice = Choice::name("ref", "customer");
 
 pub const SUBTITLE: Choice = Choice::text("subtitle");
+/// The language of the words that the drawing adds: dates, headers and legends.
+pub const LANGUAGE: Choice = Choice::one_of("language", Language::CODES);
 pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };
 /// The first day of what the diagram shows, or of one of its elements.
 pub const START: Choice = Choice::word("start", "2027-03-01");
@@ -203,7 +206,7 @@ impl Grammar {
     /// Elements in groups and links between them, on which a kind builds its own.
     pub const GRAPH: Grammar = Grammar {
         aliases: &[],
-        options: &[SUBTITLE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
+        options: &[SUBTITLE, LANGUAGE, THEME, LINKS, LEGEND_DASHED, LEGEND_HIGHLIGHT],
         keywords: &[],
         link: Some((parser::link, &[])),
         is_nested: false,

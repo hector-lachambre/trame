@@ -47,7 +47,7 @@ pub static KIND: Kind = Kind {
 
 const GRAMMAR: Grammar = Grammar {
     aliases: &["state", "statediagram", "statediagramv2", "statemachine"],
-    options: &[DELTA, SUBTITLE, THEME, LINKS, LEGEND_HIGHLIGHT],
+    options: &[DELTA, SUBTITLE, LANGUAGE, THEME, LINKS, LEGEND_HIGHLIGHT],
     keywords: &[&[STATE, GROUP, GRID]],
     discs: &[("start", Role::Start), ("end", Role::End)],
     own_link: OwnLink::Loop,

@@ -137,8 +137,8 @@ impl<'a> Layout<'a> {
         let last = network.stages.len() - 1;
         let is_outer = |node: NodeId| [0, last].contains(&stages[node]);
         let label = |(id, node): (NodeId, &crate::model::Node)| {
-            let total = network.quantities[id];
-            let total = diagram.unit.as_ref().map_or(total.to_string(), |unit| format!("{total}\u{A0}{unit}"));
+            let total = network.quantities[id].write(diagram.language.words());
+            let total = diagram.unit.as_ref().map_or(total.clone(), |unit| format!("{total}\u{A0}{unit}"));
             if is_outer(id) {
                 Label::beside(&node.title, total, fonts)
             } else {

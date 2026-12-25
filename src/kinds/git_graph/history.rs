@@ -12,7 +12,7 @@ const TAG: Choice = Choice::text("tag");
 
 pub const GRAMMAR: Grammar = Grammar {
     aliases: &["git", "branches"],
-    options: &[SUBTITLE, THEME, LEGEND_HIGHLIGHT],
+    options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[own("branch", &[HIGHLIGHT, FROM], branch), about("commit", &[TAG], commit)]],
     link: Some((merge, &[TAG])),
     hints: &[
