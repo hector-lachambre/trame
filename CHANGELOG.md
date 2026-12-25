@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.2](https://github.com/hector-lachambre/trame/compare/v0.12.1...v0.12.2) (2026-12-25)
+
+### Bug Fixes
+
+* **gantt:** leave the dependencies out of the rows ([4ef4eea](https://github.com/hector-lachambre/trame/commit/4ef4eeadfd02514a596d12b17bfb042bcb5e95a9))
+
 ## [0.12.1](https://github.com/hector-lachambre/trame/compare/v0.12.0...v0.12.1) (2026-12-25)
 
 ### Bug Fixes
