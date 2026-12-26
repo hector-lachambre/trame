@@ -11,8 +11,8 @@ use super::Layout;
 use super::families::node_links;
 use super::place::{Candidate, Random, backward_links, layers, parallels, returning};
 use super::profile::Flow;
-use crate::geometry::Point;
-use crate::model::{Cells, Diagram, GroupId, NodeId, Phase};
+use crate::geometry::{Point, Rect, length};
+use crate::model::{Cells, Change, Diagram, GroupId, NodeId, Phase};
 use crate::svg::MARGIN;
 
 const RESTARTS: usize = 16;
@@ -33,6 +33,10 @@ pub const CROSSING: f64 = 60.0;
 const DOWNWARD: f64 = 150.0;
 /// Cost of each step that two phases share.
 const MIXED: f64 = 200.0;
+/// Cost of a link that goes back a step, on the way that a change removes.
+const ASIDE: f64 = 8.0;
+/// Cost of a step that a link goes around: it seems to belong to what the link joins.
+const ENCLOSED: f64 = 60.0;
 /// Usual extent of a step along the page, and of the titles of the lanes.
 const COLUMN: f64 = 280.0;
 const HEADER: f64 = 180.0;
@@ -104,7 +108,7 @@ fn mixing(diagram: &Diagram, steps: impl Fn(NodeId) -> (i32, i32)) -> i32 {
 
 /// What only counts between lanes: a link that wanders in a lane it has nothing to do with, and a drawing too
 /// wide for its texts.
-pub fn cost(layout: &Layout, foreign: &[Vec<GroupId>]) -> f64 {
+pub fn cost(diagram: &Diagram, layout: &Layout, foreign: &[Vec<GroupId>]) -> f64 {
     let Some(flow) = layout.flow else { return 0.0 };
     let along = |a: Point, b: Point| if flow == Flow::Rightward { (a.x - b.x).abs() } else { (a.y - b.y).abs() };
     let wanders = |(link, foreign): (&Vec<Point>, &Vec<GroupId>)| {
@@ -113,9 +117,37 @@ pub fn cost(layout: &Layout, foreign: &[Vec<GroupId>]) -> f64 {
     };
     let too_wide = layout.size.width - READABLE;
     CROSSING * layout.crossings as f64
+        + ENCLOSED * enclosed(diagram, layout) as f64
         + 90.0 * layout.links.iter().zip(foreign).map(wanders).sum::<usize>() as f64
         + if too_wide > 0.0 { UNREADABLE + too_wide } else { 0.0 }
         + if flow == Flow::Downward { DOWNWARD } else { 0.0 }
+}
+
+/// Counts the elements that a link goes around, once for each link. The ones that come from the same element as the
+/// link, or lead to the same one, are alike: their links nest in each other.
+fn enclosed(diagram: &Diagram, layout: &Layout) -> usize {
+    let links = node_links(diagram);
+    let around = |(link, &(from, to)): (&Vec<Point>, &(NodeId, NodeId))| {
+        let is_alike = |node: NodeId| links.contains(&(from, node)) || links.contains(&(node, to));
+        let is_inside = |&(node, rect): &(NodeId, &Rect)| is_within_loop(rect.center(), link) && !is_alike(node);
+        layout.nodes.iter().enumerate().filter(is_inside).count()
+    };
+    layout.links.iter().zip(&links).filter(|(link, _)| is_loop(link)).map(around).sum()
+}
+
+/// Whether a link turns back on its way: any other one is as long as its two ends are far.
+fn is_loop(link: &[Point]) -> bool {
+    let (first, last) = (link[0], link[link.len() - 1]);
+    length(link) > (first.x - last.x).abs() + (first.y - last.y).abs() + 1.0
+}
+
+/// Whether a point is between a link and the straight line that joins its ends.
+fn is_within_loop(at: Point, link: &[Point]) -> bool {
+    let sides = link.windows(2).map(|run| (run[0], run[1])).chain([(link[link.len() - 1], link[0])]);
+    let is_past = |&(a, b): &(Point, Point)| {
+        (a.y > at.y) != (b.y > at.y) && at.x < a.x + (at.y - a.y) / (b.y - a.y) * (b.x - a.x)
+    };
+    sides.filter(is_past).count() % 2 == 1
 }
 
 /// Where an element stands: its step in the process, and its row in its lane.
@@ -133,6 +165,9 @@ pub struct Problem<'a> {
     backward: Vec<bool>,
     /// Links to an element that only leads back: the way back starts there.
     returning: Vec<bool>,
+    /// Elements that a change removes, and the links that go with them: the process that is read does without them.
+    removed: Vec<bool>,
+    removed_links: Vec<bool>,
     /// The step each element comes at when none is skipped.
     earliest: Vec<i32>,
     lanes: Vec<GroupId>,
@@ -154,9 +189,16 @@ impl<'a> Problem<'a> {
         let lanes: Vec<GroupId> =
             diagram.nodes.iter().map(|node| node.parent.expect("an element is always in a lane")).collect();
         let returning = returning(&links, &backward);
+        let is_removed = |change: Option<Change>| change == Some(Change::Removed);
+        let removed: Vec<bool> = diagram.nodes.iter().map(|node| is_removed(node.change)).collect();
+        let removed_links = diagram.edges().zip(&links);
+        let removed_links =
+            removed_links.map(|(edge, &(from, to))| is_removed(edge.change) || removed[from] || removed[to]).collect();
         Self {
             diagram,
             flow,
+            removed,
+            removed_links,
             earliest: layers(diagram.nodes.len(), &links, &backward),
             endings: endings(&links, &lanes, &returning),
             crossroads: crossroads(&links, &backward, &returning),
@@ -402,6 +444,7 @@ impl<'a> Problem<'a> {
             match (self.backward[link], steps) {
                 (true, steps) => 8.0 * f64::from(steps.max(0)),
                 (false, ..0) if self.returning[link] => 2.0,
+                (false, ..0) if self.removed_links[link] => 4.0 - ASIDE * f64::from(steps),
                 (false, ..0) => 160.0 - 20.0 * f64::from(steps),
                 (false, 0) if self.endings.iter().any(|&(ending, _)| ending == link) => 4.0,
                 // A lane reads along the process, so two of its steps never follow each other across it.
@@ -449,7 +492,8 @@ impl<'a> Problem<'a> {
         };
         let hasty = (0..self.links.len()).filter(|&link| self.returning[link]).map(hasty).sum::<usize>();
         // Whatever nothing leads to belongs to the first step.
-        let first = places.iter().map(|place| place.step).min().unwrap_or(0);
+        let kept = places.iter().zip(&self.removed).filter(|(_, is_removed)| !**is_removed);
+        let first = kept.map(|(place, _)| place.step).min().unwrap_or(0);
         let waits = places.iter().zip(&self.earliest).filter(|(_, earliest)| **earliest == 0);
         let mixed = mixing(self.diagram, |node| (places[node].step, places[node].step));
         (0..self.links.len()).map(order).sum::<f64>()
@@ -460,7 +504,7 @@ impl<'a> Problem<'a> {
             + 60.0 * self.crossroads.iter().filter(is_blocked).count() as f64
             + 60.0 * hasty as f64
             + 20.0 * f64::from(self.spare_rows(places))
-            + 6.0 * waits.map(|(place, _)| f64::from(place.step - first)).sum::<f64>()
+            + 6.0 * waits.map(|(place, _)| f64::from((place.step - first).max(0))).sum::<f64>()
     }
 
     /// Rows that the lanes have on top of their highest stack: a lane is as high as it needs.

@@ -231,6 +231,20 @@ correct -> approve
     assert!(link_paths(&svg).iter().flatten().all(|&(x, _)| x > decision.0), "{svg}");
 }
 
+#[test]
+fn a_removed_step_leaves_the_way_to_the_new_process() {
+    let source = include_str!("../examples/expense-claim-change.trame");
+    let svg = compile(source, Path::new("."), &Options::default()).unwrap().svg;
+    let [decision] = &decisions(&svg)[..] else { panic!("one decision") };
+    // What stays the same has a thinner line, in a lighter color.
+    let svg = svg.replace("stroke=\"#6F8399\" stroke-width=\"2.25\"", "stroke=\"#6F8399\" stroke-width=\"2.75\"");
+    // The correction would pass over the first step if it had to go around it.
+    let highest = link_paths(&svg).iter().flatten().map(|&(_, y)| y).fold(f64::MAX, f64::min);
+    let first = svg.lines().find(|line| line.contains(">Submit the claim<")).expect("the first step");
+    let title = first.split_once(" y=\"").and_then(|(_, y)| y.split_once('"')).unwrap().0.parse::<f64>().unwrap();
+    assert!(title < highest && highest < decision.1, "{svg}");
+}
+
 /// Every pair of numbers of a path.
 fn points(data: &str) -> Vec<(f64, f64)> {
     let numbers = data.split(|c: char| !(c.is_ascii_digit() || "-.".contains(c))).filter_map(|n| n.parse().ok());
