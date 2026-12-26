@@ -557,7 +557,7 @@ impl Plan<'_> {
                 (!before && !after, 0.0, Align::Center),
                 (before && !after, 16.0, Align::Start),
                 (after && !before, 18.0, Align::End),
-                (true, 60.0, Align::Beyond),
+                (after, 60.0, Align::Beyond),
             ];
             let free = aligned.into_iter().filter(|(is_free, ..)| *is_free);
             places.extend(free.map(|(_, cost, align)| Place { is_above, align, cost: side + cost }));
@@ -906,6 +906,9 @@ impl Plan<'_> {
         let on_curves = self.turns.iter().zip(&curves).filter(|(turn, curve)| {
             let heights = (0..=HEIGHTS).map(|step| top + (bottom - top) * step as f64 / HEIGHTS as f64);
             let mut crossed = heights.filter_map(|height| through(curve, height));
+            // Above its line, a name starts right where the curve of its own branch ends.
+            let is_own = turn.owner() == branch && self.sides[branch] == Side::Above;
+            let name = if is_own { (name.0 + CLEARANCE, name.1 - CLEARANCE) } else { name };
             crossed.any(|x| is_in(name, x))
                 || (turn.owner() != branch && leader.is_some() && through(curve, y).is_some_and(|x| is_in(reach, x)))
         });
@@ -934,7 +937,7 @@ impl Plan<'_> {
                 (is_first && is_early, 0.0, Side::Margin),
                 (true, 120.0, Side::Before),
                 (!self.history.is_open(branch), 128.0, Side::After),
-                (true, 160.0, Side::Above),
+                (true, 300.0, Side::Above),
             ];
             let cost = |plan: &Self| {
                 let shape = plan.shape(blocks, places);
