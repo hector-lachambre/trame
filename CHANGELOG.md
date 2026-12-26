@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/hector-lachambre/trame/compare/v0.13.0...v0.13.1) (2026-12-26)
+
+### Bug Fixes
+
+* **git-graph:** keep each message at its commit and each name at its line ([65c047b](https://github.com/hector-lachambre/trame/commit/65c047b4030f8ff67f3c1a162902f38b6e23d255))
+* **swimlanes:** keep the corrections away from the first step ([ecefde8](https://github.com/hector-lachambre/trame/commit/ecefde854f26566abe9bfcd35b451ba959f8b230))
+
 ## [0.13.0](https://github.com/hector-lachambre/trame/compare/v0.12.2...v0.13.0) (2026-12-25)
 
 ### Features
