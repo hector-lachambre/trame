@@ -362,7 +362,7 @@ fn assess(diagram: &Diagram, needs: &Needs, cells: &[Cells], layout: &Layout, ro
         + INTRUSION * intrusions(needs, layout) as f64
         + EXCURSION * excursions(diagram, layout) as f64
         + hugging(layout)
-        + lanes::cost(layout, &needs.foreign_groups)
+        + lanes::cost(diagram, layout, &needs.foreign_groups)
         + congestion(needs, layout)
         + 14.0 * bent_resources(diagram, routes) as f64
         + main_path_bends(diagram, routes)

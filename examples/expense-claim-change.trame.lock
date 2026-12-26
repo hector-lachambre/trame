@@ -2,9 +2,9 @@
 # `trame build --recompose` looks for a new one.
 structure 9bd62c5267f7b20c
 grid {
-  submit   correct  .
-  approve  .        .
-  copy     .        .
-  .        control  archive
-  .        pay      paid
+  .     submit   correct  .
+  .     approve  .        .
+  copy  .        .        .
+  .     control  archive  .
+  .     .        pay      paid
 }

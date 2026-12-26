@@ -23,6 +23,8 @@ Elements, groups and links get one more option: `added`, `removed` or `changed`.
 
 - A link to a removed element is `removed`, a link to an added one is `added`. The option is always written, and a mismatch is an
   error, as is a link between an added element and a removed one.
+- In a `swimlane`, what is removed can stand beside the process, even before the step that led to it: the new process is the one that
+  reads straight.
 - What a removed group holds is removed too. An element that leaves the group and stays is declared where it stands in the new
   version. An added group can hold elements that were already there.
 - To replace an element, declare both versions under two names. They are placed next to each other when they share a link.
