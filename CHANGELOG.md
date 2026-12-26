@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.0](https://github.com/hector-lachambre/d6s/compare/v0.13.1...v0.14.0) (2026-12-26)
+
+### Features
+
+* rename the project to d6s ([faa9195](https://github.com/hector-lachambre/d6s/commit/faa91954199af2a05797904a8559362b3c461808))
+
 ## [0.13.1](https://github.com/hector-lachambre/trame/compare/v0.13.0...v0.13.1) (2026-12-26)
 
 ### Bug Fixes
