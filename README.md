@@ -187,11 +187,21 @@ The project was called `trame` until version 0.13, and its `.trame` files still 
 ## VS Code
 
 The [extension](editors/vscode/README.md) shows the diagram beside its source while you type, with highlighting, completion,
-errors and renaming. Each release has one file per system, with the compiler inside:
+errors and renaming. It is installed from a file, with the compiler inside:
+
+| System | File |
+| --- | --- |
+| Linux | [x64](https://github.com/hector-lachambre/d6s/releases/latest/download/d6s-vscode-linux-x64.vsix), [ARM](https://github.com/hector-lachambre/d6s/releases/latest/download/d6s-vscode-linux-arm64.vsix) |
+| macOS | [Apple Silicon](https://github.com/hector-lachambre/d6s/releases/latest/download/d6s-vscode-darwin-arm64.vsix), [Intel](https://github.com/hector-lachambre/d6s/releases/latest/download/d6s-vscode-darwin-x64.vsix) |
+| Windows | [x64](https://github.com/hector-lachambre/d6s/releases/latest/download/d6s-vscode-win32-x64.vsix) |
+
+In VS Code, run **Extensions: Install from VSIX...** from the command palette and choose the file. On the command line:
 
 ```sh
 code --install-extension d6s-vscode-linux-x64.vsix
 ```
+
+An extension installed this way does not update itself: install the file of the new release over it.
 
 ## Documentation
 
