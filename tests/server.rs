@@ -134,9 +134,26 @@ fn names_can_be_followed_and_changed() {
 }
 
 #[test]
+fn an_option_is_explained() {
+    let mut editor = Editor::start();
+    editor.open(&SOURCE.replace("\"API\"", "\"API\" [highlight]"));
+    let hover = editor.ask("textDocument/hover", at(1, 20));
+    let text = hover["contents"]["value"].as_str().unwrap();
+    assert!(text.starts_with("```d6s\nhighlight\n```\n\nThe one thing"), "{text}");
+    assert_eq!(hover["range"]["start"], json!({ "line": 1, "character": 19 }));
+    let statement = editor.ask("textDocument/hover", at(1, 0));
+    let text = statement["contents"]["value"].as_str().unwrap();
+    assert!(text.ends_with("Options: `description`, `icon`, `highlight`"), "{text}");
+    assert_eq!(editor.ask("textDocument/hover", at(1, 14)), Value::Null);
+    let completions = editor.ask("textDocument/completion", at(2, 0));
+    assert!(completions[0]["documentation"]["value"].as_str().is_some_and(|text| !text.is_empty()));
+    editor.stop();
+}
+
+#[test]
 fn an_unknown_request_is_refused() {
     let mut editor = Editor::start();
-    editor.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "textDocument/hover", "params": {} }));
+    editor.send(&json!({ "jsonrpc": "2.0", "id": 1, "method": "textDocument/formatting", "params": {} }));
     let answer = editor.wait(|message| message.get("id").is_some());
     assert_eq!(answer["error"]["code"], -32601);
     editor.stop();

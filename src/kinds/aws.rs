@@ -7,6 +7,7 @@ use crate::model::{Frame, Role, Stroke};
 
 pub static KIND: Kind = Kind {
     name: "aws",
+    help: "An AWS architecture, with the official icons and frames",
     page: include_str!("../../docs/kinds/aws.md"),
     grammar: GRAMMAR,
     traits: Traits {
@@ -23,9 +24,13 @@ const GRAMMAR: Grammar = Grammar {
     options: &[DELTA, NUMBERED, SUBTITLE, LANGUAGE, THEME, LINKS, LEGEND_DASHED],
     keywords: &[
         &[
-            icon("service", Icon::Required("name the AWS service: `[icon: aws/lambda]`. `d6s icons aws` lists them")),
-            icon("person", Icon::Default("aws/user")),
-            icon("external", Icon::Default("aws/generic-application")),
+            icon(
+                "service",
+                Icon::Required("name the AWS service: `[icon: aws/lambda]`. `d6s icons aws` lists them"),
+                "A service of AWS, that its icon names",
+            ),
+            icon("person", Icon::Default("aws/user"), "Someone who uses the system"),
+            icon("external", Icon::Default("aws/generic-application"), "A system outside of AWS"),
             Keyword { meaning: Meaning::Group(Some(&GENERIC)), ..GROUP },
             GRID,
         ],
@@ -38,8 +43,8 @@ const GRAMMAR: Grammar = Grammar {
     ..Grammar::GRAPH
 };
 
-const fn icon(word: &'static str, icon: Icon) -> Keyword {
-    Keyword { options: &[DESCRIPTION, ICON], ..element(word, Role::Icon, icon) }
+const fn icon(word: &'static str, icon: Icon, help: &'static str) -> Keyword {
+    Keyword { options: &[DESCRIPTION, ICON], ..element(word, Role::Icon, icon, help) }
 }
 
 /// One statement for each preset group.
@@ -47,7 +52,8 @@ const GROUPS: [Keyword; FRAMES.len()] = {
     let mut groups = [GROUP; FRAMES.len()];
     let mut i = 0;
     while i < FRAMES.len() {
-        groups[i] = Keyword { word: FRAMES[i].keyword, meaning: Meaning::Group(Some(&FRAMES[i])), ..GROUP };
+        let frame = &FRAMES[i];
+        groups[i] = Keyword { word: frame.keyword, help: frame.title, meaning: Meaning::Group(Some(frame)), ..GROUP };
         i += 1;
     }
     groups

@@ -6,6 +6,7 @@ use crate::graph::{Numbered, Profile, Traits};
 
 pub static KIND: Kind = Kind {
     name: "flowchart",
+    help: "Steps and decisions, from one event to another",
     page: include_str!("../../docs/kinds/flowchart.md"),
     grammar: GRAMMAR,
     traits: Traits {

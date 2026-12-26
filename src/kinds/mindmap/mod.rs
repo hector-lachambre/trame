@@ -23,6 +23,7 @@ use subject::Subject;
 
 pub static KIND: Kind = Kind {
     name: "mindmap",
+    help: "The ideas around one subject",
     page: include_str!("../../../docs/kinds/mindmap.md"),
     grammar: GRAMMAR,
     render: Some(render),
@@ -31,7 +32,10 @@ pub static KIND: Kind = Kind {
 
 const GRAMMAR: Grammar = Grammar {
     options: &[SUBTITLE, LANGUAGE, THEME],
-    keywords: &[&[Keyword { options: &[DESCRIPTION, HIGHLIGHT], ..element("idea", Role::Step, Icon::None) }]],
+    keywords: &[&[Keyword {
+        options: &[DESCRIPTION, HIGHLIGHT],
+        ..element("idea", Role::Step, Icon::None, "An idea. Those that come from it stand between its braces")
+    }]],
     link: None,
     is_nested: true,
     hints: &[

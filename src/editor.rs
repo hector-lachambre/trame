@@ -21,6 +21,8 @@ pub struct Position {
 pub struct Completion {
     pub label: String,
     pub detail: String,
+    /// What it does. Nothing for a name or a value.
+    pub help: &'static str,
     pub category: Category,
     /// What to write, with the tab stops of an LSP snippet.
     pub snippet: String,
@@ -33,6 +35,17 @@ pub enum Category {
     Name,
     Option,
     Value,
+}
+
+/// What stands under the cursor: how it is written, and what it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Description {
+    pub span: Span,
+    pub code: String,
+    /// Nothing for a name, whose declaration says enough.
+    pub help: &'static str,
+    /// The options it accepts, for a statement or a kind.
+    pub options: Vec<&'static str>,
 }
 
 /// Something the diagram holds, for an outline.
@@ -85,6 +98,46 @@ pub fn occurrences(source: &str, at: Position) -> Vec<Occurrence> {
     let is_under = |span: Span| span.line == at.line && (span.column..=span.column + span.length).contains(&at.column);
     let Some((name, _)) = names.iter().find(|(_, occurrence)| is_under(occurrence.span)) else { return Vec::new() };
     names.iter().filter(|(other, _)| other == name).map(|(_, occurrence)| *occurrence).collect()
+}
+
+/// The kind, the statement, the option or the name under the cursor.
+pub fn describe(source: &str, at: Position) -> Option<Description> {
+    let lines: Vec<&str> = source.lines().collect();
+    let tokens = tokens(&lines);
+    let kind = kind(&tokens)?;
+    let grammar = &kind.grammar;
+    let is_under = |span: Span| span.line == at.line && (span.column..span.column + span.length).contains(&at.column);
+    let pieces = pieces(&tokens);
+    let piece = pieces.iter().find(|piece| piece.tokens.iter().any(|(_, span)| is_under(*span)))?;
+    let index = piece.tokens.iter().position(|(_, span)| is_under(*span))?;
+    let (_, span) = piece.word(index)?;
+    let names = |options: &[Choice<'static>]| options.iter().map(|choice| choice.name).collect();
+    if let Some(open) = piece.tokens[..index].iter().position(|(token, _)| *token == Token::OpenBracket) {
+        let mut choices = piece.choices(grammar, &measures(&pieces, grammar));
+        if !piece.is_header && is_delta(&pieces[0]) {
+            choices.extend(CHANGES);
+        }
+        let settings = settings(&piece.tokens[open + 1..]);
+        let setting = settings.into_iter().find(|setting| setting.iter().any(|(_, span)| is_under(*span)))?;
+        let choice = choices.iter().find(|choice| setting[0].0 == Token::Word(choice.name.to_owned()));
+        let is_name = is_under(setting[0].1);
+        if let Some(choice) = choice
+            && (is_name || !matches!(choice.value, Value::Name(_) | Value::Names(_)))
+        {
+            return Some(Description { span, code: choice.example(), help: choice.help, options: Vec::new() });
+        }
+    } else if piece.is_header && index == 0 {
+        let code = format!("{} \"Title\"", kind.name);
+        return Some(Description { span, code, help: kind.help, options: names(grammar.options) });
+    } else if index == 0
+        && !(piece.is_row(grammar) || piece.is_field(grammar) || piece.is_link())
+        && let Some(keyword) = piece.word(0).and_then(|(word, _)| grammar.keyword(word))
+    {
+        return Some(Description { span, code: keyword.usage(), help: keyword.help, options: names(keyword.options) });
+    }
+    let declared = occurrences(source, at).into_iter().find(|occurrence| occurrence.is_declaration)?;
+    let piece = pieces.iter().find(|piece| piece.tokens.iter().any(|(_, span)| *span == declared.span))?;
+    Some(Description { span, code: piece.declaration(&lines), help: "", options: Vec::new() })
 }
 
 /// The elements, the groups and the sections, as they hold each other.
@@ -142,6 +195,7 @@ fn kind_completion(kind: &Kind) -> Completion {
     Completion {
         label: kind.name.to_owned(),
         detail: "kind of diagram".to_owned(),
+        help: kind.help,
         category: Category::Kind,
         snippet: format!("{} \"${{1:Title}}\"", kind.name),
     }
@@ -209,6 +263,15 @@ impl<'a> Piece<'a> {
         let is_after = |(token, _): &Spanned| matches!(token, Token::Text(_) | Token::OpenBracket);
         let end = self.tokens.iter().position(is_after).unwrap_or(self.tokens.len());
         &self.tokens[..end]
+    }
+
+    /// What it declares, as it is written, without its options and its block.
+    fn declaration(&self, lines: &[&str]) -> String {
+        let is_bracket = |(token, _): &Spanned| *token == Token::OpenBracket;
+        let end = self.tokens.iter().position(is_bracket).unwrap_or(self.tokens.len());
+        let (first, last) = (self.tokens[0].1, self.tokens[end - 1].1);
+        let length = last.column + last.length - first.column;
+        lines[first.line - 1].chars().skip(first.column - 1).take(length).collect()
     }
 
     fn is_link(&self) -> bool {
@@ -279,6 +342,11 @@ fn pieces(tokens: &[Spanned]) -> Vec<Piece<'_>> {
         end_line,
     });
     pieces
+}
+
+/// Whether the first line announces two versions of the diagram.
+fn is_delta(header: &Piece) -> bool {
+    header.tokens.iter().any(|(token, _)| *token == Token::Word(grammar::DELTA.name.to_owned()))
 }
 
 /// The names that are options of other statements.
@@ -369,7 +437,7 @@ struct Context<'a> {
 impl<'a> Context<'a> {
     fn at_the_end_of(tokens: &'a [Spanned]) -> Self {
         let mut pieces = pieces(tokens);
-        let is_delta = pieces[0].tokens.iter().any(|(token, _)| *token == Token::Word(grammar::DELTA.name.to_owned()));
+        let is_delta = is_delta(&pieces[0]);
         let piece = pieces.pop().unwrap();
         let bracket = |wanted: Token| piece.tokens.iter().rposition(|(token, _)| *token == wanted);
         let open =
@@ -439,7 +507,7 @@ fn declared(source: &str) -> Vec<String> {
 }
 
 fn completion(label: &str, detail: &str, category: Category, snippet: String) -> Completion {
-    Completion { label: label.to_owned(), detail: detail.to_owned(), category, snippet }
+    Completion { label: label.to_owned(), detail: detail.to_owned(), help: "", category, snippet }
 }
 
 fn statement(keyword: &Keyword) -> Completion {
@@ -450,7 +518,7 @@ fn statement(keyword: &Keyword) -> Completion {
         Meaning::Grid => ("imposed composition", format!("{word} {{\n  $0\n}}")),
         Meaning::Own(_) => ("statement", format!("{word} ")),
     };
-    completion(word, detail, Category::Statement, snippet)
+    Completion { help: keyword.help, ..completion(word, detail, Category::Statement, snippet) }
 }
 
 fn option(choice: &Choice) -> Completion {
@@ -460,7 +528,7 @@ fn option(choice: &Choice) -> Completion {
         Value::Text => format!("{name}: \"$1\""),
         _ => format!("{name}: "),
     };
-    completion(name, "option", Category::Option, snippet)
+    Completion { help: choice.help, ..completion(name, "option", Category::Option, snippet) }
 }
 
 fn values(choice: &Choice, source: &str) -> Vec<Completion> {

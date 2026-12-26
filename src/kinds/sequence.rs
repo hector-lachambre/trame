@@ -19,6 +19,7 @@ use language::GRAMMAR;
 
 pub static KIND: Kind = Kind {
     name: "sequence",
+    help: "Messages between participants, with the fragments of UML",
     page: include_str!("../../docs/kinds/sequence.md"),
     grammar: GRAMMAR,
     render: Some(render),

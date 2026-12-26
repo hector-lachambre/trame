@@ -95,6 +95,8 @@ struct Setting {
 pub struct Choice<'a> {
     pub name: &'a str,
     pub value: Value,
+    /// What it changes, for an editor.
+    pub help: &'static str,
 }
 
 /// What follows the name of an option. Words come with an example.
@@ -115,35 +117,36 @@ pub enum Value {
 }
 
 impl<'a> Choice<'a> {
-    pub const fn flag(name: &'a str) -> Self {
-        Self { name, value: Value::None }
+    pub const fn flag(name: &'a str, help: &'static str) -> Self {
+        Self { name, value: Value::None, help }
     }
 
-    pub const fn text(name: &'a str) -> Self {
-        Self { name, value: Value::Text }
+    pub const fn text(name: &'a str, help: &'static str) -> Self {
+        Self { name, value: Value::Text, help }
     }
 
-    pub const fn word(name: &'a str, example: &'static str) -> Self {
-        Self { name, value: Value::Word(example) }
+    pub const fn word(name: &'a str, example: &'static str, help: &'static str) -> Self {
+        Self { name, value: Value::Word(example), help }
     }
 
-    pub const fn name(name: &'a str, example: &'static str) -> Self {
-        Self { name, value: Value::Name(example) }
+    pub const fn name(name: &'a str, example: &'static str, help: &'static str) -> Self {
+        Self { name, value: Value::Name(example), help }
     }
 
-    pub const fn one_of(name: &'a str, words: &'static [&'static str]) -> Self {
-        Self { name, value: Value::OneOf(words) }
+    pub const fn one_of(name: &'a str, words: &'static [&'static str], help: &'static str) -> Self {
+        Self { name, value: Value::OneOf(words), help }
     }
 
-    pub const fn number(name: &'a str, example: &'static str) -> Self {
-        Self { name, value: Value::Number(example) }
+    pub const fn number(name: &'a str, example: &'static str, help: &'static str) -> Self {
+        Self { name, value: Value::Number(example), help }
     }
 
-    pub const fn names(name: &'a str, example: &'static str) -> Self {
-        Self { name, value: Value::Names(example) }
+    pub const fn names(name: &'a str, example: &'static str, help: &'static str) -> Self {
+        Self { name, value: Value::Names(example), help }
     }
 
-    fn example(&self) -> String {
+    /// How it is written, with its example.
+    pub fn example(&self) -> String {
         match self.value {
             Value::None => self.name.to_owned(),
             Value::Text => format!("{}: \"…\"", self.name),

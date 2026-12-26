@@ -8,11 +8,13 @@ use crate::model::{Class, Diagram, Edge, End, Endpoint, Member, NodeId, Paramete
 use crate::parser::Builder;
 use crate::source::{Choice, Statement, Token, Word};
 
-const ABSTRACT: Choice = Choice::flag("abstract");
-const EXTENDS: Choice = Choice::names("extends", "Shape");
-const IMPLEMENTS: Choice = Choice::names("implements", "Drawable, Printable");
-const COMPOSITION: Choice = Choice::flag("composition");
-const AGGREGATION: Choice = Choice::flag("aggregation");
+const ABSTRACT: Choice = Choice::flag("abstract", "It cannot be instantiated, or has no body: its name is in italics");
+const EXTENDS: Choice = Choice::names("extends", "Shape", "The class or the interface that this one inherits from");
+const IMPLEMENTS: Choice = Choice::names("implements", "Drawable, Printable", "The interfaces that it provides");
+const COMPOSITION: Choice =
+    Choice::flag("composition", "The whole owns the part, which does not exist without it: a filled diamond");
+const AGGREGATION: Choice =
+    Choice::flag("aggregation", "The whole gathers parts that exist without it: a hollow diamond");
 
 const CLASS: &[Choice] = &[ABSTRACT, EXTENDS, IMPLEMENTS, HIGHLIGHT];
 const INTERFACE: &[Choice] = &[EXTENDS, HIGHLIGHT];
@@ -20,6 +22,7 @@ const ENUMERATION: &[Choice] = &[IMPLEMENTS, HIGHLIGHT];
 
 pub static KIND: Kind = Kind {
     name: "classes",
+    help: "The classes of a program, their members, inheritance and relations",
     page: include_str!("../../docs/kinds/classes.md"),
     grammar: GRAMMAR,
     traits: Traits {
@@ -45,9 +48,9 @@ const GRAMMAR: Grammar = Grammar {
     aliases: &["class", "classdiagram", "uml"],
     options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
-        own("class", CLASS, class),
-        own("interface", INTERFACE, interface),
-        own("enumeration", ENUMERATION, enumeration),
+        own("class", "class Order { … }", "A class, with its members between the braces", CLASS, class),
+        own("interface", "interface Drawable { … }", "What a class has to provide", INTERFACE, interface),
+        own("enumeration", "enumeration Status { … }", "A type with a fixed list of values", ENUMERATION, enumeration),
         GROUP,
         GRID,
     ]],

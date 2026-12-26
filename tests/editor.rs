@@ -1,6 +1,6 @@
 //! What the editor is told, on sources that are being written: `|` is the cursor.
 
-use d6s::editor::{Category, Position, Symbol, complete, occurrences, symbols};
+use d6s::editor::{Category, Position, Symbol, complete, describe, occurrences, symbols};
 
 fn cursor(marked: &str) -> (String, Position) {
     let (before, after) = marked.split_once('|').expect("a cursor");
@@ -132,6 +132,46 @@ fn a_name_is_found_everywhere() {
     assert_eq!(places("architecture \"T\"\nservice api \"a |b\""), []);
 }
 
+/// What is said about the word that follows the cursor: how it is written, and what it does.
+#[track_caller]
+fn assert_describes(marked: &str, code: &str, help: &str) {
+    let (source, at) = cursor(marked);
+    let description = describe(&source, at).expect("a description");
+    assert_eq!(description.code, code, "{marked}");
+    assert!(description.help.contains(help) && (help.is_empty() == description.help.is_empty()), "{description:?}");
+}
+
+#[test]
+fn what_is_under_the_cursor_is_described() {
+    let schedule = "gantt \"Move\" [start: 2027-03-01]\ntask lease \"Lease\" [duration: 2w, start: 2027-04-12]\n";
+    assert_describes(&format!("|{schedule}"), "gantt \"Title\"", "schedule of a project");
+    assert_describes(&schedule.replace("task", "ta|sk"), "task design \"Design\" [duration: 2w]", "takes time");
+    assert_describes(&schedule.replace("duration", "dura|tion"), "duration: 2w", "How long");
+    assert_describes(&schedule.replace("2w", "|2w"), "duration: 2w", "How long");
+    // The same option says something else on the first line and on a task.
+    assert_describes(&schedule.replacen("start", "|start", 1), "start: 2027-03-01", "first day of the schedule");
+    assert_describes(&schedule.replace(", start", ", |start"), "start: 2027-03-15", "not before");
+    // A name shows its declaration, from a link or from an option.
+    assert_describes(&format!("{SHOP}api -> or|ders"), "store orders", "");
+    assert_describes(&format!("{SHOP}a|pi -> orders"), "service api \"API\"", "");
+    let model = "entities \"T\"\nentity customer {\n  id uuid [key]\n}\nentity order {\n  c uuid [ref: |customer]\n}\n";
+    assert_describes(model, "entity customer", "");
+    assert_describes(&model.replace("ref: |", "|ref: "), "ref: customer", "foreign key");
+    assert_describes("quadrant \"T\"\naxis effort\naxis value\nitem a [|effort: 30, value: 80]", "effort: 50", "axis");
+    let delta = "architecture \"T\" [delta]\nservice api [|added]\n";
+    assert_describes(delta, "added", "new version");
+    assert_eq!(describe(&delta.replace(['|'], "").replace(" [delta]", ""), Position { line: 2, column: 14 }), None);
+}
+
+#[test]
+fn texts_and_comments_are_not_described() {
+    for marked in ["architecture \"Sh|op\"\n", "architecture \"Shop\" # ser|vice\n", "architecture \"Shop\"\n|\n", "|"]
+    {
+        let (source, at) = cursor(marked);
+        assert_eq!(describe(&source, at), None, "{marked}");
+    }
+}
+
 fn titles(symbols: &[Symbol]) -> String {
     let title = |symbol: &Symbol| match symbol.children.as_slice() {
         [] => symbol.title.clone(),
@@ -179,6 +219,7 @@ fn every_prefix_of_every_example_has_an_answer() {
             };
             for source in [start, &source] {
                 complete(source, at);
+                describe(source, at);
                 occurrences(source, at);
                 symbols(source);
             }

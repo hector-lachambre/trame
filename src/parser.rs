@@ -15,7 +15,11 @@ use crate::source::{self, Choice, Options, Statement, Token, Word};
 use crate::words::Language;
 
 /// The options of what changes between two versions.
-pub const CHANGES: [Choice; 3] = [Choice::flag("added"), Choice::flag("removed"), Choice::flag("changed")];
+pub const CHANGES: [Choice; 3] = [
+    Choice::flag("added", "Only the new version has it"),
+    Choice::flag("removed", "Only the old version has it"),
+    Choice::flag("changed", "Both versions have it, and something about it is new"),
+];
 
 /// A link whose ends are still names.
 struct PendingEdge {

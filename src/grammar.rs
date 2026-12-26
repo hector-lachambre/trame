@@ -6,30 +6,53 @@ use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Value};
 use crate::words::Language;
 
-pub const DESCRIPTION: Choice = Choice::text("description");
-pub const ICON: Choice = Choice::word("icon", "browser");
-pub const HIGHLIGHT: Choice = Choice::flag("highlight");
+pub const DESCRIPTION: Choice = Choice::text("description", "A second line under the title, smaller");
+pub const ICON: Choice = Choice::word(
+    "icon",
+    "browser",
+    "An icon of the built-in set, or one of AWS as in `aws/lambda`. `none` removes the usual one",
+);
+pub const HIGHLIGHT: Choice = Choice::flag("highlight", "The one thing the reader should see first");
 /// The element that a field points to, which draws a link.
-pub const REF: Choice = Choice::name("ref", "customer");
+pub const REF: Choice =
+    Choice::name("ref", "customer", "Makes the field a foreign key to this entity, and draws the relation");
 
-pub const SUBTITLE: Choice = Choice::text("subtitle");
+pub const SUBTITLE: Choice = Choice::text("subtitle", "A line under the title of the diagram");
 /// The language of the words that the drawing adds: dates, headers and legends.
-pub const LANGUAGE: Choice = Choice::one_of("language", Language::CODES);
-pub const THEME: Choice = Choice { name: "theme", value: Value::WordOrText("dark") };
-/// The first day of what the diagram shows, or of one of its elements.
-pub const START: Choice = Choice::word("start", "2027-03-01");
+pub const LANGUAGE: Choice = Choice::one_of(
+    "language",
+    Language::CODES,
+    "The language of the words that the drawing adds: dates, headers and legends. `en` by default",
+);
+pub const THEME: Choice = Choice {
+    name: "theme",
+    value: Value::WordOrText("dark"),
+    help: "The colours: `light` by default, `dark`, or the path of a TOML file between quotes",
+};
+/// The first day of what the diagram shows.
+pub const START: Choice =
+    Choice::word("start", "2027-03-01", "The first day of the schedule. Without it, the days are only counted");
 /// What the quantities of the links count.
-pub const UNIT: Choice = Choice::text("unit");
-pub const LINKS: Choice = Choice::one_of("links", &["curved", "orthogonal"]);
+pub const UNIT: Choice = Choice::text("unit", "The unit of the quantities");
+pub const LINKS: Choice =
+    Choice::one_of("links", &["curved", "orthogonal"], "The shape of the links: curves, or right angles by default");
 /// The way the diagram is read, for a kind that can choose.
-pub const DIRECTION: Choice = Choice::one_of("direction", &["down", "right"]);
-pub const LEGEND_DASHED: Choice = Choice::text("legend-dashed");
-pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight");
+pub const DIRECTION: Choice = Choice::one_of(
+    "direction",
+    &["down", "right"],
+    "The way the diagram is read. The compiler chooses it without this option",
+);
+pub const LEGEND_DASHED: Choice = Choice::text("legend-dashed", "What the dashed links mean");
+pub const LEGEND_HIGHLIGHT: Choice = Choice::text("legend-highlight", "What the highlight means");
 /// Shows two versions of the same diagram: `added`, `removed` and `changed` become options of everything it holds.
-pub const DELTA: Choice = Choice::flag("delta");
+pub const DELTA: Choice = Choice::flag(
+    "delta",
+    "Shows two versions in one drawing: what the diagram holds can be `added`, `removed` or `changed`",
+);
 
 /// Numbers the steps or the links, whichever the kind has.
-pub const NUMBERED: Choice = Choice::flag("numbered");
+pub const NUMBERED: Choice =
+    Choice::flag("numbered", "Writes a number on each step, link or layer, that a page can refer to");
 
 /// Words of other tools, and the statement that says the same here.
 const SYNONYMS: [(&str, &str); 30] = [
@@ -114,6 +137,10 @@ pub type Read = fn(&mut Builder, Statement) -> Result<()>;
 #[derive(Debug, Clone, Copy)]
 pub struct Keyword {
     pub word: &'static str,
+    /// What it adds to the diagram, for an editor.
+    pub help: &'static str,
+    /// How it is written, for a statement that the kind reads itself.
+    pub example: &'static str,
     pub options: &'static [Choice<'static>],
     pub meaning: Meaning,
     pub names: Names,
@@ -122,10 +149,24 @@ pub struct Keyword {
 }
 
 impl Keyword {
+    /// How the statement is written.
+    pub fn usage(&self) -> String {
+        match self.meaning {
+            Meaning::Element(..) => format!("{} name \"Title\"", self.word),
+            Meaning::Group(_) => format!("{} name \"Title\" {{ … }}", self.word),
+            Meaning::Grid => format!("{} {{ … }}", self.word),
+            Meaning::Own(_) => self.example.to_owned(),
+        }
+    }
+
     /// Its options, with those that take the names of its `measures`.
     pub fn choices<'a>(&self, measures: impl IntoIterator<Item = &'a str>) -> Vec<Choice<'a>> {
         let measures = measures.into_iter().filter(|_| self.measures.is_some());
-        self.options.iter().copied().chain(measures.map(|name| Choice::number(name, "50"))).collect()
+        self.options
+            .iter()
+            .copied()
+            .chain(measures.map(|name| Choice::number(name, "50", "The place on this axis, from 0 to 100")))
+            .collect()
     }
 }
 
@@ -172,35 +213,82 @@ pub enum OwnLink {
 
 const ELEMENT: &[Choice] = &[DESCRIPTION, ICON, HIGHLIGHT];
 
-pub const fn element(word: &'static str, role: Role, icon: Icon) -> Keyword {
-    Keyword { word, options: ELEMENT, meaning: Meaning::Element(role, icon), names: Names::Declares, measures: None }
+pub const fn element(word: &'static str, role: Role, icon: Icon, help: &'static str) -> Keyword {
+    let meaning = Meaning::Element(role, icon);
+    Keyword { word, help, example: "", options: ELEMENT, meaning, names: Names::Declares, measures: None }
 }
 
-pub const fn own(word: &'static str, options: &'static [Choice<'static>], read: Read) -> Keyword {
-    Keyword { word, options, meaning: Meaning::Own(read), names: Names::Declares, measures: None }
+/// A statement that the kind reads itself, with the way to write it.
+pub const fn own(
+    word: &'static str,
+    example: &'static str,
+    help: &'static str,
+    options: &'static [Choice<'static>],
+    read: Read,
+) -> Keyword {
+    Keyword { word, help, example, options, meaning: Meaning::Own(read), names: Names::Declares, measures: None }
 }
 
 /// A statement about an element that another one declares.
-pub const fn about(word: &'static str, options: &'static [Choice<'static>], read: Read) -> Keyword {
-    Keyword { names: Names::Refers, ..own(word, options, read) }
+pub const fn about(
+    word: &'static str,
+    example: &'static str,
+    help: &'static str,
+    options: &'static [Choice<'static>],
+    read: Read,
+) -> Keyword {
+    Keyword { names: Names::Refers, ..own(word, example, help, options, read) }
 }
 
-pub const SERVICE: Keyword = element("service", Role::Service, Icon::Default("service"));
+pub const SERVICE: Keyword = element(
+    "service",
+    Role::Service,
+    Icon::Default("service"),
+    "Something that runs: an application, an API, a worker",
+);
 /// Its shape already says what it is.
-pub const STORE: Keyword = element("store", Role::Store, Icon::None);
-pub const QUEUE: Keyword = element("queue", Role::Queue, Icon::Default("queue"));
-pub const PERSON: Keyword = element("person", Role::Person, Icon::Default("person"));
-pub const EXTERNAL: Keyword = element("external", Role::External, Icon::Default("external"));
-pub const STEP: Keyword = element("step", Role::Step, Icon::None);
-pub const DECISION: Keyword = element("decision", Role::Decision, Icon::None);
-pub const EVENT: Keyword = element("event", Role::Event, Icon::None);
+pub const STORE: Keyword =
+    element("store", Role::Store, Icon::None, "Where data is kept: a database, a bucket, a cache");
+pub const QUEUE: Keyword =
+    element("queue", Role::Queue, Icon::Default("queue"), "Messages that wait: a queue, a topic, a stream");
+pub const PERSON: Keyword =
+    element("person", Role::Person, Icon::Default("person"), "Someone who takes part, or a group of people");
+pub const EXTERNAL: Keyword =
+    element("external", Role::External, Icon::Default("external"), "A system of someone else");
+pub const STEP: Keyword = element("step", Role::Step, Icon::None, "Something that is done");
+pub const DECISION: Keyword =
+    element("decision", Role::Decision, Icon::None, "A question. The label of each link that leaves it is an answer");
+pub const EVENT: Keyword = element("event", Role::Event, Icon::None, "What starts or ends the process");
 
-pub const GROUP: Keyword =
-    Keyword { word: "group", options: &[], meaning: Meaning::Group(None), names: Names::Declares, measures: None };
-pub const GRID: Keyword =
-    Keyword { word: "grid", options: &[], meaning: Meaning::Grid, names: Names::Lists, measures: None };
+pub const GROUP: Keyword = Keyword {
+    word: "group",
+    help: "A frame around the elements between its braces. It can hold other groups",
+    example: "",
+    options: &[],
+    meaning: Meaning::Group(None),
+    names: Names::Declares,
+    measures: None,
+};
+pub const GRID: Keyword = Keyword {
+    word: "grid",
+    help: "The cell of each element, instead of the composition of the compiler. `.` is an empty cell, and a repeated name stretches the element",
+    example: "",
+    options: &[],
+    meaning: Meaning::Grid,
+    names: Names::Lists,
+    measures: None,
+};
 /// For the kinds whose elements stand in lanes.
-pub const PHASE: Keyword = Keyword { names: Names::Lists, ..own("phase", &[], parser::phase) };
+pub const PHASE: Keyword = Keyword {
+    names: Names::Lists,
+    ..own(
+        "phase",
+        "phase \"Title\" { step-one step-two }",
+        "A part of the process, with the elements it goes through",
+        &[],
+        parser::phase,
+    )
+};
 
 impl Grammar {
     /// Elements in groups and links between them, on which a kind builds its own.

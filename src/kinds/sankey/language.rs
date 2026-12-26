@@ -24,8 +24,11 @@ pub const GRAMMAR: Grammar = Grammar {
     ..Grammar::GRAPH
 };
 
-const NODE: Keyword = Keyword { options: &[HIGHLIGHT], ..element("node", Role::Step, Icon::None) };
-const STAGE: Keyword = Keyword { word: "stage", ..GROUP };
+const NODE: Keyword = Keyword {
+    options: &[HIGHLIGHT],
+    ..element("node", Role::Step, Icon::None, "Where a quantity comes from, or goes to")
+};
+const STAGE: Keyword = Keyword { word: "stage", help: "The nodes of one column", ..GROUP };
 
 const EXAMPLE: &str = "such as `product -> compute 46`";
 

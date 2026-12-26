@@ -7,13 +7,28 @@ use crate::grammar::*;
 use crate::parser::Builder;
 use crate::source::{Choice, Statement, Word, Words};
 
-const FROM: Choice = Choice::name("from", "main");
-const TAG: Choice = Choice::text("tag");
+const FROM: Choice = Choice::name("from", "main", "The branch it leaves, at its last commit");
+const TAG: Choice = Choice::text("tag", "The tag of the commit, such as the version of a release");
 
 pub const GRAMMAR: Grammar = Grammar {
     aliases: &["git", "branches"],
     options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
-    keywords: &[&[own("branch", &[HIGHLIGHT, FROM], branch), about("commit", &[TAG], commit)]],
+    keywords: &[&[
+        own(
+            "branch",
+            "branch develop [from: main]",
+            "A branch, that starts at the last commit of the one it comes from",
+            &[HIGHLIGHT, FROM],
+            branch,
+        ),
+        about(
+            "commit",
+            "commit main \"Message\" [tag: \"v1.0.0\"]",
+            "A commit on a branch. The message is optional",
+            &[TAG],
+            commit,
+        ),
+    ]],
     link: Some((merge, &[TAG])),
     hints: &[
         ("merge", "a merge is a link between two branches: `develop -> main`"),

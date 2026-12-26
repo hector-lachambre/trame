@@ -8,6 +8,7 @@ use crate::model::{Diagram, Edge, Endpoint, Group, NodeId};
 
 pub static KIND: Kind = Kind {
     name: "swimlane",
+    help: "A process, with one lane for each participant",
     page: include_str!("../../docs/kinds/swimlane.md"),
     grammar: GRAMMAR,
     traits: Traits {
@@ -36,7 +37,8 @@ const GRAMMAR: Grammar = Grammar {
     ..Grammar::GRAPH
 };
 
-const LANE: Keyword = Keyword { word: "lane", options: &[ICON], ..GROUP };
+const LANE: Keyword =
+    Keyword { word: "lane", help: "The steps of one person, team or system", options: &[ICON], ..GROUP };
 
 /// Refuses what cannot stand where it is written: a lane in a lane, an element outside of them.
 fn check_place(what: &str, name: &str, open: Option<&Group>, span: Span) -> Result<()> {

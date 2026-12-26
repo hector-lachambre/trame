@@ -199,6 +199,7 @@ fn lane_cost(
 
 pub static KIND: Kind = Kind {
     name: "git-graph",
+    help: "Branches, commits and merges",
     page: include_str!("../../docs/kinds/git-graph.md"),
     grammar: GRAMMAR,
     render: Some(render),

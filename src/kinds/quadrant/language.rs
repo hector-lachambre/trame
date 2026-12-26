@@ -7,9 +7,10 @@ use crate::model::{NodeId, Role};
 use crate::parser::Builder;
 use crate::source::{Choice, Statement};
 
-const FROM: Choice = Choice::text("from");
-const TO: Choice = Choice::text("to");
-const AT: Choice = Choice::one_of("at", &["top-left", "top-right", "bottom-left", "bottom-right"]);
+const FROM: Choice = Choice::text("from", "The low end of the axis");
+const TO: Choice = Choice::text("to", "The high end of the axis");
+const AT: Choice =
+    Choice::one_of("at", &["top-left", "top-right", "bottom-left", "bottom-right"], "The quarter that gets this name");
 /// The end of each axis.
 const HIGHEST: f64 = 100.0;
 
@@ -17,9 +18,30 @@ pub const GRAMMAR: Grammar = Grammar {
     aliases: &["quadrantchart", "matrix"],
     options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
-        own("axis", &[FROM, TO], axis),
-        own("quarter", &[AT, HIGHLIGHT], quarter),
-        Keyword { measures: Some("axis"), ..own("item", &[DESCRIPTION, HIGHLIGHT], item) },
+        own(
+            "axis",
+            "axis effort [from: \"Low effort\", to: \"High effort\"]",
+            "One of the two axes: the first one goes across, the second one goes up",
+            &[FROM, TO],
+            axis,
+        ),
+        own(
+            "quarter",
+            "quarter \"Quick wins\" [at: top-left]",
+            "The name of one of the four quarters",
+            &[AT, HIGHLIGHT],
+            quarter,
+        ),
+        Keyword {
+            measures: Some("axis"),
+            ..own(
+                "item",
+                "item search \"Search\" [effort: 30, value: 80]",
+                "A point, with its place on each axis, from 0 to 100",
+                &[DESCRIPTION, HIGHLIGHT],
+                item,
+            )
+        },
     ]],
     link: None,
     hints: &[

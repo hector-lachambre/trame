@@ -16,6 +16,7 @@ Drag or scroll to move, pinch or `Ctrl` + scroll to zoom, double-click to fit th
 - Errors and warnings appear as you type, with the way to fix them.
 - Completion proposes the kinds of diagrams, their statements and options, the names already declared, and the icons, with
   those of AWS.
+- Hovering over a kind, a statement or an option says what it does, and over a name, what it stands for.
 - Go to Definition, Find All References and Rename work on the names, and the outline follows the groups.
 - Fenced `d6s` blocks are highlighted in Markdown files.
 

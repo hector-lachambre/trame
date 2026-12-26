@@ -12,14 +12,28 @@ pub const GRAMMAR: Grammar = Grammar {
     keywords: &[&[
         SERVICE,
         // Nothing is drawn around a participant, so its shape says nothing.
-        element("store", Role::Store, Icon::Default("store")),
+        element("store", Role::Store, Icon::Default("store"), "Where data is kept: a database, a bucket, a cache"),
         QUEUE,
         PERSON,
         EXTERNAL,
-        own(SECTION, &[], section),
-        own("alt", &[], |builder, statement| fragment(builder, Operator::Alt, statement)),
-        own("opt", &[], |builder, statement| fragment(builder, Operator::Opt, statement)),
-        own("loop", &[], |builder, statement| fragment(builder, Operator::Loop, statement)),
+        own(SECTION, "section \"Title\" { … }", "A part of the exchange, under its title", &[], section),
+        own(
+            "alt",
+            "alt \"paid\" { … } else \"refused\" { … }",
+            "Messages that depend on a condition, one case after the other",
+            &[],
+            |builder, statement| fragment(builder, Operator::Alt, statement),
+        ),
+        own(
+            "opt",
+            "opt \"first visit\" { … }",
+            "Messages that are sent only under a condition",
+            &[],
+            |builder, statement| fragment(builder, Operator::Opt, statement),
+        ),
+        own("loop", "loop \"each item\" { … }", "Messages that are sent several times", &[], |builder, statement| {
+            fragment(builder, Operator::Loop, statement)
+        }),
     ]],
     link: Some((message, &[])),
     hints: &[

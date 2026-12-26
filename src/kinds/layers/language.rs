@@ -23,9 +23,20 @@ pub const GRAMMAR: Grammar = Grammar {
 };
 
 const OPTIONS: &[Choice] = &[DESCRIPTION, HIGHLIGHT];
-const LAYER: Keyword = Keyword { word: "layer", options: OPTIONS, ..GROUP };
-const ACROSS: Keyword = Keyword { word: "across", options: OPTIONS, meaning: Meaning::Group(Some(&BESIDE)), ..GROUP };
-const COMPONENT: Keyword = element("component", Role::Component, Icon::None);
+const LAYER: Keyword = Keyword {
+    word: "layer",
+    help: "A layer, that uses the one under it. The first one is at the top",
+    options: OPTIONS,
+    ..GROUP
+};
+const ACROSS: Keyword = Keyword {
+    word: "across",
+    help: "What concerns every layer, drawn beside them",
+    options: OPTIONS,
+    meaning: Meaning::Group(Some(&BESIDE)),
+    ..GROUP
+};
+const COMPONENT: Keyword = element("component", Role::Component, Icon::None, "A part of the layer that holds it");
 
 /// What stands beside the layers.
 const BESIDE: Frame = Frame { keyword: "across", title: "", color: None, stroke: Stroke::Solid, icon: None };

@@ -21,6 +21,7 @@ use rows::{COMPONENT, Look, Row, Text, Widths};
 
 pub static KIND: Kind = Kind {
     name: "layers",
+    help: "What a system stands on, one layer above the other",
     page: include_str!("../../docs/kinds/layers.md"),
     grammar: GRAMMAR,
     traits: Traits { numbered: Numbered::Groups, ..Traits::STANDARD },

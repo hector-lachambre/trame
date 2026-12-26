@@ -11,6 +11,7 @@ use crate::parser::Builder;
 
 pub static KIND: Kind = Kind {
     name: "states",
+    help: "The life of an object, from state to state",
     page: include_str!("../../docs/kinds/states.md"),
     grammar: GRAMMAR,
     traits: Traits {
@@ -56,7 +57,10 @@ const GRAMMAR: Grammar = Grammar {
     ..Grammar::GRAPH
 };
 
-const STATE: Keyword = Keyword { options: &[DESCRIPTION, HIGHLIGHT], ..element("state", Role::State, Icon::None) };
+const STATE: Keyword = Keyword {
+    options: &[DESCRIPTION, HIGHLIGHT],
+    ..element("state", Role::State, Icon::None, "A state that the object can be in")
+};
 
 /// A disc has four sides. With more ways to end than this, each one gets its own disc.
 const SHARED_END: usize = 3;

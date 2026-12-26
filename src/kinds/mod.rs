@@ -55,6 +55,8 @@ pub type Render = fn(&Diagram, &Theme, &Fonts) -> Result<String>;
 #[derive(Debug)]
 pub struct Kind {
     pub name: &'static str,
+    /// What it shows, as in the README.
+    pub help: &'static str,
     /// Its documentation, with a source to copy.
     pub page: &'static str,
     pub grammar: Grammar,
@@ -69,6 +71,7 @@ impl Kind {
     /// Elements in groups and links between them, composed by the engine.
     const GRAPH: Kind = Kind {
         name: "",
+        help: "",
         page: "",
         grammar: Grammar::GRAPH,
         traits: Traits::STANDARD,
@@ -146,6 +149,26 @@ mod tests {
             assert_eq!(alias.to_lowercase().replace('-', ""), *alias);
             assert!(!known.iter().any(|name| name == alias), "{alias} is there twice");
             known.push((*alias).to_owned());
+        }
+    }
+
+    /// An editor shows these texts, and the README has those of the kinds.
+    #[test]
+    fn everything_is_explained() {
+        let readme = std::fs::read_to_string("README.md").unwrap();
+        for kind in ALL {
+            assert!(readme.contains(&format!("| {} |", kind.help)), "{}: {}", kind.name, kind.help);
+            let grammar = &kind.grammar;
+            let of_links = grammar.link.map_or(&[][..], |(_, options)| options);
+            let options = grammar.keywords().flat_map(|keyword| keyword.options);
+            let options = options.chain(grammar.options).chain(grammar.fields).chain(of_links);
+            let texts = options.map(|choice| (choice.name, choice.help));
+            for (word, help) in texts.chain(grammar.keywords().map(|keyword| (keyword.word, keyword.help))) {
+                assert!(!help.is_empty() && !help.ends_with('.'), "{} {word}: `{help}`", kind.name);
+            }
+            for keyword in grammar.keywords() {
+                assert!(keyword.usage().starts_with(&format!("{} ", keyword.word)), "{} {}", kind.name, keyword.word);
+            }
         }
     }
 

@@ -82,6 +82,7 @@ pub fn run() -> Result<()> {
             trigger_characters: Some(["[", ",", " ", ">"].map(str::to_owned).to_vec()),
             ..CompletionOptions::default()
         }),
+        hover_provider: Some(true.into()),
         definition_provider: Some(OneOf::Left(true)),
         references_provider: Some(OneOf::Left(true)),
         document_highlight_provider: Some(OneOf::Left(true)),
@@ -179,6 +180,7 @@ impl Server {
     fn answer(&self, Request { id, method, params }: Request) -> Response {
         let result = match method.as_str() {
             request::Completion::METHOD => self.reply::<request::Completion>(params, Self::complete),
+            request::HoverRequest::METHOD => self.reply::<request::HoverRequest>(params, Self::describe),
             request::GotoDefinition::METHOD => self.reply::<request::GotoDefinition>(params, Self::define),
             request::References::METHOD => self.reply::<request::References>(params, Self::refer),
             request::DocumentHighlightRequest::METHOD => {
@@ -226,6 +228,8 @@ impl Server {
                 Category::Value => CompletionItemKind::VALUE,
             }),
             detail: Some(completion.detail),
+            documentation: (!completion.help.is_empty())
+                .then(|| Documentation::MarkupContent(markdown(completion.help))),
             // In the order of the language, not of the alphabet.
             sort_text: Some(format!("{rank:04}")),
             insert_text_format: Some(InsertTextFormat::SNIPPET),
@@ -234,6 +238,19 @@ impl Server {
             ..CompletionItem::default()
         };
         Some(Some(completions.into_iter().enumerate().map(item).collect::<Vec<_>>().into()))
+    }
+
+    fn describe(&self, params: HoverParams) -> Option<Option<Hover>> {
+        let TextDocumentPositionParams { text_document, position } = params.text_document_position_params;
+        let text = self.text(&text_document.uri)?;
+        let description = editor::describe(text, from_lsp(position, text))?;
+        let mut content = format!("```d6s\n{}\n```\n\n{}", description.code, description.help);
+        if !description.options.is_empty() {
+            let options: Vec<_> = description.options.iter().map(|name| format!("`{name}`")).collect();
+            content.push_str(&format!("\n\nOptions: {}", options.join(", ")));
+        }
+        let contents = HoverContents::Markup(markdown(content.trim_end()));
+        Some(Some(Hover { contents, range: Some(range(description.span, text)) }))
     }
 
     /// The places where the name under the cursor is written, and whether each one declares it.
@@ -349,6 +366,10 @@ fn convert(diagnostics: &[Diagnostic], text: &str) -> Vec<lsp_types::Diagnostic>
         ..lsp_types::Diagnostic::default()
     };
     diagnostics.iter().map(convert).collect()
+}
+
+fn markdown(text: &str) -> MarkupContent {
+    MarkupContent { kind: MarkupKind::Markdown, value: text.to_owned() }
 }
 
 fn range(span: Span, text: &str) -> Range {

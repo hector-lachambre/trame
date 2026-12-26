@@ -27,6 +27,7 @@ use fork::Piece;
 
 pub static KIND: Kind = Kind {
     name: "tree",
+    help: "A hierarchy where each element has one parent",
     page: include_str!("../../../docs/kinds/tree.md"),
     grammar: GRAMMAR,
     render: Some(render),
@@ -36,7 +37,7 @@ pub static KIND: Kind = Kind {
 const GRAMMAR: Grammar = Grammar {
     aliases: &["orgchart", "hierarchy", "organisation", "organization"],
     options: &[DELTA, DIRECTION, SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
-    keywords: &[&[element("node", Role::Step, Icon::None)]],
+    keywords: &[&[element("node", Role::Step, Icon::None, "An element. Those under it stand between its braces")]],
     link: None,
     is_nested: true,
     hints: &[
