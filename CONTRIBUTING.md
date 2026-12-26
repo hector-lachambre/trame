@@ -28,7 +28,7 @@ A built-in icon is a file of [assets/icons/](assets/icons): one stroke of 1.75 o
 [src/icons.rs](src/icons.rs) and to [docs/images/icons.d6s](docs/images/icons.d6s), then build this sheet in both themes.
 
 The logo is in [assets/brand/](assets/brand). `editors/vscode/icon.png` is its `icon.svg` at 256 pixels, and `editors/vscode/file.svg`
-the same mark on a grid of 16.
+the same mark drawn for 16 pixels, with a wider gap at the crossing.
 `social-preview.png` is uploaded by hand in the settings of the GitHub repository.
 
 The visual direction and its reference drawings are in [design/](design/tokens.md). Where they differ, the code is right.
