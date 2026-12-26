@@ -887,6 +887,6 @@ fn check_icon(name: &str, span: Span) -> Result<()> {
     } else if let Some(close) = closest(word, icons::aws_names()).or_else(|| icons::aws_renamed(word)) {
         error.help(format!("did you mean `icon: aws/{close}`?"))
     } else {
-        error.help("`trame icons` lists them, `trame icons aws` lists the ones of AWS")
+        error.help("`d6s icons` lists them, `d6s icons aws` lists the ones of AWS")
     })
 }

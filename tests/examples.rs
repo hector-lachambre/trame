@@ -1,15 +1,15 @@
 //! The examples are compiled again and compared byte for byte with the committed files.
-//! After a deliberate change of the drawing: `cargo run --release -- build --recompose examples/*.trame`.
+//! After a deliberate change of the drawing: `cargo run --release -- build --recompose examples/*.d6s`.
 
 use std::path::{Path, PathBuf};
 
-use trame::{Options, compile};
+use d6s::{Options, compile};
 
 const PARTS: usize = 8;
 
 fn sources() -> Vec<PathBuf> {
     let files = std::fs::read_dir("examples").unwrap().map(|entry| entry.unwrap().path());
-    let mut sources: Vec<_> = files.filter(|path| path.extension().is_some_and(|e| e == "trame")).collect();
+    let mut sources: Vec<_> = files.filter(|path| path.extension().is_some_and(|e| e == "d6s")).collect();
     sources.sort();
     assert!(sources.len() >= PARTS);
     sources
@@ -21,7 +21,7 @@ fn assert_up_to_date(path: &Path) {
     let expected = read(&path.with_extension("svg"));
     let found = draw(&Options::default());
     assert!(found.svg == expected, "{} has changed", path.display());
-    let committed = path.with_extension("trame.lock");
+    let committed = path.with_extension("d6s.lock");
     assert_eq!(found.lock.is_some(), committed.exists(), "{}", committed.display());
     if let Some(lock) = found.lock {
         assert!(lock == read(&committed), "{} has changed", committed.display());
@@ -34,10 +34,10 @@ fn assert_up_to_date(path: &Path) {
 /// The sheet of the documentation shows each built-in icon with its own name, in both themes.
 #[test]
 fn the_sheet_of_icons_is_complete() {
-    let sheet = Path::new("docs/images/icons.trame");
+    let sheet = Path::new("docs/images/icons.d6s");
     assert_up_to_date(sheet);
     let source = std::fs::read_to_string(sheet).unwrap();
-    let names = trame::icon_names(false, "");
+    let names = d6s::icon_names(false, "");
     for name in &names {
         assert!(source.contains(&format!("\"{name}\" [icon: {name}]")), "`{name}` is not on the sheet");
     }

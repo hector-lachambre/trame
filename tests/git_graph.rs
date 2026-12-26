@@ -7,8 +7,8 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn};
+use d6s::{Diagnostic, Options, compile, grid};
 use rustybuzz::{Face, UnicodeBuffer};
-use trame::{Diagnostic, Options, compile, grid};
 
 const START: &str = "git-graph \"T\"\nbranch main\ncommit main\n";
 const DEVELOP: &str = "git-graph \"T\"\nbranch main\ncommit main\nbranch develop [from: main]\ncommit develop\n";
@@ -293,7 +293,7 @@ fn thirty_commits_stay_readable() {
 /// So has a real history, whose branches have long names beside their lines: 11.5 pixels for its messages.
 #[test]
 fn a_long_history_does_not_waste_its_width() {
-    let history = svg(&std::fs::read_to_string("examples/mobile-releases.trame").unwrap());
+    let history = svg(&std::fs::read_to_string("examples/mobile-releases.d6s").unwrap());
     let message = history.lines().find(|line| line.ends_with(">Release</text>")).unwrap();
     let size = number(message, "font-size") * 1200.0 / number(&history, "width");
     assert!(size >= 11.5, "{size}");
@@ -302,7 +302,7 @@ fn a_long_history_does_not_waste_its_width() {
 /// Every message is above or below its commit, even where its branch has little room for it.
 #[test]
 fn a_message_stands_at_its_commit() {
-    let history = svg(&std::fs::read_to_string("examples/mobile-releases.trame").unwrap());
+    let history = svg(&std::fs::read_to_string("examples/mobile-releases.d6s").unwrap());
     let commits = commits(&history);
     let is_message = |text: &str| !text.contains('/') && !["main", "develop"].contains(&text);
     for (text, area) in texts(&history).into_iter().skip(2).filter(|(text, _)| is_message(text)) {

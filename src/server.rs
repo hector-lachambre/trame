@@ -12,14 +12,14 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
+use d6s::diagnostic::{Severity, Span};
+use d6s::editor::{self, Category, Symbol};
+use d6s::{Diagnostic, Options};
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{self, Notification as _};
 use lsp_types::request::{self, Request as _};
 use lsp_types::*;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use trame::diagnostic::{Severity, Span};
-use trame::editor::{self, Category, Symbol};
-use trame::{Diagnostic, Options};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -42,12 +42,12 @@ struct Drawing {
 
 impl notification::Notification for Preview {
     type Params = Self;
-    const METHOD: &'static str = "trame/preview";
+    const METHOD: &'static str = "d6s/preview";
 }
 
 impl notification::Notification for Drawing {
     type Params = Self;
-    const METHOD: &'static str = "trame/drawing";
+    const METHOD: &'static str = "d6s/drawing";
 }
 
 #[derive(Debug, Default)]
@@ -155,7 +155,7 @@ impl Server {
     }
 
     fn change(&mut self, uri: Uri, version: i32, text: String) -> Result<()> {
-        let diagnostics = trame::check(&text, &folder(&uri));
+        let diagnostics = d6s::check(&text, &folder(&uri));
         self.publish(uri.clone(), Some(version), convert(&diagnostics, &text))?;
         let document = self.documents.entry(uri.clone()).or_default();
         (document.text, document.version) = (text, version);
@@ -307,7 +307,7 @@ fn draw(orders: &Receiver<Order>, send: impl Fn(Message) -> bool) {
         for (uri, (version, text)) in wanted {
             let lock = locks.get(&uri).cloned().or_else(|| std::fs::read_to_string(crate::lock_path(&path(&uri))).ok());
             let base = folder(&uri);
-            let (svg, diagnostics) = match trame::compile(&text, &base, &Options { theme: None, lock }) {
+            let (svg, diagnostics) = match d6s::compile(&text, &base, &Options { theme: None, lock }) {
                 Ok(compiled) => {
                     locks.extend(compiled.lock.map(|lock| (uri.clone(), lock)));
                     (Some(compiled.svg), compiled.warnings)
@@ -341,7 +341,7 @@ fn convert(diagnostics: &[Diagnostic], text: &str) -> Vec<lsp_types::Diagnostic>
             Severity::Error => DiagnosticSeverity::ERROR,
             Severity::Warning => DiagnosticSeverity::WARNING,
         }),
-        source: Some("trame".to_owned()),
+        source: Some("d6s".to_owned()),
         message: match &diagnostic.help {
             Some(help) => format!("{}\n{help}", diagnostic.message),
             None => diagnostic.message.clone(),
@@ -377,7 +377,7 @@ fn from_lsp(position: Position, text: &str) -> editor::Position {
 fn path(uri: &Uri) -> PathBuf {
     let is_file = uri.scheme().is_some_and(|scheme| scheme.as_str() == "file");
     let decoded = uri.path().as_estr().decode().into_string_lossy();
-    // `/c:/diagrams/a.trame` on Windows.
+    // `/c:/diagrams/a.d6s` on Windows.
     let is_drive = cfg!(windows) && decoded.get(2..3) == Some(":");
     if is_file { PathBuf::from(if is_drive { &decoded[1..] } else { &*decoded }) } else { PathBuf::new() }
 }

@@ -1,8 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure 81260682e72fdddb
-grid {
-  web  gateway  billing   stripe
-  .    order    events    .
-  .    orders   shipping  carrier
-}

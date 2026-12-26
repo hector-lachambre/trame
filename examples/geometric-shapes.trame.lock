@@ -1,7 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure cbfc2ddb5d2cfe12
-grid {
-  Drawing  Shape      Shape    SvgRenderer
-  Circle   Rectangle  Ellipse  Polygon
-}

@@ -1,8 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure a3d2be23239ffc92
-grid {
-  PaymentLine  Payment        PaymentStatus
-  .            PaymentMethod  .
-  Wallet       Card           BankTransfer
-}

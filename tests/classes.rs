@@ -8,7 +8,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn, texts};
-use trame::{Options, compile};
+use d6s::{Options, compile};
 
 const TRIANGLE: &str = "M0 0L-20 -11L-20 11Z";
 const DIAMOND: &str = "M0 0L-14 -9L-28 0L-14 9Z";
@@ -282,8 +282,8 @@ fn long_members_take_several_lines() {
 
 #[test]
 fn the_reference_drawing_keeps_its_measures() {
-    let source = std::fs::read_to_string("examples/geometric-shapes.trame").unwrap();
-    let lock = std::fs::read_to_string("examples/geometric-shapes.trame.lock").unwrap();
+    let source = std::fs::read_to_string("examples/geometric-shapes.d6s").unwrap();
+    let lock = std::fs::read_to_string("examples/geometric-shapes.d6s.lock").unwrap();
     let drawing = compile(&source, Path::new("."), &Options { lock: Some(lock), ..Options::default() }).unwrap().svg;
     let boxes = boxes(&drawing);
     let area = |x: f64, y: f64, width: f64, height: f64| Area { x, y, width, height };

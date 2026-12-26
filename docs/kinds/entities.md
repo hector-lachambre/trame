@@ -27,7 +27,7 @@ entity supplier
 supplier 1..* -- * order "ships"
 ```
 
-The full source of the drawing is in [online-store.trame](../../examples/online-store.trame).
+The full source of the drawing is in [online-store.d6s](../../examples/online-store.d6s).
 
 Each line of an entity is a field: its name, its type, then its options among `key`, `unique` and `null`. A type of several words
 goes between quotes: `"double precision"`.

@@ -1,0 +1,9 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 07706d39a3644b77
+grid {
+  events  bus         .     checks
+  apis    connectors  raw   models
+  crm     .           .     marts
+  .       .           sync  bi
+}

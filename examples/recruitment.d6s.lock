@@ -1,0 +1,12 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 35af3d58ed5440bd
+grid {
+  need       .         .
+  profile    publish   .
+  .          screen    apply
+  interview  .         .
+  suitable   contract  .
+  .          refuse    sign
+  .          closed    hired
+}

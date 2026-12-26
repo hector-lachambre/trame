@@ -23,7 +23,7 @@ const GRAMMAR: Grammar = Grammar {
     options: &[DELTA, NUMBERED, SUBTITLE, LANGUAGE, THEME, LINKS, LEGEND_DASHED],
     keywords: &[
         &[
-            icon("service", Icon::Required("name the AWS service: `[icon: aws/lambda]`. `trame icons aws` lists them")),
+            icon("service", Icon::Required("name the AWS service: `[icon: aws/lambda]`. `d6s icons aws` lists them")),
             icon("person", Icon::Default("aws/user")),
             icon("external", Icon::Default("aws/generic-application")),
             Keyword { meaning: Meaning::Group(Some(&GENERIC)), ..GROUP },

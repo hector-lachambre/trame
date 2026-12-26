@@ -141,7 +141,7 @@ jobs:
           - { target: aarch64-apple-darwin, vscode: darwin-arm64, runner: macos-26-intel, cross: true }
           - { target: x86_64-pc-windows-msvc, vscode: win32-x64, runner: windows-2025 }
     env:
-      ARCHIVE: trame-${{ matrix.target }}
+      ARCHIVE: d6s-${{ matrix.target }}
       BINARIES: target/${{ matrix.target }}/release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,12 +158,12 @@ jobs:
       - name: Check that the drawings are the same on this platform
         if: ${{ !matrix.cross }}
         run: |
-          "$BINARIES/trame" build examples/*.trame > /dev/null
+          "$BINARIES/d6s" build examples/*.d6s > /dev/null
           git diff --exit-code --stat -- examples
       - name: Package
         run: |
           mkdir "$ARCHIVE"
-          cp "$BINARIES/trame" LICENSE NOTICE README.md "$ARCHIVE"
+          cp "$BINARIES/d6s" LICENSE NOTICE README.md "$ARCHIVE"
           for licence in assets/aws/LICENSE assets/fonts/OFL.txt; do
             mkdir -p "$ARCHIVE/$(dirname "$licence")"
             cp "$licence" "$ARCHIVE/$licence"
@@ -179,7 +179,7 @@ jobs:
       - name: Package the VS Code extension
         run: |
           npm ci --ignore-scripts --prefix editors/vscode
-          editors/vscode/package.sh ${{ matrix.vscode }} "$BINARIES/trame${{ runner.os == 'Windows' && '.exe' || '' }}"
+          editors/vscode/package.sh ${{ matrix.vscode }} "$BINARIES/d6s${{ runner.os == 'Windows' && '.exe' || '' }}"
           mv editors/vscode/*.vsix .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -204,7 +204,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: trame-*
+          pattern: d6s-*
           path: archives
           merge-multiple: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

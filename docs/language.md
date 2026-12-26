@@ -64,7 +64,7 @@ The compiler refuses an option that a statement does not have, and tells which o
 ## Icons
 
 `icon: browser` takes an icon of the built-in line set, `icon: aws/lambda` one of the 765 icons of AWS, in every kind of diagram.
-`trame icons` lists the first ones, and `trame icons aws gateway` searches the second ones.
+`d6s icons` lists the first ones, and `d6s icons aws gateway` searches the second ones.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/dark/icons.svg">
@@ -87,7 +87,7 @@ grid {
 }
 ```
 
-`trame grid` prints the composition the compiler chose, which is the easiest starting point.
+`d6s grid` prints the composition the compiler chose, which is the easiest starting point.
 
 ## Numbers
 

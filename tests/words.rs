@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use trame::{Options, compile};
+use d6s::{Options, compile};
 
 /// The texts of a drawing, one per line.
 fn texts(source: &str) -> String {
@@ -60,7 +60,7 @@ fn every_kind_has_a_language() {
     let kinds = pages.map(|page| page.file_stem().unwrap().to_string_lossy().into_owned());
     let mut count = 0;
     for kind in kinds.filter(|kind| kind != "README") {
-        let source = trame::starter(&kind).unwrap();
+        let source = d6s::starter(&kind).unwrap();
         // The title is the first text, and the options follow it.
         let title = source.match_indices('"').nth(1).unwrap().0 + 1;
         let (header, rest) = source.split_at(title);
@@ -68,7 +68,7 @@ fn every_kind_has_a_language() {
             Some(others) => format!("{header} [language: fr, {others}"),
             None => format!("{header} [language: fr]{rest}"),
         };
-        let errors = trame::check(&source, Path::new("."));
+        let errors = d6s::check(&source, Path::new("."));
         assert!(errors.is_empty(), "{kind}: {errors:?}");
         count += 1;
     }

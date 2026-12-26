@@ -42,8 +42,8 @@ Payment ..> PaymentMethod
 class PaymentLine
 ```
 
-The full sources of [this drawing](../../examples/geometric-shapes.trame), of [payment methods](../../examples/payment-methods.trame) and of
-[a deeper hierarchy](../../examples/notification-delivery.trame) are in the examples.
+The full sources of [this drawing](../../examples/geometric-shapes.d6s), of [payment methods](../../examples/payment-methods.d6s) and of
+[a deeper hierarchy](../../examples/notification-delivery.d6s) are in the examples.
 
 The name of a class is drawn as it is written, capitals included, and has no other title.
 

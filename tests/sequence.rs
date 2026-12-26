@@ -5,7 +5,7 @@ mod common;
 use std::fmt::Write;
 use std::path::Path;
 
-use trame::{Compiled, Options, compile};
+use d6s::{Compiled, Options, compile};
 
 const START: &str = "sequence \"T\"\nservice a\nservice b\n";
 

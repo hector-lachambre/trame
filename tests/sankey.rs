@@ -7,11 +7,11 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn, texts};
-use trame::{Diagnostic, Options, compile, grid};
+use d6s::{Diagnostic, Options, compile, grid};
 
 fn svg(source: &str) -> String {
     let compiled = compile(source, Path::new("."), &Options::default());
-    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.trame", source)));
+    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.d6s", source)));
     assert!(compiled.lock.is_none(), "the order is always the same, so there is nothing to keep");
     compiled.svg
 }

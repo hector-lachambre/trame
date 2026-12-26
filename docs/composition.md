@@ -2,17 +2,17 @@
 
 ## Lock file
 
-The first compilation writes the composition it found in `diagram.trame.lock`, next to the source. Commit it: the next
+The first compilation writes the composition it found in `diagram.d6s.lock`, next to the source. Commit it: the next
 compilations reuse it, which takes a few milliseconds, and the elements keep their places on every machine and after an update of
-`trame`.
+`d6s`.
 
 A new title, icon, highlight or theme keeps the composition. A new element, group, link or phase makes the compiler look for another
-one, as does `trame build --recompose`. A source with a `grid` needs no lock, and the kinds without a `grid`
+one, as does `d6s build --recompose`. A source with a `grid` needs no lock, and the kinds without a `grid`
 never write one.
 
-The same version of `trame` always writes the same bytes. In CI, `trame check --up-to-date docs/*.trame` fails when the SVG next to
-a source is not the one that `trame build` writes, because the source has changed or because the drawing was edited by hand. A new
-version of `trame` can change a detail of the drawings: build them again when you update it.
+The same version of `d6s` always writes the same bytes. In CI, `d6s check --up-to-date docs/*.d6s` fails when the SVG next to
+a source is not the one that `d6s build` writes, because the source has changed or because the drawing was edited by hand. A new
+version of `d6s` can change a detail of the drawings: build them again when you update it.
 
 ## Spacing
 

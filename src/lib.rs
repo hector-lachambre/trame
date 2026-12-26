@@ -1,4 +1,4 @@
-//! `trame`, a deterministic diagram compiler.
+//! `d6s`, a deterministic diagram compiler.
 //!
 //! The source says what the diagram holds and, when it matters, how it is composed. The compiler
 //! owns everything that is measured: sizes, spacing, routes, labels. The same source always gives the

@@ -57,12 +57,12 @@ Changing only these options keeps the composition of the lock file.
 
 ## Comparing two sources
 
-`trame diff` writes these options itself, from the two versions of a source:
+`d6s diff` writes these options itself, from the two versions of a source:
 
 ```sh
-git show main:order.trame > /tmp/order.trame
-trame diff /tmp/order.trame order.trame --png      # order.diff.svg and order.diff.png, next to order.trame
-trame diff /tmp/order.trame order.trame --source   # print the source of the drawing instead
+git show main:order.d6s > /tmp/order.d6s
+d6s diff /tmp/order.d6s order.d6s --png      # order.diff.svg and order.diff.png, next to order.d6s
+d6s diff /tmp/order.d6s order.d6s --source   # print the source of the drawing instead
 ```
 
 It takes `--out`, `--scale` and `--theme` like `build`, and writes no lock file. The printed source is an ordinary one, to edit or to

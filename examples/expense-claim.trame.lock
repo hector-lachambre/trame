@@ -1,8 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure c6bfe3a52586d986
-grid {
-  submit   correct
-  approve  .
-  pay      paid
-}

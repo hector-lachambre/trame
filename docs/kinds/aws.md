@@ -10,7 +10,7 @@ In an `aws` diagram each service is its official icon with its name underneath, 
 
 ![Three-tier web application](../../examples/three-tier-web-application.svg)
 
-The source is in [three-tier-web-application.trame](../../examples/three-tier-web-application.trame). A smaller one:
+The source is in [three-tier-web-application.d6s](../../examples/three-tier-web-application.d6s). A smaller one:
 
 ```
 aws "Orders API"

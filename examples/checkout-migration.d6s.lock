@@ -1,0 +1,9 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 9f4267e2b89f4deb
+grid {
+  customer  gateway   .          billing   payments
+  .         checkout  .          events    .
+  .         orders    scheduler  shipping  .
+  .         .         .          carrier   .
+}

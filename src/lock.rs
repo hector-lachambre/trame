@@ -1,4 +1,4 @@
-//! The composition kept in a `.trame.lock` file, next to its source.
+//! The composition kept in a `.d6s.lock` file, next to its source.
 //!
 //! Finding a composition is the slow part of a compilation. Once found, it is reused as long as the
 //! structure of the diagram stays the same: a new wording never reorganises a drawing.
@@ -7,8 +7,8 @@ use std::fmt::Write;
 
 use crate::model::{Diagram, Endpoint};
 
-const HEADER: &str = "# Composition chosen by trame, to commit with the source.\n\
-                      # `trame build --recompose` looks for a new one.\n";
+const HEADER: &str = "# Composition chosen by d6s, to commit with the source.\n\
+                      # `d6s build --recompose` looks for a new one.\n";
 const STRUCTURE: &str = "structure ";
 
 /// Writes the lock of a diagram, from the `grid` block of its composition.

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use common::{Random, drawn};
-use trame::{Diagnostic, Options, compile};
+use d6s::{Diagnostic, Options, compile};
 
 fn error(source: &str) -> Diagnostic {
     compile(source, Path::new("."), &Options::default()).expect_err("the source is wrong")

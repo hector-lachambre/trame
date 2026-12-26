@@ -1,0 +1,600 @@
+>architecture "Order \"processing\"" [
+#^^^^^^^^^^^^ source.d6s keyword.control.d6s
+#            ^ source.d6s
+#             ^ source.d6s string.quoted.double.d6s
+#              ^^^^^^ source.d6s string.quoted.double.d6s
+#                    ^^ source.d6s string.quoted.double.d6s constant.character.escape.d6s
+#                      ^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                ^^ source.d6s string.quoted.double.d6s constant.character.escape.d6s
+#                                  ^ source.d6s string.quoted.double.d6s
+#                                   ^ source.d6s
+#                                    ^ source.d6s punctuation.section.brackets.begin.d6s
+>  delta,
+#^^ source.d6s
+#  ^^^^^ source.d6s storage.modifier.d6s
+#       ^^ source.d6s
+>  subtitle: "From the cart to the parcel"  # a comment
+#^^ source.d6s
+#  ^^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#          ^ source.d6s punctuation.separator.key-value.d6s
+#           ^ source.d6s
+#            ^ source.d6s string.quoted.double.d6s
+#             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                        ^ source.d6s string.quoted.double.d6s
+#                                         ^^ source.d6s
+#                                           ^^^^^^^^^^^ source.d6s comment.line.number-sign.d6s
+>]
+#^ source.d6s punctuation.section.brackets.end.d6s
+>
+>service api "Order API" [description: "Checks # and reserves", icon: aws/lambda, highlight]
+#^^^^^^^ source.d6s keyword.control.d6s
+#       ^ source.d6s
+#        ^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s string.quoted.double.d6s
+#             ^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                      ^ source.d6s string.quoted.double.d6s
+#                       ^ source.d6s
+#                        ^ source.d6s punctuation.section.brackets.begin.d6s
+#                         ^^^^^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                                    ^ source.d6s punctuation.separator.key-value.d6s
+#                                     ^ source.d6s
+#                                      ^ source.d6s string.quoted.double.d6s
+#                                       ^^^^^^^^^^^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                                            ^ source.d6s string.quoted.double.d6s
+#                                                             ^^ source.d6s
+#                                                               ^^^^ source.d6s entity.other.attribute-name.d6s
+#                                                                   ^ source.d6s punctuation.separator.key-value.d6s
+#                                                                    ^ source.d6s
+#                                                                     ^^^^^^^^^^ source.d6s constant.other.d6s
+#                                                                               ^^ source.d6s
+#                                                                                 ^^^^^^^^^ source.d6s storage.modifier.d6s
+#                                                                                          ^ source.d6s punctuation.section.brackets.end.d6s
+>group data "Data" {
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^^^^ source.d6s variable.other.d6s
+#          ^ source.d6s
+#           ^ source.d6s string.quoted.double.d6s
+#            ^^^^ source.d6s string.quoted.double.d6s
+#                ^ source.d6s string.quoted.double.d6s
+#                 ^ source.d6s
+#                  ^ source.d6s punctuation.section.block.d6s
+>  store orders
+#^^ source.d6s
+#  ^^^^^ source.d6s keyword.control.d6s
+#       ^ source.d6s
+#        ^^^^^^ source.d6s variable.other.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>api, web -> orders "writes" [added]
+#^^^ source.d6s variable.other.d6s
+#   ^^ source.d6s
+#     ^^^ source.d6s variable.other.d6s
+#        ^ source.d6s
+#         ^^ source.d6s keyword.operator.link.d6s
+#           ^ source.d6s
+#            ^^^^^^ source.d6s variable.other.d6s
+#                  ^ source.d6s
+#                   ^ source.d6s string.quoted.double.d6s
+#                    ^^^^^^ source.d6s string.quoted.double.d6s
+#                          ^ source.d6s string.quoted.double.d6s
+#                           ^ source.d6s
+#                            ^ source.d6s punctuation.section.brackets.begin.d6s
+#                             ^^^^^ source.d6s storage.modifier.d6s
+#                                  ^ source.d6s punctuation.section.brackets.end.d6s
+>api <-> web
+#^^^ source.d6s variable.other.d6s
+#   ^ source.d6s
+#    ^^^ source.d6s keyword.operator.link.d6s
+#       ^ source.d6s
+#        ^^^ source.d6s variable.other.d6s
+>grid {
+#^^^^ source.d6s keyword.control.d6s
+#    ^ source.d6s
+#     ^ source.d6s punctuation.section.block.d6s
+>  api .
+#^^ source.d6s
+#  ^^^ source.d6s variable.other.d6s
+#     ^^^ source.d6s
+>  orders web
+#^^ source.d6s
+#  ^^^^^^ source.d6s variable.other.d6s
+#        ^ source.d6s
+#         ^^^ source.d6s variable.other.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>event 2026-03-01 "Launch"
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^^^^^^^^^^ source.d6s constant.numeric.date.d6s
+#                ^ source.d6s
+#                 ^ source.d6s string.quoted.double.d6s
+#                  ^^^^^^ source.d6s string.quoted.double.d6s
+#                        ^ source.d6s string.quoted.double.d6s
+>period 2026-03..2026-05 "Pilot"
+#^^^^^^ source.d6s keyword.control.d6s
+#      ^ source.d6s
+#       ^^^^^^^^^^^^^^^^ source.d6s constant.numeric.date.d6s
+#                       ^ source.d6s
+#                        ^ source.d6s string.quoted.double.d6s
+#                         ^^^^^ source.d6s string.quoted.double.d6s
+#                              ^ source.d6s string.quoted.double.d6s
+>task design "Design" [duration: 2w, start: 2027-03-01]
+#^^^^ source.d6s keyword.control.d6s
+#    ^ source.d6s
+#     ^^^^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s string.quoted.double.d6s
+#             ^^^^^^ source.d6s string.quoted.double.d6s
+#                   ^ source.d6s string.quoted.double.d6s
+#                    ^ source.d6s
+#                     ^ source.d6s punctuation.section.brackets.begin.d6s
+#                      ^^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                              ^ source.d6s punctuation.separator.key-value.d6s
+#                               ^ source.d6s
+#                                ^^ source.d6s constant.other.d6s
+#                                  ^^ source.d6s
+#                                    ^^^^^ source.d6s entity.other.attribute-name.d6s
+#                                         ^ source.d6s punctuation.separator.key-value.d6s
+#                                          ^ source.d6s
+#                                           ^^^^^^^^^^ source.d6s constant.other.d6s
+#                                                     ^ source.d6s punctuation.section.brackets.end.d6s
+>milestone launch [date: 2027-03-19]
+#^^^^^^^^^ source.d6s keyword.control.d6s
+#         ^ source.d6s
+#          ^^^^^^ source.d6s variable.other.d6s
+#                ^ source.d6s
+#                 ^ source.d6s punctuation.section.brackets.begin.d6s
+#                  ^^^^ source.d6s entity.other.attribute-name.d6s
+#                      ^ source.d6s punctuation.separator.key-value.d6s
+#                       ^ source.d6s
+#                        ^^^^^^^^^^ source.d6s constant.other.d6s
+#                                  ^ source.d6s punctuation.section.brackets.end.d6s
+>review, design -> build -> launch
+#^^^^^^ source.d6s variable.other.d6s
+#      ^^ source.d6s
+#        ^^^^^^ source.d6s variable.other.d6s
+#              ^ source.d6s
+#               ^^ source.d6s keyword.operator.link.d6s
+#                 ^ source.d6s
+#                  ^^^^^ source.d6s variable.other.d6s
+#                       ^ source.d6s
+#                        ^^ source.d6s keyword.operator.link.d6s
+#                          ^ source.d6s
+#                           ^^^^^^ source.d6s variable.other.d6s
+>entity order "Order" {
+#^^^^^^ source.d6s keyword.control.d6s
+#      ^ source.d6s
+#       ^^^^^ source.d6s variable.other.d6s
+#            ^ source.d6s
+#             ^ source.d6s string.quoted.double.d6s
+#              ^^^^^ source.d6s string.quoted.double.d6s
+#                   ^ source.d6s string.quoted.double.d6s
+#                    ^ source.d6s
+#                     ^ source.d6s punctuation.section.block.d6s
+>  id uuid [key]
+#^^ source.d6s
+#  ^^ source.d6s variable.other.property.d6s
+#    ^ source.d6s
+#     ^^^^ source.d6s support.type.d6s
+#         ^ source.d6s
+#          ^ source.d6s punctuation.section.brackets.begin.d6s
+#           ^^^ source.d6s storage.modifier.d6s
+#              ^ source.d6s punctuation.section.brackets.end.d6s
+>  total decimal(10,2)
+#^^ source.d6s
+#  ^^^^^ source.d6s variable.other.property.d6s
+#       ^ source.d6s
+#        ^^^^^^^^^^^^^ source.d6s support.type.d6s
+>  tags text[] [null]
+#^^ source.d6s
+#  ^^^^ source.d6s variable.other.property.d6s
+#      ^ source.d6s
+#       ^^^^^^ source.d6s support.type.d6s
+#             ^ source.d6s
+#              ^ source.d6s punctuation.section.brackets.begin.d6s
+#               ^^^^ source.d6s storage.modifier.d6s
+#                   ^ source.d6s punctuation.section.brackets.end.d6s
+>  customer_id uuid [ref: customer, label: "places"]
+#^^ source.d6s
+#  ^^^^^^^^^^^ source.d6s variable.other.property.d6s
+#             ^ source.d6s
+#              ^^^^ source.d6s support.type.d6s
+#                  ^ source.d6s
+#                   ^ source.d6s punctuation.section.brackets.begin.d6s
+#                    ^^^ source.d6s entity.other.attribute-name.d6s
+#                       ^ source.d6s punctuation.separator.key-value.d6s
+#                        ^ source.d6s
+#                         ^^^^^^^^ source.d6s constant.other.d6s
+#                                 ^^ source.d6s
+#                                   ^^^^^ source.d6s entity.other.attribute-name.d6s
+#                                        ^ source.d6s punctuation.separator.key-value.d6s
+#                                         ^ source.d6s
+#                                          ^ source.d6s string.quoted.double.d6s
+#                                           ^^^^^^ source.d6s string.quoted.double.d6s
+#                                                 ^ source.d6s string.quoted.double.d6s
+#                                                  ^ source.d6s punctuation.section.brackets.end.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>customer 1 -- * order "places"
+#^^^^^^^^ source.d6s variable.other.d6s
+#        ^ source.d6s
+#         ^ source.d6s constant.numeric.d6s
+#          ^ source.d6s
+#           ^^ source.d6s keyword.operator.link.d6s
+#             ^ source.d6s
+#              ^ source.d6s constant.numeric.d6s
+#               ^ source.d6s
+#                ^^^^^ source.d6s variable.other.d6s
+#                     ^ source.d6s
+#                      ^ source.d6s string.quoted.double.d6s
+#                       ^^^^^^ source.d6s string.quoted.double.d6s
+#                             ^ source.d6s string.quoted.double.d6s
+>alt "In stock" {
+#^^^ source.d6s keyword.control.d6s
+#   ^ source.d6s
+#    ^ source.d6s string.quoted.double.d6s
+#     ^^^^^^^^ source.d6s string.quoted.double.d6s
+#             ^ source.d6s string.quoted.double.d6s
+#              ^ source.d6s
+#               ^ source.d6s punctuation.section.block.d6s
+>  api ->> web
+#^^ source.d6s
+#  ^^^ source.d6s variable.other.d6s
+#     ^ source.d6s
+#      ^^^ source.d6s keyword.operator.link.d6s
+#         ^ source.d6s
+#          ^^^ source.d6s variable.other.d6s
+>} else "Out of stock" {
+#^ source.d6s punctuation.section.block.d6s
+# ^ source.d6s
+#  ^^^^ source.d6s keyword.control.d6s
+#      ^ source.d6s
+#       ^ source.d6s string.quoted.double.d6s
+#        ^^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                    ^ source.d6s string.quoted.double.d6s
+#                     ^ source.d6s
+#                      ^ source.d6s punctuation.section.block.d6s
+>  api ..> web
+#^^ source.d6s
+#  ^^^ source.d6s variable.other.d6s
+#     ^ source.d6s
+#      ^^^ source.d6s keyword.operator.link.d6s
+#         ^ source.d6s
+#          ^^^ source.d6s variable.other.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>phase "Preparation" { api orders }
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^ source.d6s string.quoted.double.d6s
+#       ^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                  ^ source.d6s string.quoted.double.d6s
+#                   ^ source.d6s
+#                    ^ source.d6s punctuation.section.block.d6s
+#                     ^ source.d6s
+#                      ^^^ source.d6s variable.other.d6s
+#                         ^ source.d6s
+#                          ^^^^^^ source.d6s variable.other.d6s
+#                                ^ source.d6s
+#                                 ^ source.d6s punctuation.section.block.d6s
+>phase "Delivery" {
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^ source.d6s string.quoted.double.d6s
+#       ^^^^^^^^ source.d6s string.quoted.double.d6s
+#               ^ source.d6s string.quoted.double.d6s
+#                ^ source.d6s
+#                 ^ source.d6s punctuation.section.block.d6s
+>  web
+#^^ source.d6s
+#  ^^^ source.d6s variable.other.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>
+>layer shared "Shared services" [highlight] {
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^^^^^^ source.d6s variable.other.d6s
+#            ^ source.d6s
+#             ^ source.d6s string.quoted.double.d6s
+#              ^^^^^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                             ^ source.d6s string.quoted.double.d6s
+#                              ^ source.d6s
+#                               ^ source.d6s punctuation.section.brackets.begin.d6s
+#                                ^^^^^^^^^ source.d6s storage.modifier.d6s
+#                                         ^ source.d6s punctuation.section.brackets.end.d6s
+#                                          ^ source.d6s
+#                                           ^ source.d6s punctuation.section.block.d6s
+>  component search [icon: search]
+#^^ source.d6s
+#  ^^^^^^^^^ source.d6s keyword.control.d6s
+#           ^ source.d6s
+#            ^^^^^^ source.d6s variable.other.d6s
+#                  ^ source.d6s
+#                   ^ source.d6s punctuation.section.brackets.begin.d6s
+#                    ^^^^ source.d6s entity.other.attribute-name.d6s
+#                        ^ source.d6s punctuation.separator.key-value.d6s
+#                         ^ source.d6s
+#                          ^^^^^^ source.d6s constant.other.d6s
+#                                ^ source.d6s punctuation.section.brackets.end.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>layer runtime { component kubernetes  component mesh "Service mesh" }
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^^^^^^^ source.d6s variable.other.d6s
+#             ^ source.d6s
+#              ^ source.d6s punctuation.section.block.d6s
+#               ^ source.d6s
+#                ^^^^^^^^^ source.d6s keyword.control.d6s
+#                         ^ source.d6s
+#                          ^^^^^^^^^^ source.d6s variable.other.d6s
+#                                    ^^ source.d6s
+#                                      ^^^^^^^^^ source.d6s keyword.control.d6s
+#                                               ^ source.d6s
+#                                                ^^^^ source.d6s variable.other.d6s
+#                                                    ^ source.d6s
+#                                                     ^ source.d6s string.quoted.double.d6s
+#                                                      ^^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                                                  ^ source.d6s string.quoted.double.d6s
+#                                                                   ^ source.d6s
+#                                                                    ^ source.d6s punctuation.section.block.d6s
+>across observability
+#^^^^^^ source.d6s keyword.control.d6s
+#      ^ source.d6s
+#       ^^^^^^^^^^^^^ source.d6s variable.other.d6s
+>stage teams "Teams" {
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^^^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s string.quoted.double.d6s
+#             ^^^^^ source.d6s string.quoted.double.d6s
+#                  ^ source.d6s string.quoted.double.d6s
+#                   ^ source.d6s
+#                    ^ source.d6s punctuation.section.block.d6s
+>  node data [highlight]
+#^^ source.d6s
+#  ^^^^ source.d6s keyword.control.d6s
+#      ^ source.d6s
+#       ^^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s punctuation.section.brackets.begin.d6s
+#             ^^^^^^^^^ source.d6s storage.modifier.d6s
+#                      ^ source.d6s punctuation.section.brackets.end.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>data -> storage 12.5
+#^^^^ source.d6s variable.other.d6s
+#    ^ source.d6s
+#     ^^ source.d6s keyword.operator.link.d6s
+#       ^ source.d6s
+#        ^^^^^^^ source.d6s variable.other.d6s
+#               ^ source.d6s
+#                ^^^^ source.d6s constant.numeric.d6s
+>data -> compute 46
+#^^^^ source.d6s variable.other.d6s
+#    ^ source.d6s
+#     ^^ source.d6s keyword.operator.link.d6s
+#       ^ source.d6s
+#        ^^^^^^^ source.d6s variable.other.d6s
+#               ^ source.d6s
+#                ^^ source.d6s constant.numeric.d6s
+>node sales "Sales" [description: "12 people", highlight] {
+#^^^^ source.d6s keyword.control.d6s
+#    ^ source.d6s
+#     ^^^^^ source.d6s variable.other.d6s
+#          ^ source.d6s
+#           ^ source.d6s string.quoted.double.d6s
+#            ^^^^^ source.d6s string.quoted.double.d6s
+#                 ^ source.d6s string.quoted.double.d6s
+#                  ^ source.d6s
+#                   ^ source.d6s punctuation.section.brackets.begin.d6s
+#                    ^^^^^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                               ^ source.d6s punctuation.separator.key-value.d6s
+#                                ^ source.d6s
+#                                 ^ source.d6s string.quoted.double.d6s
+#                                  ^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                           ^ source.d6s string.quoted.double.d6s
+#                                            ^^ source.d6s
+#                                              ^^^^^^^^^ source.d6s storage.modifier.d6s
+#                                                       ^ source.d6s punctuation.section.brackets.end.d6s
+#                                                        ^ source.d6s
+#                                                         ^ source.d6s punctuation.section.block.d6s
+>  node europe { node france "France" }
+#^^ source.d6s
+#  ^^^^ source.d6s keyword.control.d6s
+#      ^ source.d6s
+#       ^^^^^^ source.d6s variable.other.d6s
+#             ^ source.d6s
+#              ^ source.d6s punctuation.section.block.d6s
+#               ^ source.d6s
+#                ^^^^ source.d6s keyword.control.d6s
+#                    ^ source.d6s
+#                     ^^^^^^ source.d6s variable.other.d6s
+#                           ^ source.d6s
+#                            ^ source.d6s string.quoted.double.d6s
+#                             ^^^^^^ source.d6s string.quoted.double.d6s
+#                                   ^ source.d6s string.quoted.double.d6s
+#                                    ^ source.d6s
+#                                     ^ source.d6s punctuation.section.block.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>idea budget [description: "Agreed in May"] { idea rooms { idea meals }  idea travel "By train" [highlight] }
+#^^^^ source.d6s keyword.control.d6s
+#    ^ source.d6s
+#     ^^^^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s punctuation.section.brackets.begin.d6s
+#             ^^^^^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                        ^ source.d6s punctuation.separator.key-value.d6s
+#                         ^ source.d6s
+#                          ^ source.d6s string.quoted.double.d6s
+#                           ^^^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                        ^ source.d6s string.quoted.double.d6s
+#                                         ^ source.d6s punctuation.section.brackets.end.d6s
+#                                          ^ source.d6s
+#                                           ^ source.d6s punctuation.section.block.d6s
+#                                            ^ source.d6s
+#                                             ^^^^ source.d6s keyword.control.d6s
+#                                                 ^ source.d6s
+#                                                  ^^^^^ source.d6s variable.other.d6s
+#                                                       ^ source.d6s
+#                                                        ^ source.d6s punctuation.section.block.d6s
+#                                                         ^ source.d6s
+#                                                          ^^^^ source.d6s keyword.control.d6s
+#                                                              ^ source.d6s
+#                                                               ^^^^^ source.d6s variable.other.d6s
+#                                                                    ^ source.d6s
+#                                                                     ^ source.d6s punctuation.section.block.d6s
+#                                                                      ^^ source.d6s
+#                                                                        ^^^^ source.d6s keyword.control.d6s
+#                                                                            ^ source.d6s
+#                                                                             ^^^^^^ source.d6s variable.other.d6s
+#                                                                                   ^ source.d6s
+#                                                                                    ^ source.d6s string.quoted.double.d6s
+#                                                                                     ^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                                                                             ^ source.d6s string.quoted.double.d6s
+#                                                                                              ^ source.d6s
+#                                                                                               ^ source.d6s punctuation.section.brackets.begin.d6s
+#                                                                                                ^^^^^^^^^ source.d6s storage.modifier.d6s
+#                                                                                                         ^ source.d6s punctuation.section.brackets.end.d6s
+#                                                                                                          ^ source.d6s
+#                                                                                                           ^ source.d6s punctuation.section.block.d6s
+>axis effort [from: "Low effort", to: "High effort"]
+#^^^^ source.d6s keyword.control.d6s
+#    ^ source.d6s
+#     ^^^^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s punctuation.section.brackets.begin.d6s
+#             ^^^^ source.d6s entity.other.attribute-name.d6s
+#                 ^ source.d6s punctuation.separator.key-value.d6s
+#                  ^ source.d6s
+#                   ^ source.d6s string.quoted.double.d6s
+#                    ^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                              ^ source.d6s string.quoted.double.d6s
+#                               ^^ source.d6s
+#                                 ^^ source.d6s entity.other.attribute-name.d6s
+#                                   ^ source.d6s punctuation.separator.key-value.d6s
+#                                    ^ source.d6s
+#                                     ^ source.d6s string.quoted.double.d6s
+#                                      ^^^^^^^^^^^ source.d6s string.quoted.double.d6s
+#                                                 ^ source.d6s string.quoted.double.d6s
+#                                                  ^ source.d6s punctuation.section.brackets.end.d6s
+>quarter plan "Plan" [at: top-right]
+#^^^^^^^ source.d6s keyword.control.d6s
+#       ^ source.d6s
+#        ^^^^ source.d6s variable.other.d6s
+#            ^ source.d6s
+#             ^ source.d6s string.quoted.double.d6s
+#              ^^^^ source.d6s string.quoted.double.d6s
+#                  ^ source.d6s string.quoted.double.d6s
+#                   ^ source.d6s
+#                    ^ source.d6s punctuation.section.brackets.begin.d6s
+#                     ^^ source.d6s entity.other.attribute-name.d6s
+#                       ^ source.d6s punctuation.separator.key-value.d6s
+#                        ^ source.d6s
+#                         ^^^^^^^^^ source.d6s constant.other.d6s
+#                                  ^ source.d6s punctuation.section.brackets.end.d6s
+>item search [effort: 30, value: 2.5, highlight]
+#^^^^ source.d6s keyword.control.d6s
+#    ^ source.d6s
+#     ^^^^^^ source.d6s variable.other.d6s
+#           ^ source.d6s
+#            ^ source.d6s punctuation.section.brackets.begin.d6s
+#             ^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                   ^ source.d6s punctuation.separator.key-value.d6s
+#                    ^ source.d6s
+#                     ^^ source.d6s constant.other.d6s
+#                       ^^ source.d6s
+#                         ^^^^^ source.d6s entity.other.attribute-name.d6s
+#                              ^ source.d6s punctuation.separator.key-value.d6s
+#                               ^ source.d6s
+#                                ^^^ source.d6s constant.other.d6s
+#                                   ^^ source.d6s
+#                                     ^^^^^^^^^ source.d6s storage.modifier.d6s
+#                                              ^ source.d6s punctuation.section.brackets.end.d6s
+>class Shape [extends: Figure, implements: Drawable, Printable] {
+#^^^^^ source.d6s keyword.control.d6s
+#     ^ source.d6s
+#      ^^^^^ source.d6s entity.name.type.d6s
+#           ^ source.d6s
+#            ^ source.d6s punctuation.section.brackets.begin.d6s
+#             ^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                    ^ source.d6s punctuation.separator.key-value.d6s
+#                     ^ source.d6s
+#                      ^^^^^^ source.d6s constant.other.d6s
+#                            ^^ source.d6s
+#                              ^^^^^^^^^^ source.d6s entity.other.attribute-name.d6s
+#                                        ^ source.d6s punctuation.separator.key-value.d6s
+#                                         ^ source.d6s
+#                                          ^^^^^^^^ source.d6s constant.other.d6s
+#                                                  ^^ source.d6s
+#                                                    ^^^^^^^^^ source.d6s constant.other.d6s
+#                                                             ^ source.d6s punctuation.section.brackets.end.d6s
+#                                                              ^ source.d6s
+#                                                               ^ source.d6s punctuation.section.block.d6s
+>  # a comment of several words
+#^^ source.d6s
+#  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ source.d6s comment.line.number-sign.d6s
+>  # origin: Point
+#^^ source.d6s
+#  ^ source.d6s keyword.operator.visibility.d6s
+#   ^ source.d6s
+#    ^^^^^^ source.d6s variable.other.property.d6s
+#          ^ source.d6s punctuation.separator.key-value.d6s
+#           ^ source.d6s
+#            ^^^^^ source.d6s support.type.d6s
+>  - points: Map<String, Point>  # another comment
+#^^ source.d6s
+#  ^ source.d6s keyword.operator.visibility.d6s
+#   ^ source.d6s
+#    ^^^^^^ source.d6s variable.other.property.d6s
+#          ^ source.d6s punctuation.separator.key-value.d6s
+#           ^ source.d6s
+#            ^^^^^^^^^^^^^^^^^^ source.d6s support.type.d6s
+#                              ^^ source.d6s
+#                                ^^^^^^^^^^^^^^^^^ source.d6s comment.line.number-sign.d6s
+>  + area(scale: Float, unit): Float [abstract]
+#^^ source.d6s
+#  ^ source.d6s keyword.operator.visibility.d6s
+#   ^ source.d6s
+#    ^^^^ source.d6s variable.other.property.d6s
+#        ^ source.d6s
+#         ^^^^^ source.d6s variable.parameter.d6s
+#              ^ source.d6s punctuation.separator.key-value.d6s
+#               ^ source.d6s
+#                ^^^^^ source.d6s support.type.d6s
+#                     ^^ source.d6s
+#                       ^^^^ source.d6s variable.parameter.d6s
+#                           ^ source.d6s
+#                            ^ source.d6s punctuation.separator.key-value.d6s
+#                             ^ source.d6s
+#                              ^^^^^ source.d6s support.type.d6s
+#                                   ^ source.d6s
+#                                    ^ source.d6s punctuation.section.brackets.begin.d6s
+#                                     ^^^^^^^^ source.d6s storage.modifier.d6s
+#                                             ^ source.d6s punctuation.section.brackets.end.d6s
+>}
+#^ source.d6s punctuation.section.block.d6s
+>Drawing 0..* -- 2..5 Shape "shapes" [aggregation]
+#^^^^^^^ source.d6s variable.other.d6s
+#       ^ source.d6s
+#        ^^^^ source.d6s constant.numeric.d6s
+#            ^ source.d6s
+#             ^^ source.d6s keyword.operator.link.d6s
+#               ^ source.d6s
+#                ^^^^ source.d6s constant.numeric.date.d6s
+#                    ^ source.d6s
+#                     ^^^^^ source.d6s variable.other.d6s
+#                          ^ source.d6s
+#                           ^ source.d6s string.quoted.double.d6s
+#                            ^^^^^^ source.d6s string.quoted.double.d6s
+#                                  ^ source.d6s string.quoted.double.d6s
+#                                   ^ source.d6s
+#                                    ^ source.d6s punctuation.section.brackets.begin.d6s
+#                                     ^^^^^^^^^^^ source.d6s storage.modifier.d6s
+#                                                ^ source.d6s punctuation.section.brackets.end.d6s
+>

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "d6s",
+  "scopeName": "source.d6s",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#fields" },
+    { "include": "#members" },
+    { "include": "#names" },
+    { "include": "#link" },
+    { "include": "#statement" },
+    { "include": "#parts" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.d6s",
+      "match": "#.*$"
+    },
+    "text": {
+      "name": "string.quoted.double.d6s",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.d6s", "match": "\\\\[\"\\\\]" }]
+    },
+    "arrow": {
+      "name": "keyword.operator.link.d6s",
+      "match": "<\\.\\.>|<->|\\.\\.>|->>|->|(?<=\\s)--(?=\\s)"
+    },
+    "count": {
+      "name": "constant.numeric.d6s",
+      "match": "(?<=\\s|^)(0\\.\\.1|0\\.\\.\\*|1\\.\\.\\*|\\*|1)(?=\\s)"
+    },
+    "options": {
+      "begin": "\\[(?!\\])",
+      "beginCaptures": { "0": { "name": "punctuation.section.brackets.begin.d6s" } },
+      "end": "\\]",
+      "endCaptures": { "0": { "name": "punctuation.section.brackets.end.d6s" } },
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#text" },
+        {
+          "match": "([a-z][a-z-]*)\\s*(:)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.d6s" },
+            "2": { "name": "punctuation.separator.key-value.d6s" }
+          }
+        },
+        { "name": "constant.other.d6s", "match": "(?<=:|:\\s)[^\\s,\\]\"]+" },
+        { "name": "constant.other.d6s", "match": "[A-Z][A-Za-z0-9_]*" },
+        { "name": "storage.modifier.d6s", "match": "[a-z][a-z-]*" }
+      ]
+    },
+    "parts": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#text" },
+        { "include": "#options" },
+        { "include": "#arrow" },
+        { "include": "#count" },
+        { "name": "punctuation.section.block.d6s", "match": "[{}]" },
+        { "name": "constant.numeric.d6s", "match": "(?<=\\s)\\d+(\\.\\d+)?(?=\\s*(#|$))" },
+        { "name": "constant.numeric.date.d6s", "match": "\\b\\d[\\d:T-]*(\\.\\.\\d[\\d:T-]*)?" },
+        { "name": "variable.other.d6s", "match": "[A-Za-z_][A-Za-z0-9_/-]*" }
+      ]
+    },
+    "link": {
+      "comment": "A line that joins names has no keyword.",
+      "begin": "^\\s*(?=[A-Za-z][^\"\\[#]*\\s(<\\.\\.>|<->|\\.\\.>|->>|->|--)\\s)",
+      "end": "$",
+      "patterns": [{ "include": "#parts" }]
+    },
+    "statement": {
+      "comment": "At the start of a line or of a block, then after another statement of a block that stands on one line.",
+      "patterns": [
+        {
+          "match": "(?:^|(?<=[{}]))\\s*([a-z][a-z-]*)(?=\\s|$)",
+          "captures": { "1": { "name": "keyword.control.d6s" } }
+        },
+        { "name": "keyword.control.d6s", "match": "(?<=\\s\\s|[\"\\]]\\s)[a-z][a-z-]*(?=\\s+[a-z])" }
+      ]
+    },
+    "names": {
+      "comment": "The lines of a grid or of a phase are names.",
+      "begin": "^\\s*(grid|phase)\\b([^{#]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.d6s" },
+        "2": { "patterns": [{ "include": "#parts" }] },
+        "3": { "name": "punctuation.section.block.d6s" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.d6s" } },
+      "patterns": [{ "include": "#parts" }]
+    },
+    "members": {
+      "comment": "The lines of a class are members. A # starts a protected one when a name follows, alone or with its type.",
+      "begin": "^\\s*(class|interface|enumeration)\\s+([A-Za-z][A-Za-z0-9_]*)([^{#]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.d6s" },
+        "2": { "name": "entity.name.type.d6s" },
+        "3": { "patterns": [{ "include": "#parts" }] },
+        "4": { "name": "punctuation.section.block.d6s" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.d6s" } },
+      "patterns": [
+        {
+          "match": "(?:^\\s*|(?<=\\{)\\s*)(?:(#)\\s(?=\\w+\\s*(?:$|[(\\[}#]|:\\s*(?:[^\\s#]*[,|&=<]\\s+)*[^\\s#]+\\s*(?:$|[\\[}#])))|([+~\\-])\\s*)?([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "keyword.operator.visibility.d6s" },
+            "2": { "name": "keyword.operator.visibility.d6s" },
+            "3": { "name": "variable.other.property.d6s" }
+          }
+        },
+        { "include": "#comment" },
+        {
+          "match": "(:)\\s*([A-Za-z_][\\w.]*(?:<[^#\\[]*>)?(?:\\[\\d*\\])?)",
+          "captures": {
+            "1": { "name": "punctuation.separator.key-value.d6s" },
+            "2": { "name": "support.type.d6s" }
+          }
+        },
+        { "name": "variable.parameter.d6s", "match": "\\b[A-Za-z_]\\w*(?=\\s*[:,)])" },
+        { "include": "#options" }
+      ]
+    },
+    "fields": {
+      "comment": "The lines of an entity are fields: a name, then a type.",
+      "begin": "^\\s*(entity)\\s+([a-z][a-z0-9-]*)([^{#]*)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.d6s" },
+        "2": { "name": "variable.other.d6s" },
+        "3": { "patterns": [{ "include": "#parts" }] },
+        "4": { "name": "punctuation.section.block.d6s" }
+      },
+      "end": "^\\s*(\\})",
+      "endCaptures": { "1": { "name": "punctuation.section.block.d6s" } },
+      "patterns": [
+        { "include": "#comment" },
+        {
+          "match": "^\\s*([A-Za-z_][A-Za-z0-9_]*)(?:\\s+([A-Za-z][A-Za-z0-9_]*(?:\\([^)]*\\)|\\[\\d*\\])?))?",
+          "captures": {
+            "1": { "name": "variable.other.property.d6s" },
+            "2": { "name": "support.type.d6s" }
+          }
+        },
+        { "include": "#options" },
+        { "include": "#text" }
+      ]
+    }
+  }
+}

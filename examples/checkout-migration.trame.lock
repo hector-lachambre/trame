@@ -1,9 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure 9f4267e2b89f4deb
-grid {
-  customer  gateway   .          billing   payments
-  .         checkout  .          events    .
-  .         orders    scheduler  shipping  .
-  .         .         .          carrier   .
-}

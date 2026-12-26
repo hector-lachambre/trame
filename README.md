@@ -1,14 +1,10 @@
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
-    <img src="assets/brand/logo-light.svg" alt="trame" height="64">
-  </picture>
-</h1>
+# d6s
 
 A deterministic compiler that turns a text file into a finished diagram, in SVG and PNG.
+The name is short for *diagrams*: d, six letters, s.
 
-[![CI](https://github.com/hector-lachambre/trame/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hector-lachambre/trame/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/hector-lachambre/trame?color=244EDD)](https://github.com/hector-lachambre/trame/releases/latest)
+[![CI](https://github.com/hector-lachambre/d6s/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hector-lachambre/d6s/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hector-lachambre/d6s?color=244EDD)](https://github.com/hector-lachambre/d6s/releases/latest)
 
 <p>
   <picture>
@@ -17,7 +13,7 @@ A deterministic compiler that turns a text file into a finished diagram, in SVG 
   </picture>
 </p>
 
-Mermaid and D2 place elements with a single layout algorithm, and the result usually needs a second pass by hand. `trame`
+Mermaid and D2 place elements with a single layout algorithm, and the result usually needs a second pass by hand. `d6s`
 draws many compositions, scores the real drawings and keeps the best one. A lock file keeps that composition, on every
 machine and after an update.
 
@@ -54,25 +50,25 @@ shipping ->  carrier           "book pickup"
 
 ## Installation
 
-Each [release](https://github.com/hector-lachambre/trame/releases/latest) has a binary for Linux, macOS and Windows, with nothing
+Each [release](https://github.com/hector-lachambre/d6s/releases/latest) has a binary for Linux, macOS and Windows, with nothing
 else to install. On Linux:
 
 ```sh
-releases=https://github.com/hector-lachambre/trame/releases/latest/download
-curl -L $releases/trame-x86_64-unknown-linux-gnu.tar.gz | tar xz
-sudo install trame-x86_64-unknown-linux-gnu/trame /usr/local/bin/
+releases=https://github.com/hector-lachambre/d6s/releases/latest/download
+curl -L $releases/d6s-x86_64-unknown-linux-gnu.tar.gz | tar xz
+sudo install d6s-x86_64-unknown-linux-gnu/d6s /usr/local/bin/
 ```
 
 The other archives are `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` (Apple Silicon), `x86_64-apple-darwin` and
 `x86_64-pc-windows-msvc`. With a Rust toolchain, the latest sources compile with:
 
 ```sh
-cargo install --locked --git https://github.com/hector-lachambre/trame
+cargo install --locked --git https://github.com/hector-lachambre/d6s
 ```
 
 ## First diagram
 
-Write this in `photo-sharing.trame`:
+Write this in `photo-sharing.d6s`:
 
 ```
 architecture "Photo sharing"
@@ -90,7 +86,7 @@ app -> photos "uploads"
 Then compile it:
 
 ```sh
-trame build photo-sharing.trame --png
+d6s build photo-sharing.d6s --png
 ```
 
 The compiler writes `photo-sharing.svg` and `photo-sharing.png` next to the source:
@@ -102,12 +98,12 @@ The compiler writes `photo-sharing.svg` and `photo-sharing.png` next to the sour
   </picture>
 </p>
 
-It also writes `photo-sharing.trame.lock`, which holds the composition. Commit it with the source.
+It also writes `photo-sharing.d6s.lock`, which holds the composition. Commit it with the source.
 
 ## Kinds of diagrams
 
 The first word of a source is the kind of its diagram. Each page has a drawing and a source to copy, and
-[one page](docs/kinds/README.md) shows a drawing of every kind. `trame new gantt plan.trame` writes the
+[one page](docs/kinds/README.md) shows a drawing of every kind. `d6s new gantt plan.d6s` writes the
 source of a page in a file of your own, ready to change.
 
 | Kind | Shows |
@@ -173,18 +169,20 @@ More drawings, with their sources, are in [examples/](examples).
 ## Commands
 
 ```sh
-trame new gantt plan.trame           # write a first source to change, for this kind of diagram
-trame build diagram.trame --png      # diagram.svg and diagram.png, next to the source
-trame watch diagram.trame            # compile again on each save
-trame diff v1.trame v2.trame         # draw what changes between two versions, in v2.diff.svg
-trame check docs/*.trame             # report errors, and write nothing
-trame check --up-to-date docs/*.trame  # in CI: also report the drawings that have to be built again
-trame grid diagram.trame             # print the chosen composition as a grid block
-trame icons aws gateway              # search the icons
-trame lsp                            # language server, on the standard input and output
+d6s new gantt plan.d6s             # write a first source to change, for this kind of diagram
+d6s build diagram.d6s --png        # diagram.svg and diagram.png, next to the source
+d6s watch diagram.d6s              # compile again on each save
+d6s diff v1.d6s v2.d6s             # draw what changes between two versions, in v2.diff.svg
+d6s check docs/*.d6s               # report errors, and write nothing
+d6s check --up-to-date docs/*.d6s  # in CI: also report the drawings that have to be built again
+d6s grid diagram.d6s               # print the chosen composition as a grid block
+d6s icons aws gateway              # search the icons
+d6s lsp                            # language server, on the standard input and output
 ```
 
 `--out` sets the output folder, `--scale` the resolution of the PNG, `--theme` the theme.
+
+The project was called `trame` until version 0.13, and its `.trame` files still compile.
 
 ## VS Code
 
@@ -192,13 +190,13 @@ The [extension](editors/vscode/README.md) shows the diagram beside its source wh
 errors and renaming. Each release has one file per system, with the compiler inside:
 
 ```sh
-code --install-extension trame-vscode-linux-x64.vsix
+code --install-extension d6s-vscode-linux-x64.vsix
 ```
 
 ## Documentation
 
 - [Language](docs/language.md): statements, options, icons, grid, numbers and themes
-- [Two versions in one drawing](docs/versions.md): the `delta` option and `trame diff`
+- [Two versions in one drawing](docs/versions.md): the `delta` option and `d6s diff`
 - [Composition](docs/composition.md): lock file, spacing and steps of the compiler
 
 ## Limits

@@ -8,12 +8,12 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use common::Random;
-use trame::{Diagnostic, Difference, Version, diff};
+use d6s::{Diagnostic, Difference, Version, diff};
 
 fn merged(before: &str, after: &str) -> Difference {
     match diff(before, after) {
         Ok(difference) => difference.unwrap_or_else(|| panic!("nothing changes\n{before}\n{after}")),
-        Err((_, error)) => panic!("{}\n{before}\n{after}", error.render("test.trame", after)),
+        Err((_, error)) => panic!("{}\n{before}\n{after}", error.render("test.d6s", after)),
     }
 }
 
@@ -338,7 +338,7 @@ fn some_sources_cannot_be_compared() {
     assert_error(source, "architecture \"T\"\nservise a", Version::After, "`servise` is not", "`service`");
     assert_error(source, "flowchart \"T\"\nstep a", Version::After, "this is `flowchart`", "same kind");
     let delta = "architecture \"T\" [delta]\nservice a [added]";
-    assert_error(source, delta, Version::After, "already shows two versions", "`trame build`");
+    assert_error(source, delta, Version::After, "already shows two versions", "`d6s build`");
     let timeline = "timeline \"T\"\nevent 1998 \"a\"\nevent 2004 \"b\"";
     assert_error(timeline, timeline, Version::Before, "`timeline` has no `delta`", "`architecture`, `flowchart`");
     let (_, unseen) = error("architecture \"T\"\ngroup g {\nservice a\nservice b\n}", source);
@@ -353,7 +353,7 @@ fn the_examples_can_be_split_and_merged_again() {
     let mut count = 0;
     for entry in std::fs::read_dir("examples").unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|extension| extension != "trame") {
+        if path.extension().is_none_or(|extension| extension != "d6s") {
             continue;
         }
         let source = std::fs::read_to_string(&path).unwrap();
@@ -459,8 +459,8 @@ fn structure(source: &str) -> BTreeSet<String> {
     found
 }
 
-fn trame(arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_trame")).arg("diff").args(arguments).output().unwrap()
+fn d6s(arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_d6s")).arg("diff").args(arguments).output().unwrap()
 }
 
 #[test]
@@ -469,29 +469,29 @@ fn the_command_writes_the_drawing_next_to_the_new_version() {
     let out = folder.join("out");
     std::fs::create_dir_all(&out).unwrap();
     let path = |name: &str| folder.join(name).display().to_string();
-    std::fs::write(path("v1.trame"), "architecture \"T\"\nservice a\nservice b").unwrap();
-    std::fs::write(path("v2.trame"), "architecture \"T\"\nservice a\nservice b\na -> b").unwrap();
-    let (v1, v2) = (path("v1.trame"), path("v2.trame"));
+    std::fs::write(path("v1.d6s"), "architecture \"T\"\nservice a\nservice b").unwrap();
+    std::fs::write(path("v2.d6s"), "architecture \"T\"\nservice a\nservice b\na -> b").unwrap();
+    let (v1, v2) = (path("v1.d6s"), path("v2.d6s"));
 
-    let output = trame(&[&v1, &v2]);
+    let output = d6s(&[&v1, &v2]);
     assert!(output.status.success());
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), path("v2.diff.svg"));
-    let output = trame(&[&v1, &v2, "--png", "--out", &path("out")]);
+    let output = d6s(&[&v1, &v2, "--png", "--out", &path("out")]);
     assert!(output.status.success() && out.join("v2.diff.png").exists() && out.join("v2.diff.svg").exists());
 
-    let output = trame(&[&v1, &v2, "--source"]);
+    let output = d6s(&[&v1, &v2, "--source"]);
     let source = String::from_utf8(output.stdout).unwrap();
     assert_eq!(source, "architecture \"T\" [delta]\n\nservice a\nservice b\na -> b [added]\n");
 
-    let output = trame(&[&v1, &v1, "--source"]);
+    let output = d6s(&[&v1, &v1, "--source"]);
     assert!(output.status.success() && output.stdout.is_empty());
     assert!(String::from_utf8(output.stderr).unwrap().starts_with("nothing changes between"));
 
-    std::fs::write(path("wrong.trame"), "architecture \"T\"\nservice a\na -> b").unwrap();
-    let output = trame(&[&path("wrong.trame"), &v2]);
+    std::fs::write(path("wrong.d6s"), "architecture \"T\"\nservice a\na -> b").unwrap();
+    let output = d6s(&[&path("wrong.d6s"), &v2]);
     assert!(!output.status.success());
-    assert!(String::from_utf8(output.stderr).unwrap().contains("wrong.trame:3:6"));
-    assert!(!folder.join("v2.trame.lock").exists() && !folder.join("v2.diff.trame.lock").exists());
+    assert!(String::from_utf8(output.stderr).unwrap().contains("wrong.d6s:3:6"));
+    assert!(!folder.join("v2.d6s.lock").exists() && !folder.join("v2.diff.d6s.lock").exists());
 }
 
 /// The words of a kind, for the random sources.

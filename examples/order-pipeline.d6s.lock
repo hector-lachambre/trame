@@ -1,0 +1,8 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 1afc6a3db88aeb42
+grid {
+  client   api             intake  .
+  .        .               orders  archive
+  carrier  queue-shipping  events  invoices
+}

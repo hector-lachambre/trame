@@ -6,7 +6,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn, texts};
-use trame::{Diagnostic, Options, compile, grid};
+use d6s::{Diagnostic, Options, compile, grid};
 
 const ACCENT: &str = "#244EDD";
 

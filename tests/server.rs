@@ -5,7 +5,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const URI: &str = "file:///tmp/an%20example.trame";
+const URI: &str = "file:///tmp/an%20example.d6s";
 const SOURCE: &str = "architecture \"Shop\"\nservice api \"API\"\nstore orders\napi -> orders \"writes\"\n";
 
 struct Editor {
@@ -16,7 +16,7 @@ struct Editor {
 
 impl Editor {
     fn start() -> Self {
-        let mut server = Command::new(env!("CARGO_BIN_EXE_trame"))
+        let mut server = Command::new(env!("CARGO_BIN_EXE_d6s"))
             .arg("lsp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -64,7 +64,7 @@ impl Editor {
     }
 
     fn open(&mut self, text: &str) {
-        let document = json!({ "uri": URI, "languageId": "trame", "version": 1, "text": text });
+        let document = json!({ "uri": URI, "languageId": "d6s", "version": 1, "text": text });
         self.tell("textDocument/didOpen", json!({ "textDocument": document }));
     }
 
@@ -105,14 +105,14 @@ fn mistakes_come_and_go() {
 fn a_preview_follows_the_source() {
     let mut editor = Editor::start();
     editor.open(SOURCE);
-    editor.tell("trame/preview", json!({ "uri": URI, "open": true }));
-    let drawing = editor.hear("trame/drawing");
+    editor.tell("d6s/preview", json!({ "uri": URI, "open": true }));
+    let drawing = editor.hear("d6s/drawing");
     assert_eq!(drawing["uri"], URI);
     assert!(drawing["svg"].as_str().unwrap().starts_with("<svg"));
     editor.change(2, &format!("{SOURCE}api ->"));
-    assert_eq!(editor.hear("trame/drawing")["svg"], Value::Null);
+    assert_eq!(editor.hear("d6s/drawing")["svg"], Value::Null);
     editor.change(3, &SOURCE.replace("writes", "reads"));
-    assert!(editor.hear("trame/drawing")["svg"].as_str().unwrap().contains("reads"));
+    assert!(editor.hear("d6s/drawing")["svg"].as_str().unwrap().contains("reads"));
     editor.stop();
 }
 
@@ -194,10 +194,10 @@ fn a_closed_source_has_no_mistake_left() {
 fn a_file_that_changes_refreshes_the_preview() {
     let mut editor = Editor::start();
     editor.open(SOURCE);
-    editor.tell("trame/preview", json!({ "uri": URI, "open": true }));
-    let drawing = editor.hear("trame/drawing");
+    editor.tell("d6s/preview", json!({ "uri": URI, "open": true }));
+    let drawing = editor.hear("d6s/drawing");
     editor.tell("workspace/didChangeWatchedFiles", json!({ "changes": [] }));
-    assert_eq!(editor.hear("trame/drawing"), drawing);
+    assert_eq!(editor.hear("d6s/drawing"), drawing);
     editor.stop();
 }
 

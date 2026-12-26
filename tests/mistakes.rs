@@ -5,13 +5,13 @@ mod common;
 use std::path::Path;
 
 use common::Random;
-use trame::diagnostic::Severity;
-use trame::editor::{Position, complete, occurrences, symbols};
-use trame::{Diagnostic, check, diff};
+use d6s::diagnostic::Severity;
+use d6s::editor::{Position, complete, occurrences, symbols};
+use d6s::{Diagnostic, check, diff};
 
 fn examples() -> Vec<String> {
     let files = std::fs::read_dir("examples").unwrap().map(|entry| entry.unwrap().path());
-    let mut sources: Vec<_> = files.filter(|path| path.extension().is_some_and(|e| e == "trame")).collect();
+    let mut sources: Vec<_> = files.filter(|path| path.extension().is_some_and(|e| e == "d6s")).collect();
     sources.sort();
     sources.into_iter().map(|path| std::fs::read_to_string(path).unwrap()).collect()
 }
@@ -84,7 +84,7 @@ fn assert_placed(diagnostic: &Diagnostic, source: &str) {
         assert!((1..=length + 1).contains(&span.column), "{diagnostic:?}\n{source}");
     }
     assert!(!diagnostic.message.is_empty());
-    diagnostic.render("damaged.trame", source);
+    diagnostic.render("damaged.d6s", source);
 }
 
 fn read(seeds: std::ops::Range<u64>) {
