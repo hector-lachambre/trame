@@ -1,9 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure 196a9cc67bdd0b24
-grid {
-  phone  .          .
-  api    originals  .
-  .      uploads    resizer
-  .      .          catalogue
-}

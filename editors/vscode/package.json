@@ -1,13 +1,13 @@
 {
-  "name": "trame",
-  "displayName": "trame",
-  "description": "Preview, completion, errors and highlighting for .trame files, compiled into finished diagrams",
+  "name": "d6s",
+  "displayName": "d6s",
+  "description": "Preview, completion, errors and highlighting for .d6s files, compiled into finished diagrams",
   "version": "0.1.0",
   "publisher": "hector-lachambre",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
-    "url": "https://github.com/hector-lachambre/trame.git",
+    "url": "https://github.com/hector-lachambre/d6s.git",
     "directory": "editors/vscode"
   },
   "engines": {
@@ -26,16 +26,17 @@
   "icon": "icon.png",
   "main": "dist/extension.js",
   "activationEvents": [
-    "onWebviewPanel:trame.preview"
+    "onWebviewPanel:d6s.preview"
   ],
   "contributes": {
     "languages": [
       {
-        "id": "trame",
+        "id": "d6s",
         "aliases": [
-          "trame"
+          "d6s"
         ],
         "extensions": [
+          ".d6s",
           ".trame"
         ],
         "configuration": "language-configuration.json",
@@ -47,101 +48,101 @@
     ],
     "grammars": [
       {
-        "language": "trame",
-        "scopeName": "source.trame",
-        "path": "syntaxes/trame.tmLanguage.json"
+        "language": "d6s",
+        "scopeName": "source.d6s",
+        "path": "syntaxes/d6s.tmLanguage.json"
       },
       {
-        "scopeName": "markdown.trame.codeblock",
+        "scopeName": "markdown.d6s.codeblock",
         "path": "syntaxes/markdown.tmLanguage.json",
         "injectTo": [
           "text.html.markdown"
         ],
         "embeddedLanguages": {
-          "meta.embedded.block.trame": "trame"
+          "meta.embedded.block.d6s": "d6s"
         }
       }
     ],
     "commands": [
       {
-        "command": "trame.preview",
-        "category": "trame",
+        "command": "d6s.preview",
+        "category": "d6s",
         "title": "Open Preview to the Side",
         "icon": "$(open-preview)"
       },
       {
-        "command": "trame.build",
-        "category": "trame",
+        "command": "d6s.build",
+        "category": "d6s",
         "title": "Build SVG"
       },
       {
-        "command": "trame.buildPng",
-        "category": "trame",
+        "command": "d6s.buildPng",
+        "category": "d6s",
         "title": "Build SVG and PNG"
       },
       {
-        "command": "trame.recompose",
-        "category": "trame",
+        "command": "d6s.recompose",
+        "category": "d6s",
         "title": "Look for a New Composition"
       },
       {
-        "command": "trame.restart",
-        "category": "trame",
+        "command": "d6s.restart",
+        "category": "d6s",
         "title": "Restart Language Server"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "trame.preview",
-          "when": "editorLangId == trame",
+          "command": "d6s.preview",
+          "when": "editorLangId == d6s",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
-          "command": "trame.preview",
-          "when": "editorLangId == trame"
+          "command": "d6s.preview",
+          "when": "editorLangId == d6s"
         },
         {
-          "command": "trame.build",
-          "when": "editorLangId == trame"
+          "command": "d6s.build",
+          "when": "editorLangId == d6s"
         },
         {
-          "command": "trame.buildPng",
-          "when": "editorLangId == trame"
+          "command": "d6s.buildPng",
+          "when": "editorLangId == d6s"
         },
         {
-          "command": "trame.recompose",
-          "when": "editorLangId == trame"
+          "command": "d6s.recompose",
+          "when": "editorLangId == d6s"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "trame.preview",
+        "command": "d6s.preview",
         "key": "ctrl+k v",
         "mac": "cmd+k v",
-        "when": "editorLangId == trame"
+        "when": "editorLangId == d6s"
       }
     ],
     "configurationDefaults": {
-      "[trame]": {
+      "[d6s]": {
         "editor.tabSize": 2,
         "editor.insertSpaces": true,
         "editor.wordBasedSuggestions": "off"
       }
     },
     "configuration": {
-      "title": "trame",
+      "title": "d6s",
       "properties": {
-        "trame.path": {
+        "d6s.path": {
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path of the `trame` command. The one that comes with the extension is used when this is empty."
+          "markdownDescription": "Path of the `d6s` command. The one that comes with the extension is used when this is empty."
         },
-        "trame.buildOnSave": {
+        "d6s.buildOnSave": {
           "type": "string",
           "enum": [
             "off",
@@ -159,14 +160,14 @@
       "supported": "limited",
       "description": "The path of the command is ignored until the workspace is trusted.",
       "restrictedConfigurations": [
-        "trame.path"
+        "d6s.path"
       ]
     }
   },
   "scripts": {
     "check": "tsc --noEmit",
     "build": "esbuild src/extension.ts --bundle --minify --platform=node --format=cjs --external:vscode --outfile=dist/extension.js",
-    "test": "vscode-tmgrammar-snap 'tests/*.trame'",
+    "test": "vscode-tmgrammar-snap 'tests/*.d6s'",
     "vscode:prepublish": "npm run check && npm run build"
   },
   "dependencies": {

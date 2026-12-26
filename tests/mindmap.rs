@@ -6,7 +6,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn, texts};
-use trame::{Diagnostic, Options, compile, diff, grid};
+use d6s::{Diagnostic, Options, compile, diff, grid};
 
 const ACCENT: &str = "#244EDD";
 const INK: &str = "#15253B";
@@ -404,7 +404,7 @@ fn a_page_is_as_wide_as_its_texts_allow() {
 /// The page of the art direction, that a change of rule must not move.
 #[test]
 fn the_reference_keeps_its_layout() {
-    let source = std::fs::read_to_string("examples/product-launch.trame").unwrap();
+    let source = std::fs::read_to_string("examples/product-launch.d6s").unwrap();
     let svg = svg(&source);
     assert_eq!((number(&svg, "width"), number(&svg, "height"), center(&svg)), (1584.0, 764.0, (792.0, 394.0)));
     let starts = branches(&svg).into_iter().filter(|branch| (branch.start().0 - 792.0).abs() == 128.0);

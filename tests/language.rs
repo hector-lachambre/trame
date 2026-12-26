@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use trame::{Compiled, Diagnostic, Options, compile, grid};
+use d6s::{Compiled, Diagnostic, Options, compile, grid};
 
 fn error(source: &str) -> Diagnostic {
     compile(source, Path::new("."), &Options::default()).expect_err("the source is wrong")
@@ -279,7 +279,7 @@ fn an_unexplained_dashed_link_is_a_warning() {
     let warnings = |source: &str| compile(source, Path::new("."), &Options::default()).unwrap().warnings;
     let source = "architecture \"T\"\nservice a\nservice b\na ..> b";
     assert_eq!(warnings(source).len(), 1);
-    assert!(warnings(source)[0].render("t.trame", source).starts_with("warning: "));
+    assert!(warnings(source)[0].render("t.d6s", source).starts_with("warning: "));
     let explained = source.replace("\"T\"", "\"T\" [legend-dashed: \"Later\"]");
     assert!(warnings(&explained).is_empty());
 }
@@ -296,8 +296,8 @@ fn grid_mistakes_are_refused() {
 #[test]
 fn a_diagnostic_underlines_the_mistake() {
     let source = "architecture \"T\"\nservice api\napi -> dbb";
-    let rendered = error(source).render("t.trame", source);
-    assert!(rendered.contains("--> t.trame:3:8"), "{rendered}");
+    let rendered = error(source).render("t.d6s", source);
+    assert!(rendered.contains("--> t.d6s:3:8"), "{rendered}");
     assert!(rendered.contains("3 | api -> dbb\n  |        ^^^"), "{rendered}");
 }
 
@@ -354,7 +354,7 @@ fn every_kind_has_its_example() {
         let start = format!("{kind} \"");
         assert!(blocks(&page).any(|block| block.starts_with(&start)), "{path} has no source for `{kind}`");
         let is_drawn = |path: std::path::PathBuf| {
-            let is_source = path.extension().is_some_and(|extension| extension == "trame");
+            let is_source = path.extension().is_some_and(|extension| extension == "d6s");
             is_source
                 && std::fs::read_to_string(&path).unwrap().starts_with(&start)
                 && page.contains(&format!("(../../examples/{}.svg)", path.file_stem().unwrap().display()))
@@ -380,7 +380,7 @@ fn the_sources_of_the_documentation_compile() {
 fn the_readme_shows_the_examples_as_they_are() {
     let readme = std::fs::read_to_string("README.md").unwrap();
     for name in ["order-processing", "photo-sharing"] {
-        let source = std::fs::read_to_string(format!("examples/{name}.trame")).unwrap();
+        let source = std::fs::read_to_string(format!("examples/{name}.d6s")).unwrap();
         assert!(
             blocks(&readme).any(|block| block.trim_end() == source.trim_end()),
             "the source of `{name}` has changed"
@@ -390,8 +390,8 @@ fn the_readme_shows_the_examples_as_they_are() {
         readme.split("src=\"examples/").skip(1).map(|rest| rest.split('.').next().unwrap()).collect();
     assert!(!drawings.is_empty());
     for name in drawings {
-        let source = std::fs::read_to_string(format!("examples/{name}.trame")).unwrap();
-        let lock = std::fs::read_to_string(format!("examples/{name}.trame.lock")).ok();
+        let source = std::fs::read_to_string(format!("examples/{name}.d6s")).unwrap();
+        let lock = std::fs::read_to_string(format!("examples/{name}.d6s.lock")).ok();
         let options = Options { theme: Some("dark".to_owned()), lock };
         let path = format!("docs/images/dark/{name}.svg");
         let expected = std::fs::read_to_string(&path).unwrap();
@@ -449,7 +449,7 @@ fn a_text_that_the_font_cannot_draw_is_refused_where_it_is() {
     for (source, line) in refused {
         assert_error(source, line, "has no `漢`", "Latin letters");
     }
-    let compared = trame::diff("architecture \"T\"\nservice a", "architecture \"T\"\nservice a \"漢\"");
+    let compared = d6s::diff("architecture \"T\"\nservice a", "architecture \"T\"\nservice a \"漢\"");
     assert_eq!(compared.expect_err("the font has no such letter").1.span.map(|span| span.line), Some(2));
 }
 

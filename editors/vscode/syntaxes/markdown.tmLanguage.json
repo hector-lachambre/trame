@@ -1,9 +1,9 @@
 {
-  "scopeName": "markdown.trame.codeblock",
+  "scopeName": "markdown.d6s.codeblock",
   "injectionSelector": "L:text.html.markdown",
   "patterns": [
     {
-      "begin": "(^|\\G)(\\s*)(`{3,}|~{3,})\\s*(?i:(trame)(\\s+[^`~]*)?$)",
+      "begin": "(^|\\G)(\\s*)(`{3,}|~{3,})\\s*(?i:(d6s|trame)(\\s+[^`~]*)?$)",
       "beginCaptures": {
         "3": { "name": "punctuation.definition.markdown" },
         "4": { "name": "fenced_code.block.language.markdown" }
@@ -15,8 +15,8 @@
         {
           "begin": "(^|\\G)(\\s*)(.*)",
           "while": "(^|\\G)(?!\\s*([`~]{3,})\\s*$)",
-          "contentName": "meta.embedded.block.trame",
-          "patterns": [{ "include": "source.trame" }]
+          "contentName": "meta.embedded.block.d6s",
+          "patterns": [{ "include": "source.d6s" }]
         }
       ]
     }

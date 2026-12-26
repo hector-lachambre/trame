@@ -1,8 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure b03a25957897d24e
-grid {
-  dev  repo  repo    .
-  .    .     runner  registry
-  db   api   web     .
-}

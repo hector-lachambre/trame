@@ -4,11 +4,11 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use trame::{Options, compile};
+use d6s::{Options, compile};
 
 fn sources(folder: &str) -> Vec<PathBuf> {
     let files = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path());
-    let mut sources: Vec<PathBuf> = files.filter(|path| path.extension().is_some_and(|e| e == "trame")).collect();
+    let mut sources: Vec<PathBuf> = files.filter(|path| path.extension().is_some_and(|e| e == "d6s")).collect();
     sources.sort();
     sources
 }
@@ -17,7 +17,7 @@ fn check(theme: &str) {
     let mut found = Vec::new();
     for path in sources("examples") {
         let source = std::fs::read_to_string(&path).unwrap();
-        let lock = std::fs::read_to_string(path.with_extension("trame.lock")).ok();
+        let lock = std::fs::read_to_string(path.with_extension("d6s.lock")).ok();
         let options = Options { theme: Some(theme.to_owned()), lock };
         let svg = compile(&source, Path::new("examples"), &options).unwrap().svg;
         let problems = common::unreadable(&svg, source.contains("delta"));

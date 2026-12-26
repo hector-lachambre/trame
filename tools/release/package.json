@@ -1,5 +1,5 @@
 {
-  "name": "trame-release",
+  "name": "d6s-release",
   "description": "What .github/workflows/ci.yml needs to publish a release",
   "private": true,
   "dependencies": {

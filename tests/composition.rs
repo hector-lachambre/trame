@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use common::{Random, spans, texts};
-use trame::{Options, compile, grid};
+use d6s::{Options, compile, grid};
 
 /// How many random processes are drawn.
 const SEEDS: u64 = 24;
@@ -19,7 +19,7 @@ fn place(grid: &str, name: &str) -> (Range<usize>, Range<usize>) {
 }
 
 fn composed(source: &str) -> String {
-    grid(source, &Options::default()).unwrap_or_else(|error| panic!("{}", error.render("test.trame", source)))
+    grid(source, &Options::default()).unwrap_or_else(|error| panic!("{}", error.render("test.d6s", source)))
 }
 
 /// A decision, two to four branches of one to three steps, and one end.
@@ -233,7 +233,7 @@ correct -> approve
 
 #[test]
 fn a_removed_step_leaves_the_way_to_the_new_process() {
-    let source = include_str!("../examples/expense-claim-change.trame");
+    let source = include_str!("../examples/expense-claim-change.d6s");
     let svg = compile(source, Path::new("."), &Options::default()).unwrap().svg;
     let [decision] = &decisions(&svg)[..] else { panic!("one decision") };
     // What stays the same has a thinner line, in a lighter color.
@@ -349,7 +349,7 @@ fn a_vertex_of_a_decision_has_a_single_line() {
     for seed in 0..SEEDS {
         let source = random_process(seed);
         let svg = compile(&source, Path::new("."), &Options::default())
-            .unwrap_or_else(|error| panic!("{}", error.render("test.trame", &source)))
+            .unwrap_or_else(|error| panic!("{}", error.render("test.d6s", &source)))
             .svg;
         let defects = misplaced_ends(&svg);
         if !defects.is_empty() {

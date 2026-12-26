@@ -1,4 +1,4 @@
-# Trame visual specification
+# d6s visual specification
 
 The three reference SVGs use `light`. Switch to `dark` by token, keeping every coordinate. Units are SVG user units at 1 px per unit. The origin is at the top left. All strokes are centred, fully opaque, with round caps and joins unless specified. Coordinates in the typography rules are alphabetic baselines.
 

@@ -7,11 +7,11 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, Text, drawn, texts};
-use trame::{Compiled, Options, compile, diff, grid};
+use d6s::{Compiled, Options, compile, diff, grid};
 
 fn compiled(source: &str) -> Compiled {
     let compiled = compile(source, Path::new("."), &Options::default());
-    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.trame", source)));
+    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.d6s", source)));
     assert!(compiled.lock.is_none(), "nothing is searched, so there is nothing to keep");
     compiled
 }
@@ -81,7 +81,7 @@ fn position(svg: &str, content: &str) -> (f64, f64) {
 }
 
 fn example(name: &str) -> String {
-    compiled(&std::fs::read_to_string(format!("examples/{name}.trame")).unwrap()).svg
+    compiled(&std::fs::read_to_string(format!("examples/{name}.d6s")).unwrap()).svg
 }
 
 /// The places given by the reference drawings.

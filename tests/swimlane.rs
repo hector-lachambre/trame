@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use common::{Random, in_order, spans};
-use trame::{Compiled, Options, compile, grid};
+use d6s::{Compiled, Options, compile, grid};
 
 const CLAIM: &str = "swimlane \"Expense claim\"
 lane employee {
@@ -30,7 +30,7 @@ pay -> paid
 const LANES: [&[&str]; 3] = [&["submit", "correct"], &["approve"], &["pay", "paid"]];
 
 fn drawn(source: &str, options: &Options) -> Compiled {
-    compile(source, Path::new("."), options).unwrap_or_else(|error| panic!("{}", error.render("test.trame", source)))
+    compile(source, Path::new("."), options).unwrap_or_else(|error| panic!("{}", error.render("test.d6s", source)))
 }
 
 fn assert_error(source: &str, line: usize, message: &str, help: &str) {
@@ -438,7 +438,7 @@ fn the_titles_face_what_their_lanes_hold() {
 
 #[test]
 fn the_icons_of_the_lanes_are_on_one_line() {
-    let source = std::fs::read_to_string("examples/recruitment.trame").unwrap();
+    let source = std::fs::read_to_string("examples/recruitment.d6s").unwrap();
     let heights = icon_heights(&drawn(&source, &Options::default()).svg);
     // The titles of the lanes are written after the elements.
     let titles = &heights[heights.len() - 3..];

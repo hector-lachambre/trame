@@ -1,7 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure bf65c74e60f48806
-grid {
-  develop  release
-  main     passed
-}

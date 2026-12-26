@@ -6,11 +6,11 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::Random;
-use trame::{Compiled, Diagnostic, Options, compile};
+use d6s::{Compiled, Diagnostic, Options, compile};
 
 fn compiled(source: &str) -> Compiled {
     compile(source, Path::new("."), &Options::default())
-        .unwrap_or_else(|error| panic!("{}\n{source}", error.render("test.trame", source)))
+        .unwrap_or_else(|error| panic!("{}\n{source}", error.render("test.d6s", source)))
 }
 
 fn error(source: &str) -> Diagnostic {
@@ -99,7 +99,7 @@ fn a_change_without_a_word_is_a_warning() {
     let vague = "architecture \"T\" [delta]\nstore a [changed]\nservice b\nb -> a [changed]";
     let found = warnings(vague);
     assert_eq!(found.iter().map(|warning| warning.span.unwrap().line).collect::<Vec<_>>(), [2, 4]);
-    assert!(found[0].render("t.trame", vague).starts_with("warning: nothing tells the reader what changes"));
+    assert!(found[0].render("t.d6s", vague).starts_with("warning: nothing tells the reader what changes"));
     let clear = "architecture \"T\" [delta]\nstore a [changed, description: \"14 to 17\"]\nservice b\nb -> a \"HTTP to gRPC\" [changed]";
     assert!(warnings(clear).is_empty());
 }
@@ -241,7 +241,7 @@ fn a_sign_without_a_text_stands_on_its_link() {
 
 #[test]
 fn a_link_stays_in_the_group_of_its_ends() {
-    let svg = compiled(include_str!("../examples/checkout-migration.trame")).svg;
+    let svg = compiled(include_str!("../examples/checkout-migration.d6s")).svg;
     // The frame opens where a link goes through: once for the customer, the carrier and the card processor.
     assert_eq!(svg.matches("stroke-width=\"3\" stroke-linecap=\"butt\"").count(), 3);
 }

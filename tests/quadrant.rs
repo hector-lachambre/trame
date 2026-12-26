@@ -6,15 +6,15 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn, texts};
-use trame::editor::{Position, complete, occurrences, symbols};
-use trame::{Options, compile};
+use d6s::editor::{Position, complete, occurrences, symbols};
+use d6s::{Options, compile};
 
 const AXES: &str =
     "axis effort [from: \"Low effort\", to: \"High effort\"]\naxis value [from: \"Low\", to: \"High\"]\n";
 
 fn svg(source: &str) -> String {
     let compiled = compile(source, Path::new("."), &Options::default());
-    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.trame", source)));
+    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.d6s", source)));
     assert!(compiled.lock.is_none(), "nothing is searched, so there is nothing to keep");
     compiled.svg
 }
@@ -102,7 +102,7 @@ fn marks(svg: &str) -> ([f64; 4], Vec<(f64, f64, f64)>) {
 /// The marks of the example are where the reference drawing has them.
 #[test]
 fn the_marks_follow_the_reference_drawing() {
-    let example = std::fs::read_to_string("examples/quarterly-priorities.trame").unwrap();
+    let example = std::fs::read_to_string("examples/quarterly-priorities.d6s").unwrap();
     let (frame, marks) = marks(&svg(&example));
     assert_eq!(frame, [184.0, 184.0, 1136.0, 640.0]);
     for (mark, wanted) in [(0, (451.84, 350.4, 7.0)), (3, (526.88, 312.0, 9.0)), (13, (1212.96, 700.8, 7.0))] {

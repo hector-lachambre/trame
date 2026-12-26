@@ -12,19 +12,19 @@ let client: LanguageClient | undefined;
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const previews = new Previews(context.extensionUri, (uri, open) => {
     if (client?.state === State.Running) {
-      void client.sendNotification("trame/preview", { uri: uri.toString(), open });
+      void client.sendNotification("d6s/preview", { uri: uri.toString(), open });
     }
   });
 
   const start = async (): Promise<void> => {
     await client?.dispose();
     client = createClient(context);
-    client.onNotification("trame/drawing", (drawing: Drawing) => previews.show(drawing));
+    client.onNotification("d6s/drawing", (drawing: Drawing) => previews.show(drawing));
     try {
       await client.start();
       previews.resume();
     } catch (error) {
-      void vscode.window.showErrorMessage(`trame did not start: ${message(error)}`);
+      void vscode.window.showErrorMessage(`d6s did not start: ${message(error)}`);
     }
   };
 
@@ -51,25 +51,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     previews,
     vscode.window.registerWebviewPanelSerializer(Previews.viewType, previews),
-    vscode.commands.registerCommand("trame.preview", () => {
+    vscode.commands.registerCommand("d6s.preview", () => {
       const document = source(previews);
       if (document) {
         previews.open(document.uri);
       }
     }),
-    vscode.commands.registerCommand("trame.build", () => buildActive()),
-    vscode.commands.registerCommand("trame.buildPng", () => buildActive("--png")),
-    vscode.commands.registerCommand("trame.recompose", () => buildActive("--recompose")),
-    vscode.commands.registerCommand("trame.restart", start),
+    vscode.commands.registerCommand("d6s.build", () => buildActive()),
+    vscode.commands.registerCommand("d6s.buildPng", () => buildActive("--png")),
+    vscode.commands.registerCommand("d6s.recompose", () => buildActive("--recompose")),
+    vscode.commands.registerCommand("d6s.restart", start),
     vscode.workspace.onDidOpenTextDocument((document) => previews.resume(document.uri)),
     vscode.workspace.onDidSaveTextDocument((document) => {
-      const wanted = vscode.workspace.getConfiguration("trame", document).get<string>("buildOnSave");
-      if (document.languageId === "trame" && wanted !== "off") {
+      const wanted = vscode.workspace.getConfiguration("d6s", document).get<string>("buildOnSave");
+      if (document.languageId === "d6s" && wanted !== "off") {
         void build(document, ...(wanted === "svg and png" ? ["--png"] : []));
       }
     }),
     vscode.workspace.onDidChangeConfiguration((change) => {
-      if (change.affectsConfiguration("trame.path")) {
+      if (change.affectsConfiguration("d6s.path")) {
         void start();
       }
     }),
@@ -84,23 +84,23 @@ export async function deactivate(): Promise<void> {
 
 function createClient(context: vscode.ExtensionContext): LanguageClient {
   return new LanguageClient(
-    "trame",
+    "d6s",
     { command: command(context), args: ["lsp"] },
     {
-      documentSelector: [{ language: "trame" }],
+      documentSelector: [{ language: "d6s" }],
       // A lock or a theme that changes on the disk changes the drawing.
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{trame.lock,toml}") },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{d6s.lock,trame.lock,toml}") },
     },
   );
 }
 
 /** The command of the settings, else the one of the extension, else the one of the system. */
 function command(context: vscode.ExtensionContext): string {
-  const path = vscode.workspace.getConfiguration("trame").get<string>("path");
+  const path = vscode.workspace.getConfiguration("d6s").get<string>("path");
   if (path) {
     return path;
   }
-  const name = process.platform === "win32" ? "trame.exe" : "trame";
+  const name = process.platform === "win32" ? "d6s.exe" : "d6s";
   const bundled = vscode.Uri.joinPath(context.extensionUri, "server", name).fsPath;
   return existsSync(bundled) ? bundled : name;
 }
@@ -108,7 +108,7 @@ function command(context: vscode.ExtensionContext): string {
 /** The source being edited, or the one whose preview has the focus. */
 function source(previews: Previews): vscode.TextDocument | undefined {
   const active = vscode.window.activeTextEditor?.document;
-  if (active?.languageId === "trame") {
+  if (active?.languageId === "d6s") {
     return active;
   }
   const previewed = previews.active?.toString();

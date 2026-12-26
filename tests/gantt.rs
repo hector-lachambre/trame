@@ -7,12 +7,12 @@ use std::fmt::Write;
 use std::path::Path;
 
 use common::{Random, drawn, texts};
-use trame::editor::{Position, complete, occurrences, symbols};
-use trame::{Options, compile, grid};
+use d6s::editor::{Position, complete, occurrences, symbols};
+use d6s::{Options, compile, grid};
 
 fn svg(source: &str) -> String {
     let compiled = compile(source, Path::new("."), &Options::default());
-    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.trame", source)));
+    let compiled = compiled.unwrap_or_else(|error| panic!("{}\n{source}", error.render("t.d6s", source)));
     assert!(compiled.lock.is_none(), "nothing is searched, so there is nothing to keep");
     compiled.svg
 }

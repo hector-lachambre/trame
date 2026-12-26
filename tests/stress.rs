@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
-use trame::{Options, compile};
+use d6s::{Options, compile};
 
 /// On a page of 1200 pixels, the labels of a wider drawing fall under 10 pixels.
 const READABLE: f64 = 2160.0;
 
 fn assert_fits(name: &str, widest: f64) {
-    let source = std::fs::read_to_string(format!("tests/stress/{name}.trame")).unwrap();
+    let source = std::fs::read_to_string(format!("tests/stress/{name}.d6s")).unwrap();
     let svg = compile(&source, Path::new("."), &Options::default()).unwrap_or_else(|error| panic!("{error:?}")).svg;
     let width: f64 =
         svg.split("viewBox=\"0 0 ").nth(1).and_then(|rest| rest.split(' ').next()).unwrap().parse().unwrap();

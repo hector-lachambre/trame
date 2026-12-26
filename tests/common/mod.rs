@@ -5,9 +5,9 @@
 use std::ops::Range;
 use std::path::Path;
 
+use d6s::{Options, compile};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{self, FontdbResolver, Group, Node, Paint, Resolvers, Tree, fontdb::Database};
-use trame::{Options, compile};
 
 pub struct Random(pub u64);
 
@@ -142,7 +142,7 @@ pub fn unreadable(svg: &str, is_comparison: bool) -> Vec<String> {
 /// The drawing of a source that is right, or what is wrong with it.
 pub fn drawn(source: &str) -> Result<String, String> {
     let compiled = compile(source, Path::new("."), &Options::default());
-    let svg = compiled.map_err(|error| format!("{}\n{source}", error.render("random.trame", source)))?.svg;
+    let svg = compiled.map_err(|error| format!("{}\n{source}", error.render("random.d6s", source)))?.svg;
     let is_comparison = source.split(']').next().is_some_and(|header| header.contains("delta"));
     let problems = unreadable(&svg, is_comparison);
     if problems.is_empty() { Ok(svg) } else { Err(format!("{}\n{source}", problems.join("\n"))) }

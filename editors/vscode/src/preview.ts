@@ -14,7 +14,7 @@ interface Preview {
 
 /** The panels that show a drawing beside its source, one for each source. */
 export class Previews implements vscode.Disposable, vscode.WebviewPanelSerializer<{ uri: string }> {
-  static readonly viewType = "trame.preview";
+  static readonly viewType = "d6s.preview";
 
   private readonly previews = new Map<string, Preview>();
 

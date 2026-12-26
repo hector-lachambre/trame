@@ -1,0 +1,8 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 80ba3e62d06f56d1
+grid {
+  client  api       intake    .
+  .       .         database  queue
+  .       balancer  server    archive
+}

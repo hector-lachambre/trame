@@ -1,5 +1,5 @@
 #!/bin/sh
-# Packages the extension with the compiler inside: package.sh <VS Code target> <trame binary> [version]
+# Packages the extension with the compiler inside: package.sh <VS Code target> <d6s binary> [version]
 set -eu
 binary=$(realpath "$2")
 cd "$(dirname "$0")"
@@ -14,4 +14,4 @@ for file in assets/aws/LICENSE assets/fonts/OFL.txt; do
 done
 version=${3:-$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml | head -1)}
 npx vsce package "$version" --target "$1" --no-dependencies --no-git-tag-version --no-update-package-json \
-  --out "trame-vscode-$1.vsix"
+  --out "d6s-vscode-$1.vsix"

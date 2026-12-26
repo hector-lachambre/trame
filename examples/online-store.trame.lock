@@ -1,8 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure 9133b1febf4d2642
-grid {
-  customer  address     .
-  order     .           category
-  payment   order-line  product
-}

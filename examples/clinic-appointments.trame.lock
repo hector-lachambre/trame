@@ -1,8 +1,0 @@
-# Composition chosen by trame, to commit with the source.
-# `trame build --recompose` looks for a new one.
-structure 4d560f33b35cb8ec
-grid {
-  insurer  specialty     drug
-  patient  practitioner  prescription-line
-  room     appointment   prescription
-}

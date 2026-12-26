@@ -101,7 +101,7 @@ impl Source {
         if diagram.delta {
             let span = header.options.span(DELTA.name).unwrap_or(header.span);
             return Err(Diagnostic::at(span, "this source already shows two versions")
-                .help("compare the sources of the versions themselves, or compile this one with `trame build`"));
+                .help("compare the sources of the versions themselves, or compile this one with `d6s build`"));
         }
         let mut source =
             Self { header, statements: Vec::new(), diagram, declarations: HashMap::new(), links: Vec::new() };

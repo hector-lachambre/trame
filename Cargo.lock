@@ -212,6 +212,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
+name = "d6s"
+version = "0.13.1"
+dependencies = [
+ "base64",
+ "clap",
+ "lsp-server",
+ "lsp-types",
+ "notify",
+ "resvg",
+ "rustybuzz",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "data-url"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -996,22 +1012,6 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
-
-[[package]]
-name = "trame"
-version = "0.13.1"
-dependencies = [
- "base64",
- "clap",
- "lsp-server",
- "lsp-types",
- "notify",
- "resvg",
- "rustybuzz",
- "serde",
- "serde_json",
- "toml",
-]
 
 [[package]]
 name = "ttf-parser"

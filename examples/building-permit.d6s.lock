@@ -1,0 +1,15 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 7000dbe86c9666d5
+grid {
+  prepare   register  .         .
+  complete  full      .         .
+  .         study     fire      .
+  .         .         network   .
+  .         .         heritage  .
+  .         gather    .         .
+  appeal    .         .         decide
+  .         .         .         sign
+  start     notify    .         refuse
+  .         archive   .         .
+}

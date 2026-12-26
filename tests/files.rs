@@ -5,7 +5,7 @@ mod common;
 use std::path::Path;
 
 use common::Random;
-use trame::{Options, compile};
+use d6s::{Options, compile};
 
 const SOURCE: &str = "architecture \"Shop\"
 service web
@@ -56,7 +56,7 @@ fn a_damaged_composition_never_changes_what_is_drawn() {
 
 /// The message about a theme file made from the light one.
 fn refused(name: &str, change: impl Fn(&str) -> String) -> String {
-    let folder = std::env::temp_dir().join(format!("trame-theme-{}-{name}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("d6s-theme-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let light = std::fs::read_to_string("themes/light.toml").unwrap();
     std::fs::write(folder.join("theme.toml"), change(&light)).unwrap();

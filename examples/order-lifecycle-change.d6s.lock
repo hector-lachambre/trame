@@ -1,0 +1,11 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure 315c5d65f03a3893
+grid {
+  start      .
+  draft      .
+  placed     shipped
+  hold       delivered
+  cancelled  refunded
+  end        end
+}

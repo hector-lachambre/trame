@@ -1,6 +1,6 @@
 //! What the editor is told, on sources that are being written: `|` is the cursor.
 
-use trame::editor::{Category, Position, Symbol, complete, occurrences, symbols};
+use d6s::editor::{Category, Position, Symbol, complete, occurrences, symbols};
 
 fn cursor(marked: &str) -> (String, Position) {
     let (before, after) = marked.split_once('|').expect("a cursor");
@@ -167,7 +167,7 @@ fn the_outline_follows_the_blocks() {
 fn every_prefix_of_every_example_has_an_answer() {
     for entry in std::fs::read_dir("examples").unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|extension| extension != "trame") {
+        if path.extension().is_none_or(|extension| extension != "d6s") {
             continue;
         }
         let source = std::fs::read_to_string(&path).unwrap();

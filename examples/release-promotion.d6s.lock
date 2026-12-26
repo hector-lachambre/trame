@@ -1,0 +1,7 @@
+# Composition chosen by d6s, to commit with the source.
+# `d6s build --recompose` looks for a new one.
+structure bf65c74e60f48806
+grid {
+  develop  release
+  main     passed
+}
