@@ -216,39 +216,42 @@ fn pieces(path: &str) -> Vec<Area> {
     points.windows(2).map(piece).collect()
 }
 
-/// Reads the drawing again, without the compiler: no text touches a line, a commit, a tag or another text,
-/// and everything stays on the canvas.
-fn audit(svg: &str) -> Result<(), String> {
+/// The texts of a drawing and the room they take, measured without the compiler.
+fn texts(svg: &str) -> Vec<(String, Area)> {
     let fonts =
         ["Regular", "Medium", "SemiBold"].map(|name| std::fs::read(format!("assets/fonts/Inter-{name}.ttf")).unwrap());
     let faces = [0, 1, 2].map(|index| Face::from_slice(&fonts[index], 0).unwrap());
-    let (mut texts, mut marks) = (Vec::new(), Vec::new());
-    for element in svg.lines().filter(|line| line.contains(" x=\"") || line.starts_with("<path")) {
-        if element.starts_with("<text") {
-            let content = element.split_once('>').unwrap().1.trim_end_matches("</text>");
-            let face = &faces[(number(element, "font-weight") as usize - 400) / 100];
-            let mut buffer = UnicodeBuffer::new();
-            buffer.push_str(content);
-            let advance: i32 = rustybuzz::shape(face, &[], buffer).glyph_positions().iter().map(|p| p.x_advance).sum();
-            let size = number(element, "font-size");
-            let width = f64::from(advance) * size / f64::from(face.units_per_em());
-            let (x, y) = (number(element, "x"), number(element, "y"));
-            texts.push((
-                content.to_owned(),
-                Area { left: x, top: y - 0.74 * size, right: x + width, bottom: y + 0.2 * size },
-            ));
-        } else if element.starts_with("<rect") {
-            let (left, top) = (number(element, "x"), number(element, "y"));
-            let area =
-                Area { left, top, right: left + number(element, "width"), bottom: top + number(element, "height") };
-            // The rest is the space between a commit and its line.
-            if [13.0, 16.0].contains(&(area.right - area.left)) {
-                marks.push(area);
-            }
-        } else if !element.contains("butt") {
-            marks.extend(pieces(attribute(element, "d")));
-        }
-    }
+    let text = |element: &str| {
+        let content = element.split_once('>').unwrap().1.trim_end_matches("</text>");
+        let face = &faces[(number(element, "font-weight") as usize - 400) / 100];
+        let mut buffer = UnicodeBuffer::new();
+        buffer.push_str(content);
+        let advance: i32 = rustybuzz::shape(face, &[], buffer).glyph_positions().iter().map(|p| p.x_advance).sum();
+        let size = number(element, "font-size");
+        let width = f64::from(advance) * size / f64::from(face.units_per_em());
+        let (x, y) = (number(element, "x"), number(element, "y"));
+        (content.to_owned(), Area { left: x, top: y - 0.74 * size, right: x + width, bottom: y + 0.2 * size })
+    };
+    svg.lines().filter(|line| line.starts_with("<text") && line.contains(" x=\"")).map(text).collect()
+}
+
+/// The commits of a drawing. The other rectangles are the space between a commit and its line.
+fn commits(svg: &str) -> Vec<Area> {
+    let area = |element: &str| {
+        let (left, top) = (number(element, "x"), number(element, "y"));
+        Area { left, top, right: left + number(element, "width"), bottom: top + number(element, "height") }
+    };
+    let areas = svg.lines().filter(|line| line.starts_with("<rect") && line.contains(" x=\"")).map(area);
+    areas.filter(|area| [13.0, 16.0].contains(&(area.right - area.left))).collect()
+}
+
+/// Reads the drawing again, without the compiler: no text touches a line, a commit, a tag or another text,
+/// and everything stays on the canvas.
+fn audit(svg: &str) -> Result<(), String> {
+    let texts = texts(svg);
+    let lines = svg.lines().filter(|line| line.starts_with("<path") && !line.contains("butt"));
+    let marks: Vec<Area> =
+        commits(svg).into_iter().chain(lines.flat_map(|line| pieces(attribute(line, "d")))).collect();
     let (width, height) = (number(svg, "width"), number(svg, "height"));
     for (index, (text, area)) in texts.iter().enumerate() {
         if area.left < 47.0 || area.right > width - 47.0 || area.bottom > height - 24.0 {
@@ -266,13 +269,13 @@ fn audit(svg: &str) -> Result<(), String> {
 
 #[test]
 fn nothing_touches_a_text() {
-    let mut commits = 0;
+    let mut count = 0;
     for seed in 0..80 {
         let source = random_history(seed);
         audit(&drawn(&source).unwrap()).unwrap_or_else(|problem| panic!("{problem}\n{source}"));
-        commits += source.matches("commit ").count() + source.matches("->").count();
+        count += source.matches("commit ").count() + source.matches("->").count();
     }
-    assert!(commits > 500, "the histories are long enough to mean something");
+    assert!(count > 500, "the histories are long enough to mean something");
 }
 
 /// A page is 1200 pixels wide, and its smallest text has at least 11 of them.
@@ -287,13 +290,29 @@ fn thirty_commits_stay_readable() {
     assert!(smallest >= 11.0, "{smallest}");
 }
 
-/// So has a real history, whose branches have long names: 12 pixels for its messages.
+/// So has a real history, whose branches have long names beside their lines: 11.5 pixels for its messages.
 #[test]
 fn a_long_history_does_not_waste_its_width() {
     let history = svg(&std::fs::read_to_string("examples/mobile-releases.trame").unwrap());
     let message = history.lines().find(|line| line.ends_with(">Release</text>")).unwrap();
     let size = number(message, "font-size") * 1200.0 / number(&history, "width");
-    assert!(size >= 12.0, "{size}");
+    assert!(size >= 11.5, "{size}");
+}
+
+/// Every message is above or below its commit, even where its branch has little room for it.
+#[test]
+fn a_message_stands_at_its_commit() {
+    let history = svg(&std::fs::read_to_string("examples/mobile-releases.trame").unwrap());
+    let commits = commits(&history);
+    let is_message = |text: &str| !text.contains('/') && !["main", "develop"].contains(&text);
+    for (text, area) in texts(&history).into_iter().skip(2).filter(|(text, _)| is_message(text)) {
+        let holds = |commit: &Area| {
+            let middle = f64::midpoint(commit.left, commit.right);
+            let away = (area.top - commit.bottom).max(commit.top - area.bottom);
+            area.left < middle && middle < area.right && away < 80.0
+        };
+        assert!(commits.iter().any(holds), "{text} is beside its commit: {area:?}");
+    }
 }
 
 /// The name of a branch is at the height of its line, at one end of its dashes, or just above the start of the line.
@@ -314,11 +333,11 @@ fn a_name_leads_to_its_line() {
         for name in svg.lines().filter(is_name) {
             let (x, y) = (number(name, "x"), number(name, "y"));
             let is_beside = dashes.iter().any(|&(height, from, to)| {
-                // Its dashes start after it, or stop before it.
+                // Its dashes start after it, or stop before it. A gentle curve keeps them further from the line.
                 (y - height - 6.0).abs() < 3.0
                     && (from > x || (x - to - 10.0).abs() < 1.0)
                     && lines.iter().any(|&(line, start, end)| {
-                        line == height && ((start - to).abs() < 60.0 || (from - end).abs() < 60.0)
+                        line == height && ((start - to).abs() < 72.0 || (from - end).abs() < 72.0)
                     })
             });
             let is_above = lines.iter().any(|&(line, start, _)| (12.0..24.0).contains(&(line - y)) && start == x);
