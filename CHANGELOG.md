@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/hector-lachambre/d6s/compare/v0.14.0...v0.15.0) (2026-12-26)
+
+### Features
+
+* add the d6s logo ([e9eaf2c](https://github.com/hector-lachambre/d6s/commit/e9eaf2cba0c2612056219c6312b862847afde173))
+* **editor:** explain the kinds, the statements and the options on hover ([a2d8a18](https://github.com/hector-lachambre/d6s/commit/a2d8a18e6d4774afc8b158ea131c654006b1c4d9))
+
 ## [0.14.0](https://github.com/hector-lachambre/d6s/compare/v0.13.1...v0.14.0) (2026-12-26)
 
 ### Features
