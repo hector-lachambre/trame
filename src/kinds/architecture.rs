@@ -5,6 +5,7 @@ use crate::grammar::*;
 
 pub static KIND: Kind = Kind {
     name: "architecture",
+    help: "Services, stores and queues, what they send to each other, the groups they belong to",
     page: include_str!("../../docs/kinds/architecture.md"),
     grammar: GRAMMAR,
     ..Kind::GRAPH

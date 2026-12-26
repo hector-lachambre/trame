@@ -13,9 +13,19 @@ pub const GRAMMAR: Grammar = Grammar {
     aliases: &["roadmap"],
     options: &[SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
-        dated("event", |builder, statement| entry(builder, Role::Event, statement)),
-        dated("period", |builder, statement| entry(builder, Role::Period, statement)),
-        own("section", &[], section),
+        dated(
+            "event",
+            "event 2026-02-12 \"Scope approved\"",
+            "Something that happens on a date",
+            |builder, statement| entry(builder, Role::Event, statement),
+        ),
+        dated(
+            "period",
+            "period 2026-01..2026-03 \"Design\"",
+            "Something that lasts, from one date to another",
+            |builder, statement| entry(builder, Role::Period, statement),
+        ),
+        own("section", "section \"Title\" { … }", "Events and periods under one title", &[], section),
     ]],
     link: None,
     hints: &[
@@ -27,8 +37,8 @@ pub const GRAMMAR: Grammar = Grammar {
     ..Grammar::GRAPH
 };
 
-const fn dated(word: &'static str, read: Read) -> Keyword {
-    Keyword { names: Names::None, ..own(word, OPTIONS, read) }
+const fn dated(word: &'static str, example: &'static str, help: &'static str, read: Read) -> Keyword {
+    Keyword { names: Names::None, ..own(word, example, help, OPTIONS, read) }
 }
 
 fn section(builder: &mut Builder, statement: Statement) -> Result<()> {

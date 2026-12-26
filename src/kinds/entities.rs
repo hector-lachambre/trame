@@ -9,13 +9,14 @@ use crate::parser::{self, Builder};
 use crate::source::{Choice, Statement, Token, Word};
 use crate::table;
 
-const KEY: Choice = Choice::flag("key");
-const UNIQUE: Choice = Choice::flag("unique");
-const NULL: Choice = Choice::flag("null");
-const LABEL: Choice = Choice::text("label");
+const KEY: Choice = Choice::flag("key", "The field is the primary key, or a part of it");
+const UNIQUE: Choice = Choice::flag("unique", "Two rows cannot have the same value");
+const NULL: Choice = Choice::flag("null", "The field can be empty");
+const LABEL: Choice = Choice::text("label", "The name of the relation that `ref` draws");
 
 pub static KIND: Kind = Kind {
     name: "entities",
+    help: "A data model, its tables and their relations in crow's foot notation",
     page: include_str!("../../docs/kinds/entities.md"),
     grammar: GRAMMAR,
     traits: Traits {
@@ -39,7 +40,17 @@ pub static KIND: Kind = Kind {
 const GRAMMAR: Grammar = Grammar {
     aliases: &["er", "erd", "erdiagram", "entity", "datamodel", "database"],
     options: &[DELTA, SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
-    keywords: &[&[own("entity", &[DESCRIPTION, HIGHLIGHT], entity), GROUP, GRID]],
+    keywords: &[&[
+        own(
+            "entity",
+            "entity customer { … }",
+            "A table, with a field on each line between the braces, or only the name of an entity",
+            &[DESCRIPTION, HIGHLIGHT],
+            entity,
+        ),
+        GROUP,
+        GRID,
+    ]],
     link: Some((relation, &[])),
     fields: &[KEY, UNIQUE, NULL, REF, LABEL],
     check_link,

@@ -25,6 +25,7 @@ use value::Value;
 
 pub static KIND: Kind = Kind {
     name: "sankey",
+    help: "Where a quantity comes from and where it goes",
     page: include_str!("../../docs/kinds/sankey.md"),
     grammar: language::GRAMMAR,
     render: Some(render),

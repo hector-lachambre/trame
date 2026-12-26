@@ -11,9 +11,12 @@ use crate::time::calendar::{self, DAY, Date, Minutes, Precision};
 
 use super::schedule::{Schedule, WEEK};
 
-const DURATION: Choice = Choice::word("duration", "2w");
+const DURATION: Choice =
+    Choice::word("duration", "2w", "How long the task takes, in working days (`3d`) or in weeks (`2w`)");
+/// The day that a task waits for.
+const NOT_BEFORE: Choice = Choice::word(START.name, "2027-03-15", "The task starts on this day, and not before");
 /// The day of a milestone.
-const DATE: Choice = Choice::word("date", "2027-03-15");
+const DATE: Choice = Choice::word("date", "2027-03-15", "The day it is reached, which the schedule has to respect");
 /// Digits of the longest duration.
 const DIGITS: usize = 3;
 
@@ -21,9 +24,21 @@ pub const GRAMMAR: Grammar = Grammar {
     aliases: &["schedule", "projectplan", "ganttchart"],
     options: &[START, SUBTITLE, LANGUAGE, THEME, LEGEND_HIGHLIGHT],
     keywords: &[&[
-        own("task", &[DURATION, START, DESCRIPTION, HIGHLIGHT], task),
-        own("milestone", &[DATE, DESCRIPTION, HIGHLIGHT], milestone),
-        own("section", &[], section),
+        own(
+            "task",
+            "task design \"Design\" [duration: 2w]",
+            "Work that takes time, and starts when all it depends on is finished",
+            &[DURATION, NOT_BEFORE, DESCRIPTION, HIGHLIGHT],
+            task,
+        ),
+        own(
+            "milestone",
+            "milestone launch \"Launch\"",
+            "A moment that takes no time, drawn as a diamond",
+            &[DATE, DESCRIPTION, HIGHLIGHT],
+            milestone,
+        ),
+        own("section", "section \"Title\" { … }", "Tasks under one title", &[], section),
     ]],
     link: Some((dependencies, &[])),
     hints: &[

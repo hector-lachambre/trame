@@ -26,6 +26,7 @@ use schedule::{Schedule, Slot, WEEK};
 
 pub static KIND: Kind = Kind {
     name: "gantt",
+    help: "The schedule of a project, with its dates, its critical path and its slack",
     page: include_str!("../../docs/kinds/gantt.md"),
     grammar: GRAMMAR,
     render: Some(render),

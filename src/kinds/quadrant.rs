@@ -20,6 +20,7 @@ use language::{Axis, Corner, GRAMMAR};
 
 pub static KIND: Kind = Kind {
     name: "quadrant",
+    help: "Items on two axes, such as effort and value",
     page: include_str!("../../docs/kinds/quadrant.md"),
     grammar: GRAMMAR,
     render: Some(render),

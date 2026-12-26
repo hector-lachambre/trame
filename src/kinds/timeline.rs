@@ -23,6 +23,7 @@ use place::{Item, Place};
 
 pub static KIND: Kind = Kind {
     name: "timeline",
+    help: "Events and periods, on a scale proportional to time",
     page: include_str!("../../docs/kinds/timeline.md"),
     grammar: GRAMMAR,
     render: Some(render),
