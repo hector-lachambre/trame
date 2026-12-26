@@ -1,4 +1,9 @@
-# d6s
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
+    <img src="assets/brand/logo-light.svg" alt="d6s" height="88">
+  </picture>
+</h1>
 
 A deterministic compiler that turns a text file into a finished diagram, in SVG and PNG.
 The name is short for *diagrams*: d, six letters, s.
